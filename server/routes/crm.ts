@@ -247,55 +247,6 @@ export default defineApiRoutes(async (app: Application) => {
 
   const router = new Hono<AuthEnv & AuthorizationEnv>();
   router.use('*', auth.required(), authorization.middleware());
-  router.use(
-    '*',
-    bodyLimit({ maxSize: 32 * 1024 }),
-    authorization.database.authorizeRepository({
-      repository: 'crmCompanies',
-      resource: companyResource.reference(),
-      actions: {
-        findMany: 'view',
-        findOne: 'view',
-        count: 'view',
-        updateOne: 'edit',
-        deleteOne: 'delete',
-      },
-    }),
-    authorization.database.authorizeRepository({
-      repository: 'crmContacts',
-      resource: contactResource.reference(),
-      actions: {
-        findMany: 'view',
-        findOne: 'view',
-        count: 'view',
-        updateOne: 'edit',
-        deleteOne: 'delete',
-      },
-    }),
-    authorization.database.authorizeRepository({
-      repository: 'crmOpportunities',
-      resource: opportunityResource.reference(),
-      actions: {
-        findMany: 'view',
-        findOne: 'view',
-        count: 'view',
-        updateOne: 'edit',
-        deleteOne: 'delete',
-      },
-    }),
-    authorization.database.authorizeRepository({
-      repository: 'crmTasks',
-      resource: taskResource.reference(),
-      actions: {
-        findMany: 'view',
-        findOne: 'view',
-        count: 'view',
-        updateOne: 'edit',
-        deleteOne: 'delete',
-      },
-    }),
-  );
-  router.route('/', await repositoryRoutes.createRouter(app));
 
   const info = (operationId: string, summary: string) =>
     describeRoute({
@@ -570,6 +521,59 @@ export default defineApiRoutes(async (app: Application) => {
       }
     },
   );
+
+  // Generated repository routes are mounted after the custom CRM routes so
+  // authorizeRepository only intercepts repository endpoints, never the
+  // custom create/lifecycle routes registered above.
+  router.use(
+    '*',
+    bodyLimit({ maxSize: 32 * 1024 }),
+    authorization.database.authorizeRepository({
+      repository: 'crmCompanies',
+      resource: companyResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+    authorization.database.authorizeRepository({
+      repository: 'crmContacts',
+      resource: contactResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+    authorization.database.authorizeRepository({
+      repository: 'crmOpportunities',
+      resource: opportunityResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+    authorization.database.authorizeRepository({
+      repository: 'crmTasks',
+      resource: taskResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+  );
+  router.route('/', await repositoryRoutes.createRouter(app));
 
   router.onError((error, c) => apiErrorHandler(toApiError(error), c));
 
