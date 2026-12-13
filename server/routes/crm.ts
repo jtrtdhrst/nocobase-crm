@@ -356,7 +356,6 @@ export default defineApiRoutes(async (app: Application) => {
                 : { amountCents: input.amountCents }),
               currency: input.currency ?? 'PLN',
               ownerId: actor.id,
-              statusChangedAt: new Date(),
             },
             { actor, transaction: tx },
           );
