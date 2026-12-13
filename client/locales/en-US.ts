@@ -11,6 +11,77 @@ const enUS = {
   // The application's copy goes here, one group per feature. A shared group such as `navigation` is extended by
   // spreading the system one first, `navigation: { ...systemEnUS.navigation, orders: 'Orders' }`, since a group
   // written here replaces the system group of the same name rather than merging with it.
+  navigation: {
+    ...systemEnUS.navigation,
+    crmCompanies: 'Companies',
+    crmContacts: 'Contacts',
+    crmOpportunities: 'Opportunities',
+    crmTasks: 'Tasks',
+  },
+  crm: {
+    actions: 'Actions',
+    cancel: 'Cancel',
+    create: 'Create',
+    failed: 'The request failed. Please try again.',
+    companies: {
+      title: 'Companies',
+      new: 'New company',
+      name: 'Name',
+      industry: 'Industry',
+      email: 'Email',
+      phone: 'Phone',
+      website: 'Website',
+      address: 'Address',
+    },
+    contacts: {
+      title: 'Contacts',
+      new: 'New contact',
+      name: 'Name',
+      firstName: 'First name',
+      lastName: 'Last name',
+      email: 'Email',
+      phone: 'Phone',
+      jobTitle: 'Job title',
+      company: 'Company',
+    },
+    opportunities: {
+      title: 'Opportunities',
+      new: 'New opportunity',
+      dealTitle: 'Title',
+      amount: 'Amount',
+      currency: 'Currency',
+      company: 'Company',
+      contact: 'Contact',
+      stage: 'Stage',
+      advance: 'Advance',
+      lose: 'Lose',
+    },
+    tasks: {
+      title: 'Tasks',
+      new: 'New task',
+      subject: 'Subject',
+      description: 'Description',
+      dueAt: 'Due date',
+      status: 'Status',
+      company: 'Company',
+      opportunity: 'Opportunity',
+    },
+    stage: {
+      new: 'New',
+      qualified: 'Qualified',
+      proposal: 'Proposal',
+      negotiation: 'Negotiation',
+      won: 'Won',
+      lost: 'Lost',
+    },
+    status: {
+      open: 'Open',
+      in_progress: 'In progress',
+      done: 'Done',
+      completed: 'Completed',
+      cancelled: 'Cancelled',
+    },
+  },
 };
 
 /**

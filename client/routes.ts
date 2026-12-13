@@ -1,5 +1,5 @@
 import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
-import { Home } from 'lucide-react';
+import { Building2, Home, ListTodo, Target, Users } from 'lucide-react';
 import personalSettingsRoutes from './pages/me/routes.js';
 import workflowSettingsRoutes from './pages/settings/workflows/routes.js';
 import settingsShellRoutes from './pages/settings/shell-routes.js';
@@ -55,6 +55,40 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     componentLoader: () => import('./pages/auth/device.js'),
     name: 'device',
     path: '/device',
+  },
+  {
+    // CRM pages. The CRM API endpoints enforce authorization on every request; page visibility follows the
+    // signed-in session, like the home page.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/companies.js'),
+    name: 'crmCompanies',
+    navigation: { title: 'navigation.crmCompanies', icon: Building2 },
+    path: '/crm/companies',
+  },
+  {
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/contacts.js'),
+    name: 'crmContacts',
+    navigation: { title: 'navigation.crmContacts', icon: Users },
+    path: '/crm/contacts',
+  },
+  {
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/opportunities.js'),
+    name: 'crmOpportunities',
+    navigation: { title: 'navigation.crmOpportunities', icon: Target },
+    path: '/crm/opportunities',
+  },
+  {
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/tasks.js'),
+    name: 'crmTasks',
+    navigation: { title: 'navigation.crmTasks', icon: ListTodo },
+    path: '/crm/tasks',
   },
 ]);
 
