@@ -50,6 +50,9 @@ importers:
       '@nocobase/app-plugin-i18n':
         specifier: 1.0.0-beta.27
         version: 1.0.0-beta.27(@nocobase/app-client@4.0.0-beta.19(@noble/hashes@2.3.0)(@nocobase/i18n@2.0.0-beta.3(hono@4.13.24)(react-i18next@17.1.13(i18next@27.2.11(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2))(@nocobase/repository-input@0.1.0-beta.3)(@nocobase/service-provider@0.1.0-beta.3)(@tanstack/react-query@5.108.7(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-i18next@17.1.13(i18next@27.2.11(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(react-router@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1))(@nocobase/app-server@5.0.0-beta.18(9402fa3fbb0b61244acba452dc58878b))(@nocobase/i18n@2.0.0-beta.3(hono@4.13.24)(react-i18next@17.1.13(i18next@27.2.11(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2))(hono@4.13.24)(react@19.3.1)
+      '@nocobase/app-plugin-knowledge':
+        specifier: 0.1.0-beta.29
+        version: 0.1.0-beta.29(15baca7b07fb2e14920eeb4a99d53c41)
       '@nocobase/app-plugin-mail':
         specifier: 1.0.0-beta.35
         version: 1.0.0-beta.35(e630c8cc685caf09b1f2527979e76475)
@@ -65,12 +68,21 @@ importers:
       '@nocobase/app-plugin-notification-providers':
         specifier: 1.0.0-beta.24
         version: 1.0.0-beta.24(@nocobase/app-plugin-authentication@2.0.0-beta.31(3e2c5b97f3211afb580224e9d87b98e4))(@nocobase/app-plugin-notification@2.0.0-beta.17(49fb49ffb2c69ec09c167349fddcd6c3))(@nocobase/app-server@5.0.0-beta.18(9402fa3fbb0b61244acba452dc58878b))(@nocobase/i18n@2.0.0-beta.3(hono@4.13.24)(react-i18next@17.1.13(i18next@27.2.11(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2))(@nocobase/service-provider@0.1.0-beta.3)
+      '@nocobase/app-plugin-notification-web-push':
+        specifier: 0.1.0-beta.17
+        version: 0.1.0-beta.17(254a70a1f6a9839d48b263d2cab39012)
       '@nocobase/app-plugin-scheduler':
         specifier: 1.0.0-beta.32
         version: 1.0.0-beta.32(9c36d4fb1b1318203cdfd8b81950e918)
+      '@nocobase/app-plugin-table-views':
+        specifier: 0.1.0-beta.3
+        version: 0.1.0-beta.3(c4f0aafe4fff50fcd6455a9940cb7cd7)
       '@nocobase/app-plugin-users':
         specifier: 2.0.0-beta.29
         version: 2.0.0-beta.29(0d31ee906d90a7e450d3b2e11a4466e5)
+      '@nocobase/app-plugin-verification':
+        specifier: 0.1.0-beta.3
+        version: 0.1.0-beta.3(b2ec5119f1fbb5fd704513bf5e04824c)
       '@nocobase/app-server':
         specifier: 5.0.0-beta.18
         version: 5.0.0-beta.18(9402fa3fbb0b61244acba452dc58878b)
@@ -162,21 +174,9 @@ importers:
       '@nocobase/app-client':
         specifier: 4.0.0-beta.19
         version: 4.0.0-beta.19(@noble/hashes@2.3.0)(@nocobase/i18n@2.0.0-beta.3(hono@4.13.24)(react-i18next@17.1.13(i18next@27.2.11(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2))(@nocobase/repository-input@0.1.0-beta.3)(@nocobase/service-provider@0.1.0-beta.3)(@tanstack/react-query@5.108.7(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-i18next@17.1.13(i18next@27.2.11(typescript@7.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(react-router@7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
-      '@nocobase/app-plugin-knowledge':
-        specifier: 0.1.0-beta.29
-        version: 0.1.0-beta.29(15baca7b07fb2e14920eeb4a99d53c41)
-      '@nocobase/app-plugin-notification-web-push':
-        specifier: 0.1.0-beta.17
-        version: 0.1.0-beta.17(254a70a1f6a9839d48b263d2cab39012)
-      '@nocobase/app-plugin-table-views':
-        specifier: 0.1.0-beta.3
-        version: 0.1.0-beta.3(c4f0aafe4fff50fcd6455a9940cb7cd7)
       '@nocobase/app-plugin-template-print':
         specifier: 0.0.2-beta.4
         version: 0.0.2-beta.4
-      '@nocobase/app-plugin-verification':
-        specifier: 0.1.0-beta.3
-        version: 0.1.0-beta.3(b2ec5119f1fbb5fd704513bf5e04824c)
       '@nocobase/app-skills':
         specifier: 0.1.0-beta.83
         version: 0.1.0-beta.83(@playwright/test@1.65.2)(prettier@3.10.2)
