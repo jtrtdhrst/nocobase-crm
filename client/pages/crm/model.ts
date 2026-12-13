@@ -76,6 +76,7 @@ export function useCrmRows<T>(repository: CrmRepository) {
       const body = await api.request<unknown>({
         path: `/${repository}/findMany`,
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
       setRows(unwrapRows<T>(body));
@@ -103,7 +104,12 @@ export async function createCrmRecord(
   const data = Object.fromEntries(
     Object.entries(values).filter(([, value]) => value !== '' && value !== undefined),
   );
-  await api.request({ path: `/${repository}/create`, method: 'POST', body: JSON.stringify(data) });
+  await api.request({
+    path: `/${repository}/create`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
 }
 
 /** Fires one manual lifecycle transition on an opportunity, pinned to the version the page last read. */
@@ -115,6 +121,7 @@ export async function fireOpportunity(
   await api.request({
     path: `/crmOpportunities/${opportunity.id}/fire`,
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ transition, expectVersion: opportunity.lifecycleVersion }),
   });
 }
