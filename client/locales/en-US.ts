@@ -58,6 +58,11 @@ const enUS = {
       stage: 'Stage',
       advance: 'Advance',
       lose: 'Lose',
+      viewList: 'List',
+      viewKanban: 'Kanban',
+      kanbanEmpty: 'No opportunities in this stage',
+      stageMoveBlocked:
+        'This opportunity cannot move to that stage. Opportunities only move forward through the pipeline, or to Lost.',
     },
     tasks: {
       title: 'Tasks',

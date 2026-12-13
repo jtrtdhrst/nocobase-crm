@@ -136,18 +136,28 @@ export async function updateCrmRecord(
   });
 }
 
-/** Fires one manual lifecycle transition on an opportunity, pinned to the version the page last read. */
+function versionFromFireBody(body: unknown): number | undefined {
+  const data = (body as { data?: unknown } | null)?.data as
+    | { lifecycleVersion?: unknown }
+    | undefined;
+  const direct = (body as { lifecycleVersion?: unknown } | null)?.lifecycleVersion;
+  const version = data?.lifecycleVersion ?? direct;
+  return typeof version === 'number' ? version : undefined;
+}
+
+/** Fires one manual lifecycle transition, pinned to the version the page last read. Returns the new version when the server sends it back. */
 export async function fireOpportunity(
   api: ApiClient,
   opportunity: CrmOpportunity,
   transition: string,
-): Promise<void> {
-  await api.request({
+): Promise<number | undefined> {
+  const body = await api.request<unknown>({
     path: `/crmOpportunities/${opportunity.id}/fire`,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ transition, expectVersion: opportunity.lifecycleVersion }),
   });
+  return versionFromFireBody(body);
 }
 
 /** The one manual transition that moves each non-final pipeline stage forward. */
@@ -159,3 +169,81 @@ export const NEXT_TRANSITION: Readonly<Record<string, string>> = {
 };
 
 export const FINAL_STAGES: ReadonlySet<string> = new Set(['won', 'lost']);
+
+/** All opportunity stages in pipeline order, for the kanban columns. */
+export const OPPORTUNITY_STAGES = [
+  'new',
+  'qualified',
+  'proposal',
+  'negotiation',
+  'won',
+  'lost',
+] as const;
+
+export type OpportunityStage = (typeof OPPORTUNITY_STAGES)[number];
+
+const PIPELINE_STAGES: readonly OpportunityStage[] = [
+  'new',
+  'qualified',
+  'proposal',
+  'negotiation',
+  'won',
+];
+
+/** The transition that leaves each pipeline stage toward the next one. */
+const STAGE_TRANSITION: Readonly<Record<string, string>> = {
+  new: 'qualify',
+  qualified: 'propose',
+  proposal: 'negotiate',
+  negotiation: 'win',
+};
+
+/**
+ * The lifecycle transitions a kanban drop needs, or `null` when the lifecycle
+ * has no such move (backward, or out of a final stage). Dropping on `lost`
+ * fires `lose`; dropping further forward fires each step in between.
+ */
+export function transitionsForStageMove(from: string, to: string): string[] | null {
+  if (from === to) {
+    return [];
+  }
+  if (FINAL_STAGES.has(from) || !OPPORTUNITY_STAGES.includes(from as OpportunityStage)) {
+    return null;
+  }
+  if (!OPPORTUNITY_STAGES.includes(to as OpportunityStage)) {
+    return null;
+  }
+  if (to === 'lost') {
+    return ['lose'];
+  }
+  const fromIndex = PIPELINE_STAGES.indexOf(from as OpportunityStage);
+  const toIndex = PIPELINE_STAGES.indexOf(to as OpportunityStage);
+  if (fromIndex < 0 || toIndex <= fromIndex) {
+    return null;
+  }
+  const transitions: string[] = [];
+  for (let index = fromIndex; index < toIndex; index += 1) {
+    transitions.push(STAGE_TRANSITION[PIPELINE_STAGES[index] as string] as string);
+  }
+  return transitions;
+}
+
+/** Moves an opportunity to `targetStage` by firing its lifecycle transitions in order. */
+export async function moveOpportunityToStage(
+  api: ApiClient,
+  opportunity: CrmOpportunity,
+  targetStage: string,
+): Promise<void> {
+  const transitions = transitionsForStageMove(opportunity.stage, targetStage);
+  if (transitions === null) {
+    throw new Error(`Cannot move an opportunity from ${opportunity.stage} to ${targetStage}.`);
+  }
+  let current = opportunity;
+  for (const transition of transitions) {
+    const version = await fireOpportunity(api, current, transition);
+    current = {
+      ...current,
+      lifecycleVersion: version ?? current.lifecycleVersion,
+    };
+  }
+}

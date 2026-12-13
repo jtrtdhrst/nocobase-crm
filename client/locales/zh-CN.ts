@@ -53,6 +53,10 @@ const zhCN: AppResource = {
       stage: '阶段',
       advance: '推进',
       lose: '输单',
+      viewList: '列表',
+      viewKanban: '看板',
+      kanbanEmpty: '该阶段暂无商机',
+      stageMoveBlocked: '该商机无法移动到该阶段。商机只能在销售流程中向前推进，或移动到“已输单”。',
     },
     tasks: {
       title: '任务',
