@@ -112,6 +112,30 @@ export async function createCrmRecord(
   });
 }
 
+/**
+ * Updates one record through the generated repository endpoint. Standard writes require an
+ * operation key (`<millisecond timestamp>.<UUID>`) per the submission protection rules.
+ */
+export async function updateCrmRecord(
+  api: ApiClient,
+  repository: CrmRepository,
+  id: string,
+  values: Record<string, unknown>,
+): Promise<void> {
+  const data = Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value !== '' && value !== undefined),
+  );
+  await api.request({
+    path: `/${repository}/updateOne`,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `${Date.now()}.${crypto.randomUUID()}`,
+    },
+    body: JSON.stringify({ filter: { id }, values: data }),
+  });
+}
+
 /** Fires one manual lifecycle transition on an opportunity, pinned to the version the page last read. */
 export async function fireOpportunity(
   api: ApiClient,

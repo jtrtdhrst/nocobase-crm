@@ -8,12 +8,13 @@ import { StatusBadge } from '#components/status-badge';
 import { Button } from '#components/ui/button';
 import {
   createCrmRecord,
+  updateCrmRecord,
   useCrmRows,
   type CrmCompany,
   type CrmOpportunity,
   type CrmTask,
 } from './model.js';
-import { CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
+import { CrmDetailDialog, CrmFormDialog, CrmRowActionButtons, CrmSelectField, CrmTextField } from './shared.js';
 
 const EMPTY = {
   subject: '',
@@ -42,6 +43,22 @@ export default function CrmTasksPage(): ReactElement {
     (key: keyof typeof EMPTY) =>
     (value: string): void =>
       setForm((current) => ({ ...current, [key]: value }));
+  const [viewing, setViewing] = useState<CrmTask | null>(null);
+  const [editing, setEditing] = useState<CrmTask | null>(null);
+  const [editForm, setEditForm] = useState({ subject: '', description: '', dueAt: '', status: 'open' });
+  const setEdit =
+    (key: 'subject' | 'description' | 'dueAt' | 'status') =>
+    (value: string): void =>
+      setEditForm((current) => ({ ...current, [key]: value }));
+  const startEdit = (task: CrmTask): void => {
+    setEditForm({
+      subject: task.subject ?? '',
+      description: task.description ?? '',
+      dueAt: task.dueAt ? task.dueAt.slice(0, 10) : '',
+      status: task.status ?? 'open',
+    });
+    setEditing(task);
+  };
 
   const companyNames = useMemo(
     () => new Map(companies.rows.map((company) => [company.id, company.name])),
@@ -54,6 +71,14 @@ export default function CrmTasksPage(): ReactElement {
   const opportunityOptions = useMemo(
     () => opportunities.rows.map((opportunity) => ({ value: opportunity.id, label: opportunity.title })),
     [opportunities.rows],
+  );
+  const statusOptions = useMemo(
+    () =>
+      ['open', 'in_progress', 'done', 'cancelled'].map((status) => ({
+        value: status,
+        label: t(`crm.status.${status}`),
+      })),
+    [t],
   );
 
   const columns: ColumnDef<CrmTask>[] = [
@@ -78,6 +103,16 @@ export default function CrmTasksPage(): ReactElement {
       cell: ({ row }) =>
         row.original.companyId ? (companyNames.get(row.original.companyId) ?? '—') : '—',
     },
+    {
+      id: 'actions',
+      header: t('crm.actions'),
+      cell: ({ row }) => (
+        <CrmRowActionButtons
+          onView={() => setViewing(row.original)}
+          onEdit={() => startEdit(row.original)}
+        />
+      ),
+    },
   ];
 
   const submit = async (): Promise<void> => {
@@ -90,6 +125,20 @@ export default function CrmTasksPage(): ReactElement {
     });
     setOpen(false);
     setForm(EMPTY);
+    await reload();
+  };
+
+  const submitEdit = async (): Promise<void> => {
+    if (!editing) {
+      return;
+    }
+    await updateCrmRecord(api, 'crmTasks', editing.id, {
+      subject: editForm.subject,
+      description: editForm.description || undefined,
+      dueAt: editForm.dueAt || undefined,
+      status: editForm.status,
+    });
+    setEditing(null);
     await reload();
   };
 
@@ -123,6 +172,56 @@ export default function CrmTasksPage(): ReactElement {
           value={form.opportunityId}
           onChange={set('opportunityId')}
           options={opportunityOptions}
+        />
+      </CrmFormDialog>
+      <CrmDetailDialog
+        open={viewing !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setViewing(null);
+          }
+        }}
+        title={viewing?.subject ?? ''}
+        fields={
+          viewing
+            ? [
+                {
+                  label: t('crm.tasks.status'),
+                  value: t(`crm.status.${viewing.status}`),
+                },
+                {
+                  label: t('crm.tasks.dueAt'),
+                  value: viewing.dueAt ? viewing.dueAt.slice(0, 10) : '',
+                },
+                {
+                  label: t('crm.tasks.company'),
+                  value: viewing.companyId ? (companyNames.get(viewing.companyId) ?? '') : '',
+                },
+                { label: t('crm.tasks.description'), value: viewing.description ?? '' },
+              ]
+            : []
+        }
+      />
+      <CrmFormDialog
+        open={editing !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setEditing(null);
+          }
+        }}
+        title={t('crm.edit')}
+        submitLabel={t('crm.save')}
+        onSubmit={submitEdit}
+      >
+        <CrmTextField label={t('crm.tasks.subject')} name='edit-subject' required value={editForm.subject} onChange={setEdit('subject')} />
+        <CrmTextField label={t('crm.tasks.description')} name='edit-description' value={editForm.description} onChange={setEdit('description')} />
+        <CrmTextField label={t('crm.tasks.dueAt')} name='edit-dueAt' type='date' value={editForm.dueAt} onChange={setEdit('dueAt')} />
+        <CrmSelectField
+          label={t('crm.tasks.status')}
+          name='edit-status'
+          value={editForm.status}
+          onChange={setEdit('status')}
+          options={statusOptions}
         />
       </CrmFormDialog>
     </PageContainer>

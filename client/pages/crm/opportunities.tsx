@@ -11,12 +11,13 @@ import {
   fireOpportunity,
   FINAL_STAGES,
   NEXT_TRANSITION,
+  updateCrmRecord,
   useCrmRows,
   type CrmCompany,
   type CrmContact,
   type CrmOpportunity,
 } from './model.js';
-import { CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
+import { CrmDetailDialog, CrmFormDialog, CrmRowActionButtons, CrmSelectField, CrmTextField } from './shared.js';
 
 const EMPTY = { title: '', amount: '', currency: 'PLN', companyId: '', contactId: '' };
 
@@ -37,6 +38,21 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<CrmOpportunity | null>(null);
+  const [editing, setEditing] = useState<CrmOpportunity | null>(null);
+  const [editForm, setEditForm] = useState({ title: '', amount: '', currency: 'PLN' });
+  const setEdit =
+    (key: 'title' | 'amount' | 'currency') =>
+    (value: string): void =>
+      setEditForm((current) => ({ ...current, [key]: value }));
+  const startEdit = (opportunity: CrmOpportunity): void => {
+    setEditForm({
+      title: opportunity.title ?? '',
+      amount: String(((opportunity.amountCents ?? 0) as number) / 100),
+      currency: opportunity.currency ?? 'PLN',
+    });
+    setEditing(opportunity);
+  };
   const set =
     (key: keyof typeof EMPTY) =>
     (value: string): void =>
@@ -45,6 +61,13 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const companyNames = useMemo(
     () => new Map(companies.rows.map((company) => [company.id, company.name])),
     [companies.rows],
+  );
+  const contactNames = useMemo(
+    () =>
+      new Map(
+        contacts.rows.map((contact) => [contact.id, `${contact.firstName} ${contact.lastName}`]),
+      ),
+    [contacts.rows],
   );
   const companyOptions = useMemo(
     () => companies.rows.map((company) => ({ value: company.id, label: company.name })),
@@ -96,12 +119,14 @@ export default function CrmOpportunitiesPage(): ReactElement {
       header: t('crm.actions'),
       cell: ({ row }) => {
         const opportunity = row.original;
-        if (FINAL_STAGES.has(opportunity.stage)) {
-          return '—';
-        }
+        const isFinal = FINAL_STAGES.has(opportunity.stage);
         const next = NEXT_TRANSITION[opportunity.stage];
         return (
-          <span className='flex gap-2'>
+          <span className='flex items-center gap-2'>
+            <CrmRowActionButtons
+              onView={() => setViewing(opportunity)}
+              onEdit={() => startEdit(opportunity)}
+            />
             {next ? (
               <Button
                 type='button'
@@ -112,14 +137,16 @@ export default function CrmOpportunitiesPage(): ReactElement {
                 {t('crm.opportunities.advance')}
               </Button>
             ) : null}
-            <Button
-              type='button'
-              size='sm'
-              variant='outline'
-              onClick={() => void fire(opportunity, 'lose')}
-            >
-              {t('crm.opportunities.lose')}
-            </Button>
+            {!isFinal ? (
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                onClick={() => void fire(opportunity, 'lose')}
+              >
+                {t('crm.opportunities.lose')}
+              </Button>
+            ) : null}
           </span>
         );
       },
@@ -137,6 +164,20 @@ export default function CrmOpportunitiesPage(): ReactElement {
     });
     setOpen(false);
     setForm(EMPTY);
+    await reload();
+  };
+
+  const submitEdit = async (): Promise<void> => {
+    if (!editing) {
+      return;
+    }
+    const amount = Number.parseFloat(editForm.amount);
+    await updateCrmRecord(api, 'crmOpportunities', editing.id, {
+      title: editForm.title,
+      currency: editForm.currency || undefined,
+      amountCents: Number.isFinite(amount) ? Math.round(amount * 100) : undefined,
+    });
+    setEditing(null);
     await reload();
   };
 
@@ -174,6 +215,52 @@ export default function CrmOpportunitiesPage(): ReactElement {
           onChange={set('contactId')}
           options={contactOptions}
         />
+      </CrmFormDialog>
+      <CrmDetailDialog
+        open={viewing !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setViewing(null);
+          }
+        }}
+        title={viewing?.title ?? ''}
+        fields={
+          viewing
+            ? [
+                {
+                  label: t('crm.opportunities.stage'),
+                  value: t(`crm.stage.${viewing.stage}`),
+                },
+                {
+                  label: t('crm.opportunities.amount'),
+                  value: `${(((viewing.amountCents ?? 0) as number) / 100).toFixed(2)} ${viewing.currency ?? ''}`,
+                },
+                {
+                  label: t('crm.opportunities.company'),
+                  value: companyNames.get(viewing.companyId) ?? '',
+                },
+                {
+                  label: t('crm.opportunities.contact'),
+                  value: viewing.contactId ? (contactNames.get(viewing.contactId) ?? '') : '',
+                },
+              ]
+            : []
+        }
+      />
+      <CrmFormDialog
+        open={editing !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setEditing(null);
+          }
+        }}
+        title={t('crm.edit')}
+        submitLabel={t('crm.save')}
+        onSubmit={submitEdit}
+      >
+        <CrmTextField label={t('crm.opportunities.dealTitle')} name='edit-title' required value={editForm.title} onChange={setEdit('title')} />
+        <CrmTextField label={t('crm.opportunities.amount')} name='edit-amount' type='number' value={editForm.amount} onChange={setEdit('amount')} />
+        <CrmTextField label={t('crm.opportunities.currency')} name='edit-currency' value={editForm.currency} onChange={setEdit('currency')} />
       </CrmFormDialog>
     </PageContainer>
   );

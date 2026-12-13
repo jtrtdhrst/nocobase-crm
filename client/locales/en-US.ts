@@ -22,6 +22,9 @@ const enUS = {
     actions: 'Actions',
     cancel: 'Cancel',
     create: 'Create',
+    view: 'View',
+    edit: 'Edit',
+    save: 'Save',
     failed: 'The request failed. Please try again.',
     companies: {
       title: 'Companies',

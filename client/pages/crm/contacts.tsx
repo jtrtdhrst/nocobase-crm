@@ -7,11 +7,12 @@ import { PageHeader } from '#components/page-header';
 import { Button } from '#components/ui/button';
 import {
   createCrmRecord,
+  updateCrmRecord,
   useCrmRows,
   type CrmCompany,
   type CrmContact,
 } from './model.js';
-import { CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
+import { CrmDetailDialog, CrmFormDialog, CrmRowActionButtons, CrmSelectField, CrmTextField } from './shared.js';
 
 const EMPTY = {
   firstName: '',
@@ -32,6 +33,24 @@ export default function CrmContactsPage(): ReactElement {
     (key: keyof typeof EMPTY) =>
     (value: string): void =>
       setForm((current) => ({ ...current, [key]: value }));
+  const [viewing, setViewing] = useState<CrmContact | null>(null);
+  const [editing, setEditing] = useState<CrmContact | null>(null);
+  const [editForm, setEditForm] = useState(EMPTY);
+  const setEdit =
+    (key: keyof typeof EMPTY) =>
+    (value: string): void =>
+      setEditForm((current) => ({ ...current, [key]: value }));
+  const startEdit = (contact: CrmContact): void => {
+    setEditForm({
+      firstName: contact.firstName ?? '',
+      lastName: contact.lastName ?? '',
+      email: contact.email ?? '',
+      phone: contact.phone ?? '',
+      title: contact.title ?? '',
+      companyId: contact.companyId ?? '',
+    });
+    setEditing(contact);
+  };
 
   const companyNames = useMemo(
     () => new Map(companies.rows.map((company) => [company.id, company.name])),
@@ -68,12 +87,37 @@ export default function CrmContactsPage(): ReactElement {
       header: t('crm.contacts.company'),
       cell: ({ row }) => companyNames.get(row.original.companyId) ?? '—',
     },
+    {
+      id: 'actions',
+      header: t('crm.actions'),
+      cell: ({ row }) => (
+        <CrmRowActionButtons
+          onView={() => setViewing(row.original)}
+          onEdit={() => startEdit(row.original)}
+        />
+      ),
+    },
   ];
 
   const submit = async (): Promise<void> => {
     await createCrmRecord(api, 'crmContacts', { ...form });
     setOpen(false);
     setForm(EMPTY);
+    await reload();
+  };
+
+  const submitEdit = async (): Promise<void> => {
+    if (!editing) {
+      return;
+    }
+    await updateCrmRecord(api, 'crmContacts', editing.id, {
+      firstName: editForm.firstName,
+      lastName: editForm.lastName,
+      email: editForm.email,
+      phone: editForm.phone,
+      title: editForm.title,
+    });
+    setEditing(null);
     await reload();
   };
 
@@ -104,6 +148,45 @@ export default function CrmContactsPage(): ReactElement {
           onChange={set('companyId')}
           options={companyOptions}
         />
+      </CrmFormDialog>
+      <CrmDetailDialog
+        open={viewing !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setViewing(null);
+          }
+        }}
+        title={viewing ? `${viewing.firstName} ${viewing.lastName}` : ''}
+        fields={
+          viewing
+            ? [
+                { label: t('crm.contacts.email'), value: viewing.email ?? '' },
+                { label: t('crm.contacts.phone'), value: viewing.phone ?? '' },
+                { label: t('crm.contacts.jobTitle'), value: viewing.title ?? '' },
+                {
+                  label: t('crm.contacts.company'),
+                  value: companyNames.get(viewing.companyId) ?? '',
+                },
+              ]
+            : []
+        }
+      />
+      <CrmFormDialog
+        open={editing !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setEditing(null);
+          }
+        }}
+        title={t('crm.edit')}
+        submitLabel={t('crm.save')}
+        onSubmit={submitEdit}
+      >
+        <CrmTextField label={t('crm.contacts.firstName')} name='edit-firstName' required value={editForm.firstName} onChange={setEdit('firstName')} />
+        <CrmTextField label={t('crm.contacts.lastName')} name='edit-lastName' required value={editForm.lastName} onChange={setEdit('lastName')} />
+        <CrmTextField label={t('crm.contacts.email')} name='edit-email' type='email' value={editForm.email} onChange={setEdit('email')} />
+        <CrmTextField label={t('crm.contacts.phone')} name='edit-phone' value={editForm.phone} onChange={setEdit('phone')} />
+        <CrmTextField label={t('crm.contacts.jobTitle')} name='edit-title' value={editForm.title} onChange={setEdit('title')} />
       </CrmFormDialog>
     </PageContainer>
   );

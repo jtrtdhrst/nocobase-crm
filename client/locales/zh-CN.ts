@@ -17,6 +17,9 @@ const zhCN: AppResource = {
     actions: '操作',
     cancel: '取消',
     create: '新建',
+    view: '查看',
+    edit: '编辑',
+    save: '保存',
     failed: '请求失败，请重试。',
     companies: {
       title: '公司',
