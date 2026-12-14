@@ -43,13 +43,34 @@ export interface CrmTask {
   readonly contactId?: string | null;
 }
 
-export type CrmRepository =
-  | 'crmCompanies'
-  | 'crmContacts'
-  | 'crmOpportunities'
-  | 'crmTasks';
+export interface CrmTaskTimeEntry {
+  readonly id: string;
+  readonly taskId: string;
+  readonly userId: string;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly durationSeconds: number;
+  readonly note?: string | null;
+  readonly tags?: readonly string[] | null;
+}
 
-type ApiClient = ReturnType<typeof useApiClient>;
+export interface CrmTaskTimeTotal {
+  readonly taskId: string;
+  readonly totalSeconds: number;
+}
+
+export const CRM_TASK_STATUSES = [
+  'open',
+  'in_progress',
+  'done',
+  'cancelled',
+] as const;
+
+export type CrmRepository =
+  'crmCompanies' | 'crmContacts' | 'crmOpportunities' | 'crmTasks';
+
+export type CrmApiClient = ReturnType<typeof useApiClient>;
+type ApiClient = CrmApiClient;
 
 function unwrapRows<T>(body: unknown): T[] {
   if (Array.isArray(body)) {
@@ -103,7 +124,9 @@ export async function createCrmRecord(
   values: Record<string, unknown>,
 ): Promise<void> {
   const data = Object.fromEntries(
-    Object.entries(values).filter(([, value]) => value !== '' && value !== undefined),
+    Object.entries(values).filter(
+      ([, value]) => value !== '' && value !== undefined,
+    ),
   );
   await api.request({
     path: `/${repository}/create`,
@@ -124,7 +147,9 @@ export async function updateCrmRecord(
   values: Record<string, unknown>,
 ): Promise<void> {
   const data = Object.fromEntries(
-    Object.entries(values).filter(([, value]) => value !== '' && value !== undefined),
+    Object.entries(values).filter(
+      ([, value]) => value !== '' && value !== undefined,
+    ),
   );
   await api.request({
     path: `/${repository}/updateOne`,
@@ -134,6 +159,60 @@ export async function updateCrmRecord(
       'Idempotency-Key': `${Date.now()}.${createUuid()}`,
     },
     body: JSON.stringify({ filter: { id }, values: data }),
+  });
+}
+
+/** Returns scoped tracked-time totals for tasks the current user can view. */
+export async function getCrmTaskTimeTotals(
+  api: ApiClient,
+): Promise<CrmTaskTimeTotal[]> {
+  const body = await api.request<unknown>({
+    path: '/crmTasks/timeTotals',
+    method: 'GET',
+  });
+  return unwrapRows<CrmTaskTimeTotal>(body);
+}
+
+export async function getCrmTaskTimeEntries(
+  api: ApiClient,
+  taskId: string,
+): Promise<{ entries: CrmTaskTimeEntry[]; totalSeconds: number }> {
+  const body = await api.request<unknown>({
+    path: `/crmTasks/${encodeURIComponent(taskId)}/timeEntries`,
+    method: 'GET',
+  });
+  const data = (body as { data?: unknown } | null)?.data as
+    { entries?: unknown; totalSeconds?: unknown } | undefined;
+  return {
+    entries: Array.isArray(data?.entries)
+      ? (data.entries as CrmTaskTimeEntry[])
+      : [],
+    totalSeconds:
+      typeof data?.totalSeconds === 'number' ? data.totalSeconds : 0,
+  };
+}
+
+export async function createCrmTaskTimeEntry(
+  api: ApiClient,
+  taskId: string,
+  values: {
+    readonly startedAt: string;
+    readonly endedAt: string;
+    readonly note?: string;
+    readonly tags?: readonly string[];
+  },
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<unknown> {
+  return api.request({
+    path: `/crmTasks/${encodeURIComponent(taskId)}/timeEntries`,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(values),
+    signal,
   });
 }
 
@@ -147,9 +226,14 @@ function versionFromFireBody(body: unknown): number | undefined {
         record?: { lifecycleVersion?: unknown; version?: unknown };
       }
     | undefined;
-  const direct = (body as { lifecycleVersion?: unknown } | null)?.lifecycleVersion;
+  const direct = (body as { lifecycleVersion?: unknown } | null)
+    ?.lifecycleVersion;
   const version =
-    data?.version ?? data?.record?.lifecycleVersion ?? data?.record?.version ?? data?.lifecycleVersion ?? direct;
+    data?.version ??
+    data?.record?.lifecycleVersion ??
+    data?.record?.version ??
+    data?.lifecycleVersion ??
+    direct;
   return typeof version === 'number' ? version : undefined;
 }
 
@@ -163,7 +247,10 @@ export async function fireOpportunity(
     path: `/crmOpportunities/${opportunity.id}/fire`,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ transition, expectVersion: opportunity.lifecycleVersion }),
+    body: JSON.stringify({
+      transition,
+      expectVersion: opportunity.lifecycleVersion,
+    }),
   });
   return versionFromFireBody(body);
 }
@@ -211,11 +298,17 @@ const STAGE_TRANSITION: Readonly<Record<string, string>> = {
  * has no such move (backward, or out of a final stage). Dropping on `lost`
  * fires `lose`; dropping further forward fires each step in between.
  */
-export function transitionsForStageMove(from: string, to: string): string[] | null {
+export function transitionsForStageMove(
+  from: string,
+  to: string,
+): string[] | null {
   if (from === to) {
     return [];
   }
-  if (FINAL_STAGES.has(from) || !OPPORTUNITY_STAGES.includes(from as OpportunityStage)) {
+  if (
+    FINAL_STAGES.has(from) ||
+    !OPPORTUNITY_STAGES.includes(from as OpportunityStage)
+  ) {
     return null;
   }
   if (!OPPORTUNITY_STAGES.includes(to as OpportunityStage)) {
@@ -244,7 +337,9 @@ export async function moveOpportunityToStage(
 ): Promise<void> {
   const transitions = transitionsForStageMove(opportunity.stage, targetStage);
   if (transitions === null) {
-    throw new Error(`Cannot move an opportunity from ${opportunity.stage} to ${targetStage}.`);
+    throw new Error(
+      `Cannot move an opportunity from ${opportunity.stage} to ${targetStage}.`,
+    );
   }
   let current = opportunity;
   for (const transition of transitions) {

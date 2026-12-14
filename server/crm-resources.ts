@@ -29,6 +29,10 @@ const companyPickerData = defineDatabasePermission((p) =>
   p.collection('crmCompanies').read(['id', 'name']),
 );
 
+const opportunityPickerData = defineDatabasePermission((p) =>
+  p.collection('crmOpportunities').read(['id', 'companyId', 'title']),
+);
+
 const contactData = defineDatabasePermission((p) =>
   p
     .collection('crmContacts')
@@ -93,6 +97,26 @@ const taskData = defineDatabasePermission((p) =>
     ])
     .update(['subject', 'description', 'dueAt', 'status'])
     .delete(),
+);
+
+const taskTimeLookupData = defineDatabasePermission((p) =>
+  p.collection('crmTasks').read(['id']),
+);
+
+const taskTimeEntryData = defineDatabasePermission((p) =>
+  p
+    .collection('crmTaskTimeEntries')
+    .read([
+      'id',
+      'taskId',
+      'userId',
+      'startedAt',
+      'endedAt',
+      'durationSeconds',
+      'note',
+      'tags',
+    ])
+    .create(['taskId', 'startedAt', 'endedAt', 'note', 'tags']),
 );
 
 export const companyResource = defineCompositeResource(
@@ -161,24 +185,25 @@ export const opportunityResource = defineCompositeResource(
       ),
 );
 
-export const taskResource = defineCompositeResource(
-  'crm.tasks',
-  (resource) =>
-    resource
-      .title('Tasks')
-      .action('view', (action) =>
-        action.title('View').grant('tasks', taskData),
-      )
-      .action('create', (action) =>
-        action
-          .title('Create')
-          .grant('tasks', taskData)
-          .grant('companies', companyPickerData),
-      )
-      .action('edit', (action) =>
-        action.title('Edit').grant('tasks', taskData),
-      )
-      .action('delete', (action) =>
-        action.title('Delete').grant('tasks', taskData),
-      ),
+export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
+  resource
+    .title('Tasks')
+    .action('view', (action) => action.title('View').grant('tasks', taskData))
+    .action('create', (action) =>
+      action
+        .title('Create')
+        .grant('tasks', taskData)
+        .grant('companies', companyPickerData)
+        .grant('opportunities', opportunityPickerData),
+    )
+    .action('edit', (action) => action.title('Edit').grant('tasks', taskData))
+    .action('trackTime', (action) =>
+      action
+        .title('Track time')
+        .grant('tasks', taskTimeLookupData)
+        .grant('timeEntries', taskTimeEntryData),
+    )
+    .action('delete', (action) =>
+      action.title('Delete').grant('tasks', taskData),
+    ),
 );

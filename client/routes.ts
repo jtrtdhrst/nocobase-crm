@@ -84,11 +84,20 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
   },
   {
     auth: 'required',
-    authz: 'skip',
+    authz: { resource: { type: 'page', id: 'crm.tasks' }, action: 'access' },
     componentLoader: () => import('./pages/crm/tasks.js'),
     name: 'crmTasks',
     navigation: { title: 'navigation.crmTasks', icon: ListTodo },
     path: '/crm/tasks',
+    children: [
+      {
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/task-time-entry-dialog.js'),
+        name: 'crmTaskTimeEntry',
+        path: 'time/:taskId',
+        presentation: { kind: 'dialog', title: 'crm.tasks.timeOnTask' },
+      },
+    ],
   },
 ]);
 

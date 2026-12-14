@@ -25,6 +25,7 @@ const COLLECTIONS = [
   { name: 'crmContacts', title: 'Contacts' },
   { name: 'crmOpportunities', title: 'Opportunities' },
   { name: 'crmTasks', title: 'Tasks' },
+  { name: 'crmTaskTimeEntries', title: 'Task time entries' },
 ] as const;
 
 const AGENT_ACTIONS: readonly AgentActionOption[] = (
