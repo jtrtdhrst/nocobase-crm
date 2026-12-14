@@ -133,10 +133,15 @@ jobs:
           const r = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/deploy.json', 'utf8'));
           if (!r.ok) throw new Error('Studio preview deploy failed');
           const d = r.result?.data ?? r.result;
-          const deploymentId = d?.currentDeploymentId ?? d?.deploymentId ?? d?.id;
+          const deploymentId = d?.deployed?.deployment?.id ?? d?.currentDeploymentId ?? d?.deploymentId ?? d?.id;
           if (!deploymentId) throw new Error('Deploy result has no deployment id');
-          console.log(JSON.stringify({ appId: process.env.APP_ID, deploymentId }));
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified Preview deployment: \`${deploymentId}\`\n`);
+          if (d?.build?.state !== 'succeeded') throw new Error(`Preview build state is not succeeded: ${d?.build?.state ?? 'missing'}`);
+          const releaseId = d?.build?.releaseId ?? d?.release?.id ?? d?.deployed?.releaseId;
+          if (!releaseId) throw new Error('Deploy result has no release id');
+          if (d?.deployed?.environmentId !== 'preview') throw new Error(`Preview deployment targeted wrong environment: ${d?.deployed?.environmentId ?? 'missing'}`);
+          if (d?.deployed?.appId !== process.env.APP_ID) throw new Error(`Preview deployment targeted wrong app: ${d?.deployed?.appId ?? 'missing'}`);
+          console.log(JSON.stringify({ appId: process.env.APP_ID, deploymentId, releaseId }));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified Preview deployment: \`${deploymentId}\` (release \`${releaseId}\`)\n`);
           NODE
       - name: Verify preview route
         if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
