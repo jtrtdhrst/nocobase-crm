@@ -88,6 +88,13 @@ interface ActivityFormValues {
   dueAtTime: string;
 }
 
+interface DetailFormValues {
+  title: string;
+  amount: string;
+  currency: string;
+  expectedCloseDate: string;
+}
+
 const EMPTY_ACTIVITY: ActivityFormValues = {
   subject: '',
   description: '',
@@ -349,7 +356,13 @@ export default function CrmOpportunityPreview(): ReactElement {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const context = useOutletContext<OpportunityPreviewContext>();
+  const toaster = useToaster();
   const { session } = useAuthentication();
+  const opportunityEdit = useCan({
+    resource: { type: 'composite', id: 'crm.opportunities' },
+    action: 'edit',
+  });
+  const [editingDetails, setEditingDetails] = useState(false);
   const request = useListData<{ data: OpportunityRecordView }>(
     `/crmOpportunities/${encodeURIComponent(id)}/view`,
     { scopes: [`crmOpportunities/${id}`] },
@@ -446,7 +459,6 @@ export default function CrmOpportunityPreview(): ReactElement {
       taskRead.can,
     ],
   );
-
   return (
     <RouteDrawer
       title={opportunity?.title ?? t('crm.opportunities.preview')}
@@ -483,53 +495,82 @@ export default function CrmOpportunityPreview(): ReactElement {
               aria-labelledby='opportunity-overview-heading'
               className='flex flex-col gap-4'
             >
-              <h3
-                id='opportunity-overview-heading'
-                className='text-sm font-medium'
-              >
-                {t('crm.opportunities.overview')}
-              </h3>
-              <FieldList
-                className='grid-cols-1'
-                items={[
-                  {
-                    label: t('crm.opportunities.stage'),
-                    value: (
-                      <span data-testid='opportunity-stage'>
-                        <StatusBadge
-                          tone={
-                            OPPORTUNITY_STAGE_TONES[opportunityView.state] ??
-                            'neutral'
-                          }
-                        >
-                          {t(`crm.stage.${opportunityView.state}`)}
-                        </StatusBadge>
-                      </span>
-                    ),
-                  },
-                  {
-                    label: t('crm.opportunities.amount'),
-                    value:
-                      opportunity.amountCents == null
-                        ? null
-                        : new Intl.NumberFormat(i18n.language, {
-                            style: 'currency',
-                            currency: opportunity.currency ?? 'PLN',
-                          }).format(opportunity.amountCents / 100),
-                  },
-                  {
-                    label: t('crm.opportunities.expectedCloseDate'),
-                    value: formatDateOnly(
-                      opportunity.expectedCloseDate,
-                      i18n.language,
-                    ),
-                  },
-                  {
-                    label: t('crm.opportunities.owner'),
-                    value: people[opportunity.ownerId] ?? null,
-                  },
-                ]}
-              />
+              <div className='flex items-center justify-between gap-2'>
+                <h3
+                  id='opportunity-overview-heading'
+                  className='text-sm font-medium'
+                >
+                  {t('crm.opportunities.overview')}
+                </h3>
+                {opportunityEdit.can && !editingDetails ? (
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    data-testid='opportunity-edit'
+                    onClick={() => setEditingDetails(true)}
+                  >
+                    {t('crm.edit')}
+                  </Button>
+                ) : null}
+              </div>
+              {editingDetails ? (
+                <OpportunityDetailsForm
+                  opportunity={opportunity}
+                  onCancelled={() => setEditingDetails(false)}
+                  onSaved={async () => {
+                    setEditingDetails(false);
+                    request.reload();
+                    await context.onOpportunityChanged();
+                    toaster.show({
+                      type: 'success',
+                      title: t('crm.opportunities.detailsSaved'),
+                    });
+                  }}
+                />
+              ) : (
+                <FieldList
+                  className='grid-cols-1'
+                  items={[
+                    {
+                      label: t('crm.opportunities.stage'),
+                      value: (
+                        <span data-testid='opportunity-stage'>
+                          <StatusBadge
+                            tone={
+                              OPPORTUNITY_STAGE_TONES[opportunityView.state] ??
+                              'neutral'
+                            }
+                          >
+                            {t(`crm.stage.${opportunityView.state}`)}
+                          </StatusBadge>
+                        </span>
+                      ),
+                    },
+                    {
+                      label: t('crm.opportunities.amount'),
+                      value:
+                        opportunity.amountCents == null
+                          ? null
+                          : new Intl.NumberFormat(i18n.language, {
+                              style: 'currency',
+                              currency: opportunity.currency ?? 'PLN',
+                            }).format(opportunity.amountCents / 100),
+                    },
+                    {
+                      label: t('crm.opportunities.expectedCloseDate'),
+                      value: formatDateOnly(
+                        opportunity.expectedCloseDate,
+                        i18n.language,
+                      ),
+                    },
+                    {
+                      label: t('crm.opportunities.owner'),
+                      value: people[opportunity.ownerId] ?? null,
+                    },
+                  ]}
+                />
+              )}
             </section>
 
             {contact ? (
@@ -541,7 +582,7 @@ export default function CrmOpportunityPreview(): ReactElement {
                   id='opportunity-contact-heading'
                   className='mb-3 text-sm font-medium'
                 >
-                  {t('crm.opportunities.contact')}
+                  {t('crm.opportunities.person')}
                 </h3>
                 <h4 className='mb-3 break-words font-medium'>
                   {contact.firstName} {contact.lastName}
@@ -575,7 +616,7 @@ export default function CrmOpportunityPreview(): ReactElement {
                   id='opportunity-company-heading'
                   className='mb-3 text-sm font-medium'
                 >
-                  {t('crm.opportunities.company')}
+                  {t('crm.opportunities.organization')}
                 </h3>
                 <h4 className='mb-3 truncate font-medium' title={company.name}>
                   {company.name}
@@ -700,6 +741,215 @@ export default function CrmOpportunityPreview(): ReactElement {
         <Loading label={t('crm.opportunities.loading')} className='min-h-24' />
       )}
     </RouteDrawer>
+  );
+}
+
+function OpportunityDetailsForm({
+  opportunity,
+  onCancelled,
+  onSaved,
+}: {
+  readonly opportunity: CrmOpportunity;
+  readonly onCancelled: () => void;
+  readonly onSaved: () => Promise<void>;
+}): ReactElement | null {
+  const { t } = useTranslation();
+  const api = useApiClient();
+  const { session } = useAuthentication();
+  const permission = useCan({
+    resource: { type: 'composite', id: 'crm.opportunities' },
+    action: 'edit',
+  });
+  const formId = useId();
+  const submission = useSubmission({
+    scope: `${session?.user.id}:crm:opportunity-details:${opportunity.id}`,
+  });
+  const initialValues: DetailFormValues = {
+    title: opportunity.title ?? '',
+    amount:
+      opportunity.amountCents == null
+        ? ''
+        : String(opportunity.amountCents / 100),
+    currency: opportunity.currency ?? 'PLN',
+    expectedCloseDate: opportunity.expectedCloseDate ?? '',
+  };
+  const form = useForm<DetailFormValues>({
+    defaultValues: initialValues,
+    shouldFocusError: false,
+  });
+  const [error, setError] = useState<unknown>();
+  if (!permission.can) return null;
+
+  const submit = async (): Promise<void> => {
+    setError(undefined);
+    try {
+      const saved = await submission.run(
+        form.getValues(),
+        async (key, signal, input) => {
+          let valid = false;
+          await form.handleSubmit(() => {
+            valid = true;
+          })();
+          if (!valid) return;
+          const amount = Number.parseFloat(input.amount);
+          return api.request({
+            path: '/crmOpportunities/updateOne',
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Idempotency-Key': key,
+            },
+            signal,
+            body: JSON.stringify({
+              filter: { id: opportunity.id },
+              values: {
+                title: input.title.trim(),
+                ...(input.currency.trim()
+                  ? { currency: input.currency.trim() }
+                  : {}),
+                ...(Number.isFinite(amount)
+                  ? { amountCents: Math.round(amount * 100) }
+                  : {}),
+                expectedCloseDate: input.expectedCloseDate || null,
+              },
+            }),
+          });
+        },
+      );
+      if (!saved) return;
+      await onSaved();
+    } catch (cause) {
+      setError(cause);
+    }
+  };
+
+  return (
+    <FeedbackForm
+      id={formId}
+      data-testid='opportunity-edit-form'
+      className='grid min-w-0 gap-4'
+      values={form.getValues}
+      savedValues={initialValues}
+      error={error}
+      errorContent={t('crm.opportunities.detailsSaveFailed')}
+      validationErrors={form.formState.errors}
+      submitting={submission.submitting}
+      onSubmit={async (event) => {
+        event.preventDefault();
+        await submit();
+      }}
+    >
+      <fieldset disabled={submission.submitting} className='min-w-0'>
+        <FieldGroup>
+          <Controller
+            control={form.control}
+            name='title'
+            rules={{
+              validate: (value) =>
+                value.trim().length > 0 || t('crm.validation.required'),
+            }}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor={`${formId}-title`}>
+                  {t('crm.opportunities.dealTitle')}
+                  <span aria-hidden='true' className='text-destructive'>
+                    {' '}
+                    *
+                  </span>
+                </FieldLabel>
+                <Input
+                  {...field}
+                  id={`${formId}-title`}
+                  aria-required='true'
+                  aria-invalid={fieldState.invalid}
+                />
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
+          <Controller
+            control={form.control}
+            name='amount'
+            rules={{
+              validate: (value) =>
+                value.trim() === '' ||
+                Number.isFinite(Number.parseFloat(value)) ||
+                t('crm.opportunities.detailsSaveFailed'),
+            }}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor={`${formId}-amount`}>
+                  {t('crm.opportunities.amount')}
+                </FieldLabel>
+                <Input
+                  {...field}
+                  id={`${formId}-amount`}
+                  type='number'
+                  aria-invalid={fieldState.invalid}
+                />
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
+          <Controller
+            control={form.control}
+            name='currency'
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor={`${formId}-currency`}>
+                  {t('crm.opportunities.currency')}
+                </FieldLabel>
+                <Input
+                  {...field}
+                  id={`${formId}-currency`}
+                  aria-invalid={fieldState.invalid}
+                />
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
+          <Controller
+            control={form.control}
+            name='expectedCloseDate'
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor={`${formId}-expected-close-date`}>
+                  {t('crm.opportunities.expectedCloseDate')}
+                </FieldLabel>
+                <DatePicker
+                  id={`${formId}-expected-close-date`}
+                  value={field.value}
+                  onChange={field.onChange}
+                  placeholder={t('crm.opportunities.chooseExpectedCloseDate')}
+                  clearLabel={t('crm.opportunities.clearExpectedCloseDate')}
+                  invalid={fieldState.invalid}
+                />
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
+        </FieldGroup>
+      </fieldset>
+      <div className='flex flex-wrap gap-2'>
+        <PendingButton
+          type='submit'
+          form={formId}
+          busy={submission.submitting}
+          pendingLabel={t('crm.opportunities.saving')}
+          disabled={!session}
+        >
+          {t('crm.save')}
+        </PendingButton>
+        <Button
+          type='button'
+          variant='outline'
+          disabled={submission.submitting}
+          onClick={onCancelled}
+        >
+          {t('crm.cancel')}
+        </Button>
+      </div>
+    </FeedbackForm>
   );
 }
 

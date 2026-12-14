@@ -1,6 +1,7 @@
 import { I18nRuntime } from '@nocobase/i18n';
 import { I18nProvider } from '@nocobase/i18n/client';
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -29,7 +30,10 @@ const demo: CrmOpportunity = {
   lifecycleVersion: 0,
 };
 
-function renderBoard(onMove: (opportunity: CrmOpportunity, stage: string) => void) {
+function renderBoard(
+  onMove: (opportunity: CrmOpportunity, stage: string) => void,
+  onView: (opportunity: CrmOpportunity) => void = () => undefined,
+) {
   return renderKanban(
     <OpportunitiesKanban
       rows={[demo]}
@@ -37,8 +41,7 @@ function renderBoard(onMove: (opportunity: CrmOpportunity, stage: string) => voi
       companyNames={new Map([['company-1', 'Acme Kanban Ltd']])}
       movingId={null}
       onMove={onMove}
-      onView={() => undefined}
-      onEdit={() => undefined}
+      onView={onView}
     />,
   );
 }
@@ -46,7 +49,14 @@ function renderBoard(onMove: (opportunity: CrmOpportunity, stage: string) => voi
 describe('opportunities kanban board', () => {
   it('shows one column per pipeline stage', async () => {
     await renderBoard(() => undefined);
-    for (const stage of ['New', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost']) {
+    for (const stage of [
+      'New',
+      'Qualified',
+      'Proposal',
+      'Negotiation',
+      'Won',
+      'Lost',
+    ]) {
       expect(screen.getByRole('region', { name: stage })).toBeTruthy();
     }
     expect(screen.getByText('Kanban demo deal')).toBeTruthy();
@@ -66,6 +76,21 @@ describe('opportunities kanban board', () => {
     });
     expect(onMove).toHaveBeenCalledTimes(1);
     expect(onMove).toHaveBeenCalledWith(demo, 'proposal');
+  });
+
+  it('opens the detail view from the card title without view or edit icon buttons', async () => {
+    const onView = vi.fn();
+    const user = userEvent.setup();
+    await renderBoard(() => undefined, onView);
+    expect(
+      screen.queryByRole('button', { name: 'View', exact: true }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Edit', exact: true }),
+    ).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Kanban demo deal' }));
+    expect(onView).toHaveBeenCalledTimes(1);
+    expect(onView).toHaveBeenCalledWith(demo);
   });
 
   it('does not move a card dropped back on its own column', async () => {

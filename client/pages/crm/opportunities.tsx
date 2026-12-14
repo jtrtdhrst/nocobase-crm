@@ -1,7 +1,7 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo, useState, type ReactElement } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import { DataTable } from '#components/data-table';
 import { DatePicker } from '#components/date-picker';
 import { PageContainer } from '#components/page-container';
@@ -19,7 +19,6 @@ import {
   moveOpportunityToStage,
   NEXT_TRANSITION,
   transitionsForStageMove,
-  updateCrmRecord,
   useCrmRows,
   type CrmCompany,
   type CrmContact,
@@ -61,26 +60,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const [actionError, setActionError] = useState<string | null>(null);
   const [view, setView] = useState<'list' | 'kanban'>('list');
   const [movingId, setMovingId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<CrmOpportunity | null>(null);
-  const [editForm, setEditForm] = useState({
-    title: '',
-    amount: '',
-    expectedCloseDate: '',
-    currency: 'PLN',
-  });
-  const setEdit =
-    (key: 'title' | 'amount' | 'expectedCloseDate' | 'currency') =>
-    (value: string): void =>
-      setEditForm((current) => ({ ...current, [key]: value }));
-  const startEdit = (opportunity: CrmOpportunity): void => {
-    setEditForm({
-      title: opportunity.title ?? '',
-      amount: String((opportunity.amountCents ?? 0) / 100),
-      expectedCloseDate: opportunity.expectedCloseDate ?? '',
-      currency: opportunity.currency ?? 'PLN',
-    });
-    setEditing(opportunity);
-  };
   const set =
     (key: keyof typeof EMPTY) =>
     (value: string): void =>
@@ -195,23 +174,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
           <RowActions
             label={t('crm.actionsFor', { name: opportunity.title })}
             actions={[
-              {
-                key: 'view',
-                label: t('crm.view'),
-                render: (
-                  <Link
-                    to={{
-                      pathname: `${encodeURIComponent(opportunity.id)}/drawer`,
-                      search: location.search,
-                    }}
-                  />
-                ),
-              },
-              {
-                key: 'edit',
-                label: t('crm.edit'),
-                onClick: () => startEdit(opportunity),
-              },
               next
                 ? {
                     key: 'advance',
@@ -247,23 +209,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
     });
     setOpen(false);
     setForm(EMPTY);
-    await reload();
-  };
-
-  const submitEdit = async (): Promise<void> => {
-    if (!editing) {
-      return;
-    }
-    const amount = Number.parseFloat(editForm.amount);
-    await updateCrmRecord(api, 'crmOpportunities', editing.id, {
-      title: editForm.title,
-      currency: editForm.currency || undefined,
-      amountCents: Number.isFinite(amount)
-        ? Math.round(amount * 100)
-        : undefined,
-      expectedCloseDate: editForm.expectedCloseDate || null,
-    });
-    setEditing(null);
     await reload();
   };
 
@@ -308,7 +253,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
             void moveToStage(opportunity, targetStage)
           }
           onView={openPreview}
-          onEdit={startEdit}
         />
       ) : (
         <DataTable
@@ -400,50 +344,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
           onChange={set('contactId')}
           options={contactOptions}
         />
-      </CrmFormDialog>
-      <CrmFormDialog
-        open={editing !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            setEditing(null);
-          }
-        }}
-        title={t('crm.edit')}
-        submitLabel={t('crm.save')}
-        onSubmit={submitEdit}
-      >
-        <CrmTextField
-          label={t('crm.opportunities.dealTitle')}
-          name='edit-title'
-          required
-          value={editForm.title}
-          onChange={setEdit('title')}
-        />
-        <CrmTextField
-          label={t('crm.opportunities.amount')}
-          name='edit-amount'
-          type='number'
-          value={editForm.amount}
-          onChange={setEdit('amount')}
-        />
-        <CrmTextField
-          label={t('crm.opportunities.currency')}
-          name='edit-currency'
-          value={editForm.currency}
-          onChange={setEdit('currency')}
-        />
-        <div className='space-y-2'>
-          <Label htmlFor='edit-expected-close-date'>
-            {t('crm.opportunities.expectedCloseDate')}
-          </Label>
-          <DatePicker
-            id='edit-expected-close-date'
-            value={editForm.expectedCloseDate}
-            onChange={setEdit('expectedCloseDate')}
-            placeholder={t('crm.opportunities.chooseExpectedCloseDate')}
-            clearLabel={t('crm.opportunities.clearExpectedCloseDate')}
-          />
-        </div>
       </CrmFormDialog>
       <Outlet
         context={{

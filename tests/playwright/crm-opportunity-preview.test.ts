@@ -149,6 +149,17 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   const opportunity = await createOpportunity(page, title, expectedCloseDate);
 
   await page.goto(appPath('/crm/opportunities'));
+  await expect(
+    page.getByRole('button', { name: 'View', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Edit', exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: `Actions for ${title}` }).click();
+  await expect(page.getByRole('menuitem', { name: 'View' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Edit' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Advance' })).toBeVisible();
+  await page.keyboard.press('Escape');
   const companyLookupRequest = page.waitForRequest((request) =>
     request.url().endsWith('/crmCompanies/findOne'),
   );
@@ -191,6 +202,30 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   ).toBeVisible();
   await expect(
     preview.locator('aside').getByText(opportunity.ownerName, { exact: true }),
+  ).toBeVisible();
+  await expect(preview.getByRole('heading', { name: 'Details' })).toBeVisible();
+  await expect(preview.getByRole('heading', { name: 'Person' })).toBeVisible();
+  await expect(
+    preview.getByRole('heading', { name: 'Organization' }),
+  ).toBeVisible();
+
+  await page.getByTestId('opportunity-edit').click();
+  const editForm = page.getByTestId('opportunity-edit-form');
+  await expect(editForm).toBeVisible();
+  await expect(editForm.getByLabel('Title')).toHaveValue(title);
+  await editForm.getByLabel('Amount').fill('9100');
+  await capture(page, 'opportunity-details-edit-en');
+  await editForm.getByRole('button', { name: 'Save' }).click();
+  await expect(
+    page
+      .getByTestId('opportunity-preview')
+      .getByText('$9,100.00', { exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page
+      .getByTestId('opportunity-preview')
+      .getByText('$9,100.00', { exact: true }),
   ).toBeVisible();
   await expect(
     page.locator('[data-testid=opportunity-history] li'),
@@ -287,7 +322,13 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   ).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('tab', { name: 'Kanban' }).click();
   const card = page.locator(`[data-opportunity-id="${opportunity.id}"]`);
-  await card.getByRole('button', { name: 'View' }).click();
+  await expect(
+    card.getByRole('button', { name: 'View', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    card.getByRole('button', { name: 'Edit', exact: true }),
+  ).toHaveCount(0);
+  await card.getByRole('button', { name: title }).click();
   await expect(
     page.getByRole('dialog').getByRole('heading', { name: title }),
   ).toBeVisible();
@@ -304,7 +345,7 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   );
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await card.getByRole('button', { name: 'View' }).click();
+  await card.getByRole('button', { name: title }).click();
   await expect(page.getByTestId('opportunity-preview')).toBeVisible();
   const viewportHasOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
@@ -399,6 +440,22 @@ test('hides and rejects progression without its permission and shows an empty cl
     ).toBeVisible();
     await expect(deniedPage.getByTestId('opportunity-stage')).toHaveText('New');
     await expect(deniedPage.getByTestId('opportunity-progress')).toHaveCount(0);
+    await expect(deniedPage.getByTestId('opportunity-edit')).toHaveCount(0);
+    const deniedUpdate = await deniedContext.request.post(
+      apiPath('/crmOpportunities/updateOne'),
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
+          origin: apiOrigin(),
+        },
+        data: {
+          filter: { id: opportunity.id },
+          values: { title: 'Should not save' },
+        },
+      },
+    );
+    expect(deniedUpdate.status()).toBe(403);
     const closeDateField = deniedPage
       .getByTestId('opportunity-preview')
       .locator('dt')
