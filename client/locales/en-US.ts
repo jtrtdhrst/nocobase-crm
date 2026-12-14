@@ -77,7 +77,12 @@ const enUS = {
       previewFailed: 'Unable to load this opportunity.',
       retry: 'Retry',
       loading: 'Loading opportunity…',
-      overview: 'Overview',
+      overview: 'Details',
+      person: 'Person',
+      organization: 'Organization',
+      detailsSaved: 'Opportunity updated.',
+      detailsSaveFailed:
+        'Unable to save this opportunity. Refresh and try again.',
       activities: 'Activities',
       activitiesDenied:
         'Your role cannot view activities for this opportunity.',

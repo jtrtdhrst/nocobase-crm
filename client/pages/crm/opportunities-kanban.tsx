@@ -1,5 +1,6 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import { useState, type DragEvent, type ReactElement } from 'react';
+import { Button } from '#components/ui/button';
 import { Card, CardContent } from '#components/ui/card';
 import {
   Select,
@@ -9,7 +10,6 @@ import {
   SelectValue,
 } from '#components/ui/select';
 import { OPPORTUNITY_STAGES, type CrmOpportunity } from './model.js';
-import { CrmRowActionButtons } from './shared.js';
 
 export interface OpportunitiesKanbanProps {
   readonly rows: readonly CrmOpportunity[];
@@ -18,7 +18,6 @@ export interface OpportunitiesKanbanProps {
   readonly movingId: string | null;
   readonly onMove: (opportunity: CrmOpportunity, targetStage: string) => void;
   readonly onView: (opportunity: CrmOpportunity) => void;
-  readonly onEdit: (opportunity: CrmOpportunity) => void;
 }
 
 export function OpportunitiesKanban({
@@ -28,7 +27,6 @@ export function OpportunitiesKanban({
   movingId,
   onMove,
   onView,
-  onEdit,
 }: OpportunitiesKanbanProps): ReactElement {
   const { t } = useTranslation();
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -52,7 +50,10 @@ export function OpportunitiesKanban({
   };
 
   return (
-    <div className='flex gap-3 overflow-x-auto pb-2' data-testid='opportunities-kanban'>
+    <div
+      className='flex gap-3 overflow-x-auto pb-2'
+      data-testid='opportunities-kanban'
+    >
       {OPPORTUNITY_STAGES.map((stage) => {
         const cards = rows.filter((row) => row.stage === stage);
         const isOver = overStage === stage && draggedId !== null;
@@ -66,7 +67,9 @@ export function OpportunitiesKanban({
               event.dataTransfer.dropEffect = 'move';
               setOverStage(stage);
             }}
-            onDragLeave={() => setOverStage((current) => (current === stage ? null : current))}
+            onDragLeave={() =>
+              setOverStage((current) => (current === stage ? null : current))
+            }
             onDrop={(event) => dropOnStage(event, stage)}
           >
             <h3 className='px-1 text-sm font-medium'>
@@ -93,13 +96,15 @@ export function OpportunitiesKanban({
               >
                 <CardContent className='space-y-2 pt-3'>
                   <div className='flex items-start justify-between gap-2'>
-                    <p className='min-w-0 flex-1 font-medium' title={opportunity.title}>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      onClick={() => onView(opportunity)}
+                      className='h-auto min-w-0 flex-1 justify-start px-1 py-0.5 text-left font-medium whitespace-normal break-words hover:underline'
+                      title={opportunity.title}
+                    >
                       {opportunity.title}
-                    </p>
-                    <CrmRowActionButtons
-                      onView={() => onView(opportunity)}
-                      onEdit={() => onEdit(opportunity)}
-                    />
+                    </Button>
                   </div>
                   <p className='truncate text-sm text-muted-foreground'>
                     {companyNames.get(opportunity.companyId) ?? '—'}
@@ -124,7 +129,9 @@ export function OpportunitiesKanban({
                     >
                       <SelectValue>
                         {(selected: unknown) =>
-                          typeof selected === 'string' ? t(`crm.stage.${selected}`) : ''
+                          typeof selected === 'string'
+                            ? t(`crm.stage.${selected}`)
+                            : ''
                         }
                       </SelectValue>
                     </SelectTrigger>
