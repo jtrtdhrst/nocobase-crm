@@ -52,7 +52,7 @@ function createCrmKnowledgeAccess(
             .repository('users')
             .findOne({
               filter: { id: reader.userId },
-              appends: ['roles'],
+              select: (select) => select.include('roles', (roles) => roles.fields('key')),
             });
           const roles =
             (user as { roles?: readonly { key?: string }[] } | null)?.roles ??
