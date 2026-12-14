@@ -16,12 +16,79 @@ const CLI_ACTIONS: Readonly<
 > = {
   // The Users plugin's user scope commands (`user scope types`, `candidates`, `resolve`): Users · View.
   'user/read': { resource: { type: 'user', id: '*' }, action: 'read' },
+  'crm.companies/view': {
+    resource: { type: 'composite', id: 'crm.companies' },
+    action: 'view',
+  },
+  'crm.companies/create': {
+    resource: { type: 'composite', id: 'crm.companies' },
+    action: 'create',
+  },
+  'crm.companies/edit': {
+    resource: { type: 'composite', id: 'crm.companies' },
+    action: 'edit',
+  },
+  'crm.companies/delete': {
+    resource: { type: 'composite', id: 'crm.companies' },
+    action: 'delete',
+  },
+  'crm.contacts/view': {
+    resource: { type: 'composite', id: 'crm.contacts' },
+    action: 'view',
+  },
+  'crm.contacts/create': {
+    resource: { type: 'composite', id: 'crm.contacts' },
+    action: 'create',
+  },
+  'crm.contacts/edit': {
+    resource: { type: 'composite', id: 'crm.contacts' },
+    action: 'edit',
+  },
+  'crm.contacts/delete': {
+    resource: { type: 'composite', id: 'crm.contacts' },
+    action: 'delete',
+  },
+  'crm.opportunities/view': {
+    resource: { type: 'composite', id: 'crm.opportunities' },
+    action: 'view',
+  },
+  'crm.opportunities/create': {
+    resource: { type: 'composite', id: 'crm.opportunities' },
+    action: 'create',
+  },
+  'crm.opportunities/edit': {
+    resource: { type: 'composite', id: 'crm.opportunities' },
+    action: 'edit',
+  },
+  'crm.opportunities/delete': {
+    resource: { type: 'composite', id: 'crm.opportunities' },
+    action: 'delete',
+  },
+  'crm.tasks/view': {
+    resource: { type: 'composite', id: 'crm.tasks' },
+    action: 'view',
+  },
+  'crm.tasks/create': {
+    resource: { type: 'composite', id: 'crm.tasks' },
+    action: 'create',
+  },
+  'crm.tasks/edit': {
+    resource: { type: 'composite', id: 'crm.tasks' },
+    action: 'edit',
+  },
+  'crm.tasks/delete': {
+    resource: { type: 'composite', id: 'crm.tasks' },
+    action: 'delete',
+  },
 };
+const CRM_ACTION_KEYS = new Set(
+  Object.keys(CLI_ACTIONS).filter((key) => key.startsWith('crm.')),
+);
 
 /**
  * Tells the agents plugin which business actions a command-line caller holds (`gate.set`), from that person's own
- * permissions and the scope of the API key they call with. An agent's run holds only those of the waking person's
- * actions its agent is configured with.
+ * permissions and the scope of the API key they call with. A runner named Action receives only CRM actions, limited
+ * to the waking person's CRM permissions; other runners never receive CRM actions.
  */
 export default class CliActionGateProvider extends ServiceProvider<Application> {
   public readonly name = 'app/cli-action-gate';
@@ -45,13 +112,18 @@ export default class CliActionGateProvider extends ServiceProvider<Application> 
           subjects,
           ...(identity.keyScope ? { keyScope: identity.keyScope } : {}),
         });
+        const isActionRun =
+          identity.kind === 'run' && identity.agent?.name === 'Action';
         const configured =
-          identity.kind === 'run'
+          identity.kind === 'run' && !isActionRun
             ? new Set(identity.agent?.actions ?? [])
             : undefined;
         const held = new Set<string>();
         for (const [key, request] of Object.entries(CLI_ACTIONS)) {
+          if (isActionRun && !CRM_ACTION_KEYS.has(key)) continue;
           if (configured && !configured.has(key)) continue;
+          if (identity.kind === 'run' && !isActionRun && CRM_ACTION_KEYS.has(key))
+            continue;
           if (await access.can(request)) held.add(key);
         }
         return held;

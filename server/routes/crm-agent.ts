@@ -1,0 +1,546 @@
+import {
+  authorizationToken,
+  type AuthorizationEnv,
+} from '@nocobase/app-plugin-authorization';
+import { AuthorizationDeniedError } from '@nocobase/authorization/core';
+import type { Application } from '@nocobase/app-server/application';
+import {
+  ApiError,
+  apiErrorHandler,
+  apiErrorResponses,
+  apiValidator,
+  cliRoute,
+  dataResponse,
+  defineApiRoutes,
+  describeRoute,
+  executeIdempotentMutation,
+} from '@nocobase/app-server/router';
+import {
+  authenticationToken,
+  type AuthEnv,
+} from '@nocobase/app-plugin-authentication';
+import { databaseManagerToken, type DatabaseConnection } from '@nocobase/db';
+import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/server';
+import { Hono } from 'hono';
+import { z } from 'zod';
+
+import { crmLifecycleRuntimeToken } from '../providers/crm.js';
+
+const Key = z.string().min(50).max(50).meta({ 'x-idempotency': true });
+const IdempotencyHeader = z.object({ 'idempotency-key': Key });
+const CompanyInput = z.strictObject({
+  name: z.string().trim().min(1).max(255),
+  industry: z.string().max(128).optional(),
+  website: z.string().max(255).optional(),
+  phone: z.string().max(64).optional(),
+  email: z.string().email().max(255).optional(),
+  address: z.string().max(500).optional(),
+});
+const ContactCreate = z.strictObject({
+  companyId: z.string().min(1).max(64),
+  firstName: z.string().trim().min(1).max(128),
+  lastName: z.string().trim().min(1).max(128),
+  email: z.string().email().max(255).optional(),
+  phone: z.string().max(64).optional(),
+  title: z.string().max(128).optional(),
+});
+const OpportunityCreate = z.strictObject({
+  companyId: z.string().min(1).max(64),
+  contactId: z.string().min(1).max(64).optional(),
+  title: z.string().trim().min(1).max(255),
+  amountCents: z.number().int().min(0).optional(),
+  currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+});
+const TaskCreate = z.strictObject({
+  subject: z.string().trim().min(1).max(255),
+  description: z.string().max(5000).optional(),
+  dueAt: z.string().datetime().optional(),
+  companyId: z.string().min(1).max(64).optional(),
+  opportunityId: z.string().min(1).max(64).optional(),
+  contactId: z.string().min(1).max(64).optional(),
+});
+const UpdateInput = z.strictObject({
+  values: z.record(z.string(), z.unknown()).refine(
+    (values) => Object.keys(values).length > 0,
+    'Provide at least one field to update.',
+  ),
+});
+const ListQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+type Entity = {
+  readonly path: string;
+  readonly collection: string;
+  readonly resource: string;
+  readonly title: string;
+  readonly createSchema: z.ZodType;
+  readonly updateFields: readonly string[];
+  readonly createTables: readonly string[];
+};
+const ENTITIES: readonly Entity[] = [
+  {
+    path: 'companies',
+    collection: 'crmCompanies',
+    resource: 'crm.companies',
+    title: 'company',
+    createSchema: CompanyInput,
+    updateFields: ['name', 'industry', 'website', 'phone', 'email', 'address'],
+    createTables: ['crmCompanies'],
+  },
+  {
+    path: 'contacts',
+    collection: 'crmContacts',
+    resource: 'crm.contacts',
+    title: 'contact',
+    createSchema: ContactCreate,
+    updateFields: ['firstName', 'lastName', 'email', 'phone', 'title'],
+    createTables: ['crmContacts', 'crmCompanies'],
+  },
+  {
+    path: 'opportunities',
+    collection: 'crmOpportunities',
+    resource: 'crm.opportunities',
+    title: 'opportunity',
+    createSchema: OpportunityCreate,
+    updateFields: ['title', 'amountCents', 'currency'],
+    createTables: ['crmOpportunities', 'crmCompanies'],
+  },
+  {
+    path: 'tasks',
+    collection: 'crmTasks',
+    resource: 'crm.tasks',
+    title: 'task',
+    createSchema: TaskCreate,
+    updateFields: ['subject', 'description', 'dueAt', 'status'],
+    createTables: ['crmTasks', 'crmCompanies'],
+  },
+];
+
+const actionKey = (entity: Entity, action: string) =>
+  `${entity.resource}/${action}`;
+
+async function policiesForResource(
+  authorization: AuthorizationContext,
+  resourceId: string,
+  action: string,
+  tables: readonly string[],
+) {
+  const decision = await authorization.authorize({
+    resource: { type: 'composite', id: resourceId },
+    action,
+  });
+  const policies = decision.conditions?.database;
+  if (decision.effect === 'deny' || !policies) {
+    throw new AuthorizationDeniedError(decision);
+  }
+  for (const table of tables) {
+    if (!policies[table]) throw new AuthorizationDeniedError(decision);
+  }
+  return policies as Record<string, unknown>;
+}
+
+const policiesFor = (
+  authorization: AuthorizationContext,
+  entity: Entity,
+  action: string,
+  tables: readonly string[],
+) => policiesForResource(authorization, entity.resource, action, tables);
+
+function allowServerGeneratedCreateFields(
+  policy: unknown,
+  fields: readonly string[],
+): unknown {
+  const createPolicy = policy as {
+    create?: { fields?: readonly string[] };
+  };
+  if (!createPolicy.create) {
+    throw new Error('The CRM create policy is missing its field permissions.');
+  }
+  return {
+    ...createPolicy,
+    // This route returns only the generated id. The create grant does not imply
+    // read access to any CRM data or columns.
+    read: { scope: true, fields: ['id'] },
+    create: {
+      ...createPolicy.create,
+      fields: [...new Set([...(createPolicy.create.fields ?? []), ...fields])],
+    },
+  };
+}
+
+function denied(): never {
+  throw new ApiError({
+    status: 'NOT_FOUND',
+    reason: 'CRM_RECORD_NOT_FOUND',
+    domain: 'crm',
+    message: 'CRM record not found.',
+  });
+}
+
+export default defineApiRoutes(async (app: Application) => {
+  const database = app.container.resolve(databaseManagerToken);
+  const connection = database.connection();
+  const auth = app.container.resolve(authenticationToken);
+  const authz = app.container.resolve(authorizationToken);
+  const lifecycle = app.container.resolve(crmLifecycleRuntimeToken);
+  const router = new Hono<AuthEnv & AuthorizationEnv>();
+  router.onError(apiErrorHandler);
+  router.use('*', auth.required({ scopedKeys: true }), authz.middleware());
+
+  const describe = (
+    entity: Entity,
+    operation: 'list' | 'get' | 'create' | 'update' | 'delete',
+    confirmation?: string,
+  ) =>
+    describeRoute({
+      tags: ['CRM agent'],
+      operationId: `crmAgent${entity.title}${operation}`,
+      summary: `${operation} CRM ${entity.title} records`,
+      security: [{ cookieAuth: [] }, { apiKeyAuth: [] }, { runToken: [] }],
+      ...cliRoute({
+        command: `crm ${entity.path} ${operation}`,
+        action: actionKey(
+          entity,
+          operation === 'list' || operation === 'get'
+            ? 'view'
+            : operation === 'update'
+              ? 'edit'
+              : operation,
+        ),
+        ...(confirmation ? { confirm: confirmation } : {}),
+        ...(operation === 'create' ? { bodyFile: 'data' } : {}),
+        ...(operation === 'update' ? { bodyFile: 'data' } : {}),
+        examples: [
+          operation === 'create'
+            ? `crm ${entity.path} create --data <${entity.title}.json>`
+            : operation === 'update'
+              ? `crm ${entity.path} update <id> --data <changes.json>`
+              : `crm ${entity.path} ${operation}${operation === 'get' || operation === 'delete' ? ' <id>' : ''}`,
+        ],
+      }),
+      description:
+        `CRM-only ${operation} operation. It requires the caller's ${entity.resource} permission and record scope. ` +
+        (operation === 'update'
+          ? 'Only CRM-editable fields are accepted; workflow state cannot be changed here.'
+          : operation === 'delete'
+            ? 'The deletion is limited to the caller-visible CRM record.'
+            : 'Records and fields outside CRM are never exposed.'),
+      responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
+    });
+
+  for (const entity of ENTITIES) {
+    const table = entity.collection;
+    const base = `/crmAgent/${entity.path}`;
+    const record = (tx: DatabaseConnection, policy: unknown) =>
+      tx.repository(table).withPolicy(policy as never);
+
+    router.get(
+      base,
+      describe(entity, 'list'),
+      apiValidator('query', ListQuery),
+      async (c) => {
+        const { limit, offset } = c.req.valid('query');
+        const policies = await policiesFor(c.get('authz'), entity, 'view', [
+          table,
+        ]);
+        const rows = await record(connection, policies[table]).findMany({
+          limit,
+          offset,
+        });
+        return c.json({ data: rows });
+      },
+    );
+
+    router.get(
+      `${base}/:id`,
+      describe(entity, 'get'),
+      apiValidator('param', z.object({ id: z.string().min(1) })),
+      async (c) => {
+        const { id } = c.req.valid('param');
+        const policies = await policiesFor(c.get('authz'), entity, 'view', [
+          table,
+        ]);
+        const row = await record(connection, policies[table]).findOne({
+          filter: { id },
+        });
+        if (!row) denied();
+        return c.json({ data: row });
+      },
+    );
+
+    router.post(
+      base,
+      describe(entity, 'create'),
+      apiValidator('header', IdempotencyHeader),
+      apiValidator('json', entity.createSchema),
+      async (c) => {
+        const input = c.req.valid('json');
+        const actorId = String(c.get('auth')!.user.id);
+        const run = await executeIdempotentMutation<unknown>({
+          connection,
+          key: c.req.valid('header')['idempotency-key'],
+          principal: `${app.appName}:${actorId}`,
+          operation: `crm/${entity.path}/create`,
+          input,
+          authorize: async () => {
+            await policiesFor(c.get('authz'), entity, 'create', entity.createTables);
+          },
+          authorizeReplay: async (result) => {
+            const created = result as { id: string };
+            const policies = await policiesFor(
+              c.get('authz'),
+              entity,
+              'view',
+              [table],
+            );
+            const visible = await record(connection, policies[table]).findOne({
+              filter: { id: created.id },
+            });
+            if (!visible) denied();
+          },
+          execute: async (tx) => {
+            const policies = await policiesFor(
+              c.get('authz'),
+              entity,
+              'create',
+              entity.createTables,
+            );
+            const data = input as Record<string, unknown>;
+            const relation = async (target: string, id: unknown) => {
+              if (typeof id !== 'string') return undefined;
+              const found = await tx
+                .repository(target)
+                .withPolicy(policies[target] as never)
+                .findOne({ filter: { id } });
+              if (!found) denied();
+              return id;
+            };
+            const actor = { id: actorId };
+            if (entity.path === 'companies') {
+              const created = await tx
+                .repository(table)
+                .withPolicy(
+                  allowServerGeneratedCreateFields(policies[table], [
+                    'id',
+                    'ownerId',
+                  ]) as never,
+                )
+                .createOne({
+                  values: {
+                    ...data,
+                    id: crypto.randomUUID(),
+                    ownerId: actorId,
+                  } as never,
+                  select: (select) => select.fields('id'),
+                });
+              return { id: created.record.id };
+            }
+            if (entity.path === 'contacts') {
+              await relation('crmCompanies', data.companyId);
+              const created = await tx
+                .repository(table)
+                .withPolicy(
+                  allowServerGeneratedCreateFields(policies[table], [
+                    'id',
+                    'ownerId',
+                  ]) as never,
+                )
+                .createOne({
+                  values: {
+                    ...data,
+                    id: crypto.randomUUID(),
+                    ownerId: actorId,
+                  } as never,
+                  select: (select) => select.fields('id'),
+                });
+              return { id: created.record.id };
+            }
+            if (entity.path === 'opportunities') {
+              await relation('crmCompanies', data.companyId);
+              if (typeof data.contactId === 'string') {
+                const contactPolicies = await policiesForResource(
+                  c.get('authz'),
+                  'crm.contacts',
+                  'view',
+                  ['crmContacts'],
+                );
+                const contact = await tx
+                  .repository('crmContacts')
+                  .withPolicy(contactPolicies.crmContacts as never)
+                  .findOne({ filter: { id: data.contactId } });
+                if (!contact || contact.companyId !== data.companyId) denied();
+              }
+              const created = await lifecycle.create(
+                'crmOpportunities',
+                {
+                  ...data,
+                  id: crypto.randomUUID(),
+                  currency: data.currency ?? 'PLN',
+                  ownerId: actorId,
+                },
+                { actor, transaction: tx },
+              );
+              return { id: created.record.id };
+            }
+            await relation('crmCompanies', data.companyId);
+            if (typeof data.opportunityId === 'string') {
+              const opportunityPolicies = await policiesForResource(
+                c.get('authz'),
+                'crm.opportunities',
+                'view',
+                ['crmOpportunities'],
+              );
+              const opportunity = await tx
+                .repository('crmOpportunities')
+                .withPolicy(opportunityPolicies.crmOpportunities as never)
+                .findOne({ filter: { id: data.opportunityId } });
+              if (
+                !opportunity ||
+                (data.companyId && opportunity.companyId !== data.companyId)
+              ) {
+                denied();
+              }
+            }
+            if (typeof data.contactId === 'string') {
+              const contactPolicies = await policiesForResource(
+                c.get('authz'),
+                'crm.contacts',
+                'view',
+                ['crmContacts'],
+              );
+              const contact = await tx
+                .repository('crmContacts')
+                .withPolicy(contactPolicies.crmContacts as never)
+                .findOne({ filter: { id: data.contactId } });
+              if (!contact || (data.companyId && contact.companyId !== data.companyId)) {
+                denied();
+              }
+            }
+            const created = await tx
+              .repository(table)
+              .withPolicy(
+                allowServerGeneratedCreateFields(policies[table], [
+                  'id',
+                  'ownerId',
+                  'status',
+                  'statusChangedAt',
+                ]) as never,
+              )
+              .createOne({
+                values: {
+                  ...data,
+                  id: crypto.randomUUID(),
+                  ownerId: actorId,
+                  status: 'open',
+                  statusChangedAt: new Date(),
+                } as never,
+                select: (select) => select.fields('id'),
+              });
+            return { id: created.record.id };
+          },
+        });
+        c.header('Idempotency-Replayed', String(run.replayed));
+        return c.json({ data: run.data });
+      },
+    );
+
+    router.patch(
+      `${base}/:id`,
+      describe(entity, 'update'),
+      apiValidator('param', z.object({ id: z.string().min(1) })),
+      apiValidator('header', IdempotencyHeader),
+      apiValidator('json', UpdateInput),
+      async (c) => {
+        const { id } = c.req.valid('param');
+        const { values } = c.req.valid('json');
+        if (Object.keys(values).some((field) => !entity.updateFields.includes(field))) {
+          throw new ApiError({
+            status: 'INVALID_ARGUMENT',
+            reason: 'CRM_FIELD_NOT_EDITABLE',
+            domain: 'crm',
+            message: 'One or more fields cannot be edited for this CRM record.',
+          });
+        }
+        const actorId = String(c.get('auth')!.user.id);
+        const operation = `crm/${entity.path}/update/${id}`;
+        const run = await executeIdempotentMutation<{ id: string }>({
+          connection,
+          key: c.req.valid('header')['idempotency-key'],
+          principal: `${app.appName}:${actorId}`,
+          operation,
+          input: { id, values },
+          authorize: async () => {
+            await policiesFor(c.get('authz'), entity, 'edit', [table]);
+          },
+          authorizeReplay: async (result) => {
+            const updated = result;
+            const policies = await policiesFor(c.get('authz'), entity, 'view', [
+              table,
+            ]);
+            if (
+              !(await record(connection, policies[table]).findOne({
+                filter: { id: updated.id },
+              }))
+            ) {
+              denied();
+            }
+          },
+          execute: async (tx) => {
+            const policies = await policiesFor(c.get('authz'), entity, 'edit', [
+              table,
+            ]);
+            const updated = await tx
+              .repository(table)
+              .withPolicy(policies[table] as never)
+              .updateOne({ filter: { id }, values: values as never });
+            if (!updated) denied();
+            return { id };
+          },
+        });
+        c.header('Idempotency-Replayed', String(run.replayed));
+        return c.json({ data: run.data });
+      },
+    );
+
+    router.delete(
+      `${base}/:id`,
+      describe(entity, 'delete', `Delete this CRM ${entity.title}?`),
+      apiValidator('param', z.object({ id: z.string().min(1) })),
+      apiValidator('header', IdempotencyHeader),
+      async (c) => {
+        const { id } = c.req.valid('param');
+        const actorId = String(c.get('auth')!.user.id);
+        const run = await executeIdempotentMutation<{ id: string }>({
+          connection,
+          key: c.req.valid('header')['idempotency-key'],
+          principal: `${app.appName}:${actorId}`,
+          operation: `crm/${entity.path}/delete/${id}`,
+          input: { id },
+          authorize: async () => {
+            await policiesFor(c.get('authz'), entity, 'delete', [table]);
+          },
+          authorizeReplay: async () => {
+            await policiesFor(c.get('authz'), entity, 'delete', [table]);
+          },
+          execute: async (tx) => {
+            const policies = await policiesFor(c.get('authz'), entity, 'delete', [
+              table,
+            ]);
+            const deleted = await tx
+              .repository(table)
+              .withPolicy(policies[table] as never)
+              .deleteOne({ filter: { id } });
+            if (!deleted) denied();
+            return { id };
+          },
+        });
+        c.header('Idempotency-Replayed', String(run.replayed));
+        return c.json({ data: run.data });
+      },
+    );
+  }
+
+  return new Hono().route('/', router);
+});

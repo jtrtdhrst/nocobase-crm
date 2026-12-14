@@ -57,7 +57,7 @@ export default function CrmCompaniesPage(): ReactElement {
     },
     {
       id: 'actions',
-      header: t('crm.actions'),
+      header: () => <span className='sr-only'>{t('crm.actions')}</span>,
       cell: ({ row }) => (
         <CrmRowActionButtons
           onView={() => setViewing(row.original)}
