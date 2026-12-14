@@ -105,7 +105,7 @@ const ENTITIES: readonly Entity[] = [
     title: 'opportunity',
     createSchema: OpportunityCreate,
     updateFields: ['title', 'amountCents', 'currency'],
-    createTables: ['crmOpportunities', 'crmCompanies', 'crmContacts'],
+    createTables: ['crmOpportunities', 'crmCompanies'],
   },
   {
     path: 'tasks',
@@ -114,7 +114,7 @@ const ENTITIES: readonly Entity[] = [
     title: 'task',
     createSchema: TaskCreate,
     updateFields: ['subject', 'description', 'dueAt', 'status'],
-    createTables: ['crmTasks', 'crmCompanies', 'crmOpportunities', 'crmContacts'],
+    createTables: ['crmTasks', 'crmCompanies'],
   },
 ];
 

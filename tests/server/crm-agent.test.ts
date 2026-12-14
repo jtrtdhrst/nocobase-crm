@@ -32,16 +32,10 @@ test('Action CRM company commands create, read, edit and delete scoped records',
         policy: {
           type: 'composite',
           scopes: {
-            [entity === 'companies'
-              ? 'companies'
-              : entity === 'contacts'
-                ? 'contacts'
-                : entity === 'opportunities'
-                  ? 'opportunities'
-                  : 'tasks']: 'allRecords',
-            ...(entity === 'companies'
-              ? {}
-              : { companies: 'allRecords' }),
+            [entity]: 'allRecords',
+            ...(action === 'create' && entity !== 'companies'
+              ? { companies: 'allRecords' }
+              : {}),
           },
         },
       })),
@@ -112,6 +106,84 @@ test('Action CRM company commands create, read, edit and delete scoped records',
   expect(
     ((await detail.json()) as { data: { name: string } }).data.name,
   ).toBe('Action updated company');
+
+  const entityScenarios = [
+    {
+      path: 'contacts',
+      input: {
+        companyId: created.data.id,
+        firstName: 'Action',
+        lastName: 'Contact',
+      },
+      values: { title: 'Updated contact' },
+    },
+    {
+      path: 'opportunities',
+      input: {
+        companyId: created.data.id,
+        title: 'Action opportunity',
+        amountCents: 50000,
+        currency: 'PLN',
+      },
+      values: { title: 'Updated opportunity' },
+    },
+    {
+      path: 'tasks',
+      input: {
+        subject: 'Action task',
+        description: 'Created through the runner CRM API',
+        companyId: created.data.id,
+      },
+      values: { subject: 'Updated task' },
+    },
+  ] as const;
+  for (const scenario of entityScenarios) {
+    const entityCreate = await editor.fetch(`/crmAgent/${scenario.path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost',
+        'Idempotency-Key': idempotencyKey(),
+      },
+      body: JSON.stringify(scenario.input),
+    });
+    expect(entityCreate.status, `${scenario.path} create`).toBe(200);
+    const entityRecord = (await entityCreate.json()) as {
+      data: { id: string };
+    };
+    expect(entityRecord.data.id).toBeTruthy();
+
+    const entityUpdate = await editor.fetch(
+      `/crmAgent/${scenario.path}/${entityRecord.data.id}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'http://localhost',
+          'Idempotency-Key': idempotencyKey(),
+        },
+        body: JSON.stringify({ values: scenario.values }),
+      },
+    );
+    expect(entityUpdate.status, `${scenario.path} edit`).toBe(200);
+
+    const entityDetail = await editor.fetch(
+      `/crmAgent/${scenario.path}/${entityRecord.data.id}`,
+    );
+    expect(entityDetail.status, `${scenario.path} read`).toBe(200);
+
+    const entityDelete = await editor.fetch(
+      `/crmAgent/${scenario.path}/${entityRecord.data.id}`,
+      {
+        method: 'DELETE',
+        headers: {
+          origin: 'http://localhost',
+          'Idempotency-Key': idempotencyKey(),
+        },
+      },
+    );
+    expect(entityDelete.status, `${scenario.path} delete`).toBe(200);
+  }
 
   const memberResponse = await admin.fetch('/users', {
     method: 'POST',
