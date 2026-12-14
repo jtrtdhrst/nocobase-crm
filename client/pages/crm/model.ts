@@ -1,4 +1,4 @@
-import { useApiClient } from '@nocobase/app-client';
+import { createUuid, useApiClient } from '@nocobase/app-client';
 import { useCallback, useEffect, useState } from 'react';
 
 export interface CrmCompany {
@@ -89,6 +89,7 @@ export function useCrmRows<T>(repository: CrmRepository) {
   }, [api, repository]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- The first load starts here; reload toggles the loading flag.
     void reload();
   }, [reload]);
 
@@ -130,18 +131,25 @@ export async function updateCrmRecord(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Idempotency-Key': `${Date.now()}.${crypto.randomUUID()}`,
+      'Idempotency-Key': `${Date.now()}.${createUuid()}`,
     },
     body: JSON.stringify({ filter: { id }, values: data }),
   });
 }
 
 function versionFromFireBody(body: unknown): number | undefined {
+  // The fire route answers with the lifecycle view: the new version travels as
+  // `version` next to `state` and the record, not as a flat `lifecycleVersion`.
   const data = (body as { data?: unknown } | null)?.data as
-    | { lifecycleVersion?: unknown }
+    | {
+        lifecycleVersion?: unknown;
+        version?: unknown;
+        record?: { lifecycleVersion?: unknown; version?: unknown };
+      }
     | undefined;
   const direct = (body as { lifecycleVersion?: unknown } | null)?.lifecycleVersion;
-  const version = data?.lifecycleVersion ?? direct;
+  const version =
+    data?.version ?? data?.record?.lifecycleVersion ?? data?.record?.version ?? data?.lifecycleVersion ?? direct;
   return typeof version === 'number' ? version : undefined;
 }
 
@@ -223,7 +231,7 @@ export function transitionsForStageMove(from: string, to: string): string[] | nu
   }
   const transitions: string[] = [];
   for (let index = fromIndex; index < toIndex; index += 1) {
-    transitions.push(STAGE_TRANSITION[PIPELINE_STAGES[index] as string] as string);
+    transitions.push(STAGE_TRANSITION[PIPELINE_STAGES[index]]);
   }
   return transitions;
 }

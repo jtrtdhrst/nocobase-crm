@@ -105,7 +105,7 @@ export function OpportunitiesKanban({
                     {companyNames.get(opportunity.companyId) ?? '—'}
                   </p>
                   <p className='text-sm'>
-                    {(((opportunity.amountCents ?? 0) as number) / 100).toFixed(2)}{' '}
+                    {((opportunity.amountCents ?? 0) / 100).toFixed(2)}{' '}
                     {opportunity.currency ?? ''}
                   </p>
                   <Select

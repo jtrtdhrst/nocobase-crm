@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  moveOpportunityToStage,
   OPPORTUNITY_STAGES,
   transitionsForStageMove,
+  type CrmOpportunity,
 } from '../../client/pages/crm/model.js';
+
+type ApiClientArg = Parameters<typeof moveOpportunityToStage>[0];
 
 describe('opportunity kanban stage moves', () => {
   it('lists every pipeline stage as a column', () => {
@@ -39,6 +43,32 @@ describe('opportunity kanban stage moves', () => {
 
   it('is a no-op in the same column', () => {
     expect(transitionsForStageMove('qualified', 'qualified')).toEqual([]);
+  });
+
+  it('chains multi-stage moves on the version each fire response returns', async () => {
+    const opportunity: CrmOpportunity = {
+      id: 'opp-1',
+      companyId: 'company-1',
+      title: 'Kanban demo deal',
+      stage: 'new',
+      lifecycleVersion: 0,
+    };
+    const bodies: Array<Record<string, unknown>> = [];
+    const api = {
+      request: async ({ body }: { body: string }) => {
+        const parsed = JSON.parse(body) as Record<string, unknown>;
+        bodies.push(parsed);
+        // The fire route answers with the lifecycle view: state + version.
+        return parsed.transition === 'qualify'
+          ? { data: { state: 'qualified', version: 1 } }
+          : { data: { state: 'proposal', version: 2 } };
+      },
+    } as unknown as ApiClientArg;
+    await moveOpportunityToStage(api, opportunity, 'proposal');
+    expect(bodies).toEqual([
+      { transition: 'qualify', expectVersion: 0 },
+      { transition: 'propose', expectVersion: 1 },
+    ]);
   });
 
   it('refuses backward moves and moves out of final stages', () => {

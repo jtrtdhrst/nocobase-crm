@@ -54,7 +54,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const startEdit = (opportunity: CrmOpportunity): void => {
     setEditForm({
       title: opportunity.title ?? '',
-      amount: String(((opportunity.amountCents ?? 0) as number) / 100),
+      amount: String((opportunity.amountCents ?? 0) / 100),
       currency: opportunity.currency ?? 'PLN',
     });
     setEditing(opportunity);
@@ -131,7 +131,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
       accessorKey: 'amountCents',
       header: t('crm.opportunities.amount'),
       cell: ({ row }) =>
-        `${(((row.original.amountCents ?? 0) as number) / 100).toFixed(2)} ${row.original.currency ?? ''}`,
+        `${((row.original.amountCents ?? 0) / 100).toFixed(2)} ${row.original.currency ?? ''}`,
     },
     {
       accessorKey: 'companyId',
@@ -216,7 +216,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
       ) : null}
       <Tabs
         value={view}
-        onValueChange={(next) => {
+        onValueChange={(next: string) => {
           if (next === 'list' || next === 'kanban') {
             setView(next);
           }
@@ -282,7 +282,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
                 },
                 {
                   label: t('crm.opportunities.amount'),
-                  value: `${(((viewing.amountCents ?? 0) as number) / 100).toFixed(2)} ${viewing.currency ?? ''}`,
+                  value: `${((viewing.amountCents ?? 0) / 100).toFixed(2)} ${viewing.currency ?? ''}`,
                 },
                 {
                   label: t('crm.opportunities.company'),
