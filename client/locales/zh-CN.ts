@@ -13,6 +13,7 @@ const zhCN: AppResource = {
     crmOpportunities: '商机',
     crmTasks: '任务',
   },
+  'status.saving': '正在保存…',
   crm: {
     actions: '操作',
     actionsFor: '{{subject}}的操作',
@@ -89,6 +90,7 @@ const zhCN: AppResource = {
       viewKanban: '看板',
       kanbanEmpty: '该状态下暂无任务',
       trackedTime: '已记录时间',
+      statusUpdateFailed: '任务状态更新失败。',
       addTime: '记录时间',
       timeEntryTitle: '记录工时',
       timeEntryDescription: '记录此任务所花费的时间。',

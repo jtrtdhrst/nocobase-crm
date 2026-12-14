@@ -18,6 +18,7 @@ const enUS = {
     crmOpportunities: 'Opportunities',
     crmTasks: 'Tasks',
   },
+  'status.saving': 'Saving…',
   crm: {
     actions: 'Actions',
     actionsFor: 'Actions for {{subject}}',
@@ -94,6 +95,7 @@ const enUS = {
       viewKanban: 'Kanban',
       kanbanEmpty: 'No tasks in this status',
       trackedTime: 'Tracked time',
+      statusUpdateFailed: 'Task status could not be updated.',
       addTime: 'Add time',
       timeEntryTitle: 'Log time',
       timeEntryDescription: 'Record time spent on this task.',
