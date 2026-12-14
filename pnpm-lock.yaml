@@ -146,15 +146,9 @@ importers:
       better-auth:
         specifier: 1.7.21
         version: 1.7.21(@opentelemetry/api@1.10.0)(mysql2@3.26.6(@types/node@24.19.5))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@4.1.12)
-      date-fns:
-        specifier: ^4.4.0
-        version: 4.4.0
       hono:
         specifier: ^4.13.2
         version: 4.13.24
-      react-day-picker:
-        specifier: ^10.0.3
-        version: 10.0.3(@types/react@19.3.3)(react@19.3.1)
       zod:
         specifier: ^4.6.6
         version: 4.6.7
