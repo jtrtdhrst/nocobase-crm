@@ -1,6 +1,14 @@
+import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
+import { Plus } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
+import {
+  useLocation,
+  useNavigate,
+  useOutlet,
+  useResolvedPath,
+} from 'react-router';
 import { DataTable } from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
@@ -54,6 +62,10 @@ export default function CrmOpportunitiesPage(): ReactElement {
     useCrmRows<CrmOpportunity>('crmOpportunities');
   const companies = useCrmRows<CrmCompany>('crmCompanies');
   const contacts = useCrmRows<CrmContact>('crmContacts');
+  const { can: canCreateLead } = useCan({
+    resource: { type: 'composite', id: 'crm.leads' },
+    action: 'create',
+  });
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -61,6 +73,15 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const [movingId, setMovingId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<CrmOpportunity | null>(null);
   const [editing, setEditing] = useState<CrmOpportunity | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const opportunitiesPath = useResolvedPath('.');
+  const outlet = useOutlet({
+    companies: companies.rows,
+    contacts: contacts.rows,
+    refreshOpportunities: reload,
+  });
+  const showingLeads = outlet !== null;
   const [editForm, setEditForm] = useState({
     title: '',
     amount: '',
@@ -246,20 +267,50 @@ export default function CrmOpportunitiesPage(): ReactElement {
     <PageContainer>
       <PageHeader
         title={t('crm.opportunities.title')}
+        description={t('crm.opportunities.description')}
         actions={
-          <Button onClick={() => setOpen(true)}>
-            {t('crm.opportunities.new')}
-          </Button>
+          showingLeads ? (
+            canCreateLead ? (
+              <Button
+                onClick={() =>
+                  void navigate({
+                    pathname: 'leads/new',
+                    search: location.search,
+                  })
+                }
+              >
+                <Plus data-icon='inline-start' aria-hidden='true' />
+                {t('crm.leads.new')}
+              </Button>
+            ) : null
+          ) : (
+            <Button onClick={() => setOpen(true)}>
+              {t('crm.opportunities.new')}
+            </Button>
+          )
         }
       />
       {error || actionError ? (
         <p className='text-sm text-destructive'>{error ?? actionError}</p>
       ) : null}
       <Tabs
-        value={view}
+        value={showingLeads ? 'leads' : view}
         onValueChange={(next: string) => {
-          if (next === 'list' || next === 'kanban') {
+          if (next === 'leads') {
+            if (!showingLeads) {
+              void navigate({
+                pathname: 'leads',
+                search: location.search,
+              });
+            }
+          } else if (next === 'list' || next === 'kanban') {
             setView(next);
+            if (showingLeads) {
+              void navigate({
+                pathname: opportunitiesPath.pathname,
+                search: location.search,
+              });
+            }
           }
         }}
       >
@@ -270,9 +321,12 @@ export default function CrmOpportunitiesPage(): ReactElement {
           <TabsTrigger value='kanban'>
             {t('crm.opportunities.viewKanban')}
           </TabsTrigger>
+          <TabsTrigger value='leads'>{t('crm.leads.title')}</TabsTrigger>
         </TabsList>
       </Tabs>
-      {view === 'kanban' ? (
+      {showingLeads ? (
+        outlet
+      ) : view === 'kanban' ? (
         <OpportunitiesKanban
           rows={rows}
           loading={loading}

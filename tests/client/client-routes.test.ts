@@ -67,6 +67,17 @@ describe('app client routes', () => {
     // The landing page opted out of page authorization, so they are reachable by every signed-in user.
     expect(pageAuthorizations(resolved.routes)).toEqual([
       { name: 'home', authorizedAs: null },
+      { name: 'crmCompanies', authorizedAs: null },
+      { name: 'crmContacts', authorizedAs: null },
+      { name: 'crmOpportunities', authorizedAs: null },
+      { name: 'crmOpportunitiesLeads', authorizedAs: null },
+      { name: 'crmOpportunityLeadCreate', authorizedAs: null },
+      { name: 'crmOpportunityLeadDetail', authorizedAs: null },
+      { name: 'crmOpportunityLeadLabels', authorizedAs: null },
+      { name: 'crmOpportunityLeadTaskCreate', authorizedAs: null },
+      { name: 'crmOpportunityLeadTaskLink', authorizedAs: null },
+      { name: 'crmTasks', authorizedAs: 'crm.tasks' },
+      { name: 'crmTaskTimeEntry', authorizedAs: null },
       { name: 'settingsHome', authorizedAs: null },
       { name: 'settingsUsers', authorizedAs: 'user:*' },
       { name: 'settingsUserCreate', authorizedAs: 'user:*' },

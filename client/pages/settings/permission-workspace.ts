@@ -18,10 +18,53 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
     },
     {
       type: 'composite',
-      id: 'crm.opportunities',
+      id: 'crm.contacts',
       actions: ['view'],
       actionDescriptions: {
+        view: { key: 'crm.permissions.contacts.view' },
+      },
+      scopeTitles: {
+        crmContacts: { key: 'crm.contacts.title' },
+      },
+    },
+    {
+      type: 'composite',
+      id: 'crm.opportunities',
+      actions: ['view', 'create'],
+      actionDescriptions: {
         view: { key: 'crm.permissions.opportunities.view' },
+        create: { key: 'crm.permissions.opportunities.create' },
+      },
+      scopeTitles: {
+        crmOpportunities: { key: 'crm.opportunities.title' },
+        crmCompanies: { key: 'crm.companies.title' },
+        crmContacts: { key: 'crm.contacts.title' },
+      },
+      hiddenActionScopes: {
+        create: ['opportunities'],
+      },
+    },
+    {
+      type: 'composite',
+      id: 'crm.leads',
+      actions: ['view', 'viewRelated', 'create', 'edit', 'convert', 'linkTask'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.leads.view' },
+        viewRelated: { key: 'crm.permissions.leads.viewRelated' },
+        create: { key: 'crm.permissions.leads.create' },
+        edit: { key: 'crm.permissions.leads.edit' },
+        convert: { key: 'crm.permissions.leads.convert' },
+        linkTask: { key: 'crm.permissions.leads.linkTask' },
+      },
+      scopeTitles: {
+        crmLeads: { key: 'crm.leads.title' },
+        crmCompanies: { key: 'crm.companies.title' },
+        crmContacts: { key: 'crm.contacts.title' },
+        crmTasks: { key: 'crm.tasks.title' },
+      },
+      hiddenActionScopes: {
+        create: ['leads'],
+        linkTask: ['leads'],
       },
     },
     {
@@ -48,6 +91,10 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
     },
   ],
   pages: {
+    crmOpportunities: {
+      primary: ['crm.opportunities', 'crm.leads'],
+      related: ['crm.companies', 'crm.contacts', 'crm.tasks'],
+    },
     crmTasks: {
       primary: ['crm.tasks'],
       related: ['crm.companies', 'crm.opportunities'],
