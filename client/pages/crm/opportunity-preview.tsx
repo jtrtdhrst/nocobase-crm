@@ -68,8 +68,6 @@ interface OpportunityRecordView {
 }
 
 interface OpportunityPreviewContext {
-  readonly companies: readonly CrmCompany[];
-  readonly contacts: readonly CrmContact[];
   readonly onOpportunityChanged: () => Promise<void>;
 }
 
@@ -119,6 +117,69 @@ const OPPORTUNITY_STAGE_TONES: Readonly<
 function responseRows<T>(body: unknown): T[] {
   const data = (body as { data?: unknown } | null)?.data;
   return Array.isArray(data) ? (data as T[]) : [];
+}
+
+function responseRecord<T>(body: unknown): T | null {
+  let data: unknown = body;
+  if (data && typeof data === 'object' && 'data' in data) {
+    data = (data as { data?: unknown }).data;
+  }
+  if (data && typeof data === 'object' && 'record' in data) {
+    data = (data as { record?: unknown }).record;
+  }
+  if (data && typeof data === 'object' && 'data' in data) {
+    data = (data as { data?: unknown }).data;
+  }
+  return data && typeof data === 'object' && !Array.isArray(data)
+    ? (data as T)
+    : null;
+}
+
+interface ScopedCrmRecordState<T> {
+  readonly id: string;
+  readonly record: T | null;
+  readonly error?: unknown;
+}
+
+function useScopedCrmRecord<T>(
+  repository: 'crmCompanies' | 'crmContacts',
+  id: string | null | undefined,
+) {
+  const api = useApiClient();
+  const [result, setResult] = useState<ScopedCrmRecordState<T> | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+
+    const controller = new AbortController();
+    void api
+      .request<unknown>({
+        path: `/${repository}/findOne`,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filter: { id } }),
+        signal: controller.signal,
+      })
+      .then((body) => {
+        if (!controller.signal.aborted) {
+          setResult({ id, record: responseRecord<T>(body) });
+        }
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setResult({ id, record: null, error });
+        }
+      });
+
+    return () => controller.abort();
+  }, [api, id, repository]);
+
+  const matchesCurrentRequest = Boolean(id && result?.id === id);
+  return {
+    record: matchesCurrentRequest ? (result?.record ?? null) : null,
+    loading: Boolean(id && !matchesCurrentRequest),
+    error: matchesCurrentRequest ? result?.error : undefined,
+  };
 }
 
 interface OpportunityActivitiesState {
@@ -237,6 +298,29 @@ function formatDateTime(
   }).format(date);
 }
 
+function formatDateOnly(
+  value: string | null | undefined,
+  locale: string,
+): string | null {
+  const match = value ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
 function FieldList({
   items,
   className,
@@ -305,12 +389,16 @@ export default function CrmOpportunityPreview(): ReactElement {
     ],
   );
   const people = usePeopleNames(personIds, userRead.can, session?.user ?? null);
-  const company = context.companies.find(
-    (row) => row.id === opportunity?.companyId,
+  const companyQuery = useScopedCrmRecord<CrmCompany>(
+    'crmCompanies',
+    opportunity?.companyId,
   );
-  const contact = context.contacts.find(
-    (row) => row.id === opportunity?.contactId,
+  const contactQuery = useScopedCrmRecord<CrmContact>(
+    'crmContacts',
+    opportunity?.contactId,
   );
+  const company = companyQuery.record;
+  const contact = contactQuery.record;
   const status =
     request.error instanceof ApiClientError ? request.error.status : undefined;
   const formatDate = useCallback(
@@ -428,6 +516,13 @@ export default function CrmOpportunityPreview(): ReactElement {
                             style: 'currency',
                             currency: opportunity.currency ?? 'PLN',
                           }).format(opportunity.amountCents / 100),
+                  },
+                  {
+                    label: t('crm.opportunities.expectedCloseDate'),
+                    value: formatDateOnly(
+                      opportunity.expectedCloseDate,
+                      i18n.language,
+                    ),
                   },
                   {
                     label: t('crm.opportunities.owner'),

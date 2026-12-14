@@ -44,8 +44,7 @@ describeMigration('202612130001_create_crm', {
       'ownerId',
     ]);
 
-    const opportunities =
-      await expectCollection('crmOpportunities').toExist();
+    const opportunities = await expectCollection('crmOpportunities').toExist();
     expect(Object.keys(opportunities.fields)).toEqual([
       'id',
       'companyId',
@@ -62,7 +61,6 @@ describeMigration('202612130001_create_crm', {
     await expectCollection('crmOpportunities').toHaveField('stage', {
       nullable: false,
     });
-
     const tasks = await expectCollection('crmTasks').toExist();
     expect(Object.keys(tasks.fields)).toEqual([
       'id',
@@ -81,47 +79,62 @@ describeMigration('202612130001_create_crm', {
     await expectCollection('lifecycleEffectRuns').toExist();
 
     const now = new Date();
-    await connection.query.insertInto('crmCompanies').values({
-      id: 'company-1',
-      name: 'Acme',
-      ownerId: 'user-1',
-    }).execute();
-    await connection.query.insertInto('crmContacts').values({
-      id: 'contact-1',
-      companyId: 'company-1',
-      firstName: 'Ada',
-      lastName: 'Lovelace',
-      ownerId: 'user-1',
-    }).execute();
-    await connection.query.insertInto('crmOpportunities').values({
-      id: 'opportunity-1',
-      companyId: 'company-1',
-      contactId: 'contact-1',
-      title: 'First deal',
-      currency: 'PLN',
-      stage: 'new',
-      statusChangedAt: now,
-      lifecycleVersion: 0,
-      ownerId: 'user-1',
-    }).execute();
-    await connection.query.insertInto('crmTasks').values({
-      id: 'task-1',
-      subject: 'Call back',
-      status: 'open',
-      statusChangedAt: now,
-      ownerId: 'user-1',
-      opportunityId: 'opportunity-1',
-    }).execute();
+    await connection.query
+      .insertInto('crmCompanies')
+      .values({
+        id: 'company-1',
+        name: 'Acme',
+        ownerId: 'user-1',
+      })
+      .execute();
+    await connection.query
+      .insertInto('crmContacts')
+      .values({
+        id: 'contact-1',
+        companyId: 'company-1',
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        ownerId: 'user-1',
+      })
+      .execute();
+    await connection.query
+      .insertInto('crmOpportunities')
+      .values({
+        id: 'opportunity-1',
+        companyId: 'company-1',
+        contactId: 'contact-1',
+        title: 'First deal',
+        currency: 'PLN',
+        stage: 'new',
+        statusChangedAt: now,
+        lifecycleVersion: 0,
+        ownerId: 'user-1',
+      })
+      .execute();
+    await connection.query
+      .insertInto('crmTasks')
+      .values({
+        id: 'task-1',
+        subject: 'Call back',
+        status: 'open',
+        statusChangedAt: now,
+        ownerId: 'user-1',
+        opportunityId: 'opportunity-1',
+      })
+      .execute();
 
     // The contact must belong to an existing company.
     await expect(
-      connection.query.insertInto('crmContacts').values({
-        id: 'contact-orphan',
-        companyId: 'company-missing',
-        firstName: 'No',
-        lastName: 'Parent',
-        ownerId: 'user-1',
-      }).execute(),
+      connection.query
+        .insertInto('crmContacts')
+        .values({
+          id: 'contact-orphan',
+          companyId: 'company-missing',
+          firstName: 'No',
+          lastName: 'Parent',
+          ownerId: 'user-1',
+        })
+        .execute(),
     ).rejects.toThrow();
   },
   down: async ({ expectCollection }) => {

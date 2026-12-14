@@ -80,6 +80,7 @@ const opportunityFields = [
   'contactId',
   'title',
   'amountCents',
+  'expectedCloseDate',
   'currency',
   'stage',
   'statusChangedAt',
@@ -87,7 +88,12 @@ const opportunityFields = [
   'lifecycleDefinition',
   'ownerId',
 ];
-const opportunityEditFields = ['title', 'amountCents', 'currency'];
+const opportunityEditFields = [
+  'title',
+  'amountCents',
+  'expectedCloseDate',
+  'currency',
+];
 const taskFields = [
   'id',
   'subject',
@@ -152,6 +158,7 @@ const opportunityCreateSchema = z.strictObject({
   contactId: z.string().min(1).max(64).optional(),
   title: z.string().min(1).max(255),
   amountCents: z.number().int().min(0).optional(),
+  expectedCloseDate: z.iso.date().optional(),
   currency: z
     .string()
     .regex(/^[A-Z]{3}$/)
@@ -344,16 +351,11 @@ export default defineApiRoutes(async (app: Application) => {
     router.use(path, auth.required(), authorization.middleware());
   }
 
-  const info = (
-    operationId: string,
-    summary: string,
-    agentReadOptOut?: string,
-  ) =>
+  const info = (operationId: string, summary: string) =>
     describeRoute({
       tags: ['CRM'],
       summary,
       operationId,
-      ...(agentReadOptOut ? { 'x-agent-read-opt-out': agentReadOptOut } : {}),
       responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
     });
 
@@ -455,6 +457,9 @@ export default defineApiRoutes(async (app: Application) => {
               ...(input.amountCents === undefined
                 ? {}
                 : { amountCents: input.amountCents }),
+              ...(input.expectedCloseDate === undefined
+                ? {}
+                : { expectedCloseDate: input.expectedCloseDate }),
               currency: input.currency ?? 'PLN',
               ownerId: actor.id,
             },
