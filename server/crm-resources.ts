@@ -84,9 +84,14 @@ const taskData = defineDatabasePermission((p) =>
       'contactId',
     ])
     .create([
+      // CRM routes derive internal fields; strict request schemas control which values callers may choose.
+      'id',
       'subject',
       'description',
       'dueAt',
+      'status',
+      'statusChangedAt',
+      'ownerId',
       'companyId',
       'opportunityId',
       'contactId',
@@ -161,24 +166,18 @@ export const opportunityResource = defineCompositeResource(
       ),
 );
 
-export const taskResource = defineCompositeResource(
-  'crm.tasks',
-  (resource) =>
-    resource
-      .title('Tasks')
-      .action('view', (action) =>
-        action.title('View').grant('tasks', taskData),
-      )
-      .action('create', (action) =>
-        action
-          .title('Create')
-          .grant('tasks', taskData)
-          .grant('companies', companyPickerData),
-      )
-      .action('edit', (action) =>
-        action.title('Edit').grant('tasks', taskData),
-      )
-      .action('delete', (action) =>
-        action.title('Delete').grant('tasks', taskData),
-      ),
+export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
+  resource
+    .title('Tasks')
+    .action('view', (action) => action.title('View').grant('tasks', taskData))
+    .action('create', (action) =>
+      action
+        .title('Create')
+        .grant('tasks', taskData)
+        .grant('companies', companyPickerData),
+    )
+    .action('edit', (action) => action.title('Edit').grant('tasks', taskData))
+    .action('delete', (action) =>
+      action.title('Delete').grant('tasks', taskData),
+    ),
 );
