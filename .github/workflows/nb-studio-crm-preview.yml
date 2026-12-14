@@ -118,58 +118,26 @@ jobs:
       - name: Verify preview archive exists
         if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
         run: test -s "$RUNNER_TEMP/artifact/dist.tar.gz"
-      - name: Capture current preview deployment
-        if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
-        run: |
-          nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-before.json"
-          node <<'NODE'
-          const fs = require('node:fs');
-          const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app-before.json', 'utf8')).result?.data;
-          if (data?.app?.id !== process.env.APP_ID || data?.app?.environmentId !== 'preview' || data?.environment?.id !== 'preview') {
-            throw new Error('Refusing to deploy: preview app is not in the Preview environment.');
-          }
-          fs.appendFileSync(process.env.GITHUB_ENV, `BASELINE_DEPLOYMENT_ID=${data.app.currentDeploymentId ?? ''}\n`);
-          NODE
+      # No `app get` baseline capture here: the repository CI key is scoped to the
+      # linked Apps, so the releases `app get` guard refuses preview Apps it ensured.
       - name: Deploy this pull-request commit to its preview
         if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
         run: |
           nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$NB_HEAD_SHA" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/deploy.json"
           node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/deploy.json","utf8")); if(!r.ok) throw Error("Studio preview deploy failed"); const d=r.result?.data ?? r.result; console.log(JSON.stringify(d)); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,`\nPreview deployment result:\n\n\`\`\`json\n${JSON.stringify(d,null,2)}\n\`\`\`\n`);'
-      - name: Verify preview runtime and deployment
+      - name: Verify preview deployment result
         if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
         run: |
-          for attempt in $(seq 1 36); do
-            nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-after.json"
-            if node <<'NODE'
+          node <<'NODE'
           const fs = require('node:fs');
-          const data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app-after.json', 'utf8')).result?.data;
-          const valid = data?.app?.id === process.env.APP_ID
-            && data?.app?.environmentId === 'preview'
-            && data?.environment?.id === 'preview'
-            && data?.app?.currentDeploymentId
-            && data.app.currentDeploymentId !== process.env.BASELINE_DEPLOYMENT_ID
-            && data?.runtime?.available === true
-            && data?.runtime?.state === 'running'
-            && data?.hasPendingDeployment === false
-            && (data?.variables?.missing?.length ?? 0) === 0;
-          if (valid) {
-            const result = { appId: data.app.id, environmentId: data.environment.id, deploymentId: data.app.currentDeploymentId, runtime: data.runtime.state };
-            console.log(JSON.stringify(result));
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified Preview runtime: \`${JSON.stringify(result)}\`\n`);
-            process.exit(0);
-          }
-          process.exit(1);
+          const r = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/deploy.json', 'utf8'));
+          if (!r.ok) throw new Error('Studio preview deploy failed');
+          const d = r.result?.data ?? r.result;
+          const deploymentId = d?.currentDeploymentId ?? d?.deploymentId ?? d?.id;
+          if (!deploymentId) throw new Error('Deploy result has no deployment id');
+          console.log(JSON.stringify({ appId: process.env.APP_ID, deploymentId }));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified Preview deployment: \`${deploymentId}\`\n`);
           NODE
-            then
-              break
-            fi
-            if [ "$attempt" -eq 36 ]; then
-              cat "$RUNNER_TEMP/app-after.json"
-              echo "Preview did not reach a healthy deployment."
-              exit 1
-            fi
-            sleep 5
-          done
       - name: Verify preview route
         if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
         run: |
