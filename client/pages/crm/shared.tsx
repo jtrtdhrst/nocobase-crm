@@ -1,6 +1,13 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import { Eye, Pencil } from 'lucide-react';
-import type { FormEvent, ReactElement, ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useState,
+  type FormEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { Button } from '#components/ui/button';
 import {
   Dialog,
@@ -9,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '#components/ui/dialog';
+import { FieldError } from '#components/ui/field';
 import { Input } from '#components/ui/input';
 import { Label } from '#components/ui/label';
 import {
@@ -18,6 +26,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#components/ui/select';
+
+const CrmFormValidationContext = createContext(false);
 
 export interface CrmTextFieldProps {
   readonly label: string;
@@ -36,17 +46,37 @@ export function CrmTextField({
   required,
   type = 'text',
 }: CrmTextFieldProps): ReactElement {
+  const { t } = useTranslation();
+  const submitAttempted = useContext(CrmFormValidationContext);
+  const valid = !required || value !== '';
+  const errorId = `${name}-error`;
+  const showError = submitAttempted && !valid;
   return (
     <div className='space-y-2'>
-      <Label htmlFor={name}>{label}</Label>
+      <Label htmlFor={name}>
+        {label}
+        {required ? (
+          <span aria-hidden='true' className='text-destructive'>
+            {' '}
+            *
+          </span>
+        ) : null}
+      </Label>
       <Input
         id={name}
         name={name}
         type={type}
-        required={required}
+        aria-required={required || undefined}
+        aria-invalid={showError || undefined}
+        aria-describedby={showError ? errorId : undefined}
+        data-crm-required={required ? 'true' : undefined}
+        data-crm-valid={required ? (valid ? 'true' : 'false') : undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
+      {showError ? (
+        <FieldError id={errorId}>{t('crm.validation.required')}</FieldError>
+      ) : null}
     </div>
   );
 }
@@ -192,23 +222,41 @@ export function CrmFormDialog({
   onSubmit,
 }: CrmFormDialogProps): ReactElement {
   const { t } = useTranslation();
-  const submit = (event: FormEvent) => {
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const changeOpen = (next: boolean): void => {
+    if (!next) {
+      setSubmitAttempted(false);
+    }
+    onOpenChange(next);
+  };
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    setSubmitAttempted(true);
+    const invalidField = event.currentTarget.querySelector<HTMLElement>(
+      '[data-crm-required="true"][data-crm-valid="false"]',
+    );
+    if (invalidField) {
+      invalidField.focus();
+      return;
+    }
+    setSubmitAttempted(false);
     void onSubmit();
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent>
         <form onSubmit={submit} className='space-y-4'>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
-          <div className='grid gap-4'>{children}</div>
+          <CrmFormValidationContext.Provider value={submitAttempted}>
+            <div className='grid gap-4'>{children}</div>
+          </CrmFormValidationContext.Provider>
           <DialogFooter>
             <Button
               type='button'
               variant='outline'
-              onClick={() => onOpenChange(false)}
+              onClick={() => changeOpen(false)}
             >
               {t('crm.cancel')}
             </Button>

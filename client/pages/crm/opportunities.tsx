@@ -4,20 +4,25 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { DataTable } from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
+import { RowActions } from '#components/row-actions';
 import { StatusBadge } from '#components/status-badge';
 import { Button } from '#components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
 import {
   createCrmRecord,
   fireOpportunity,
   FINAL_STAGES,
+  moveOpportunityToStage,
   NEXT_TRANSITION,
+  transitionsForStageMove,
   updateCrmRecord,
   useCrmRows,
   type CrmCompany,
   type CrmContact,
   type CrmOpportunity,
 } from './model.js';
-import { CrmDetailDialog, CrmFormDialog, CrmRowActionButtons, CrmSelectField, CrmTextField } from './shared.js';
+import { OpportunitiesKanban } from './opportunities-kanban.js';
+import { CrmDetailDialog, CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
 
 const EMPTY = { title: '', amount: '', currency: 'PLN', companyId: '', contactId: '' };
 
@@ -38,6 +43,8 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [view, setView] = useState<'list' | 'kanban'>('list');
+  const [movingId, setMovingId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<CrmOpportunity | null>(null);
   const [editing, setEditing] = useState<CrmOpportunity | null>(null);
   const [editForm, setEditForm] = useState({ title: '', amount: '', currency: 'PLN' });
@@ -48,7 +55,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const startEdit = (opportunity: CrmOpportunity): void => {
     setEditForm({
       title: opportunity.title ?? '',
-      amount: String(((opportunity.amountCents ?? 0) as number) / 100),
+      amount: String((opportunity.amountCents ?? 0) / 100),
       currency: opportunity.currency ?? 'PLN',
     });
     setEditing(opportunity);
@@ -92,6 +99,24 @@ export default function CrmOpportunitiesPage(): ReactElement {
     }
   };
 
+  const moveToStage = async (opportunity: CrmOpportunity, targetStage: string): Promise<void> => {
+    if (transitionsForStageMove(opportunity.stage, targetStage) === null) {
+      setActionError(t('crm.opportunities.stageMoveBlocked'));
+      return;
+    }
+    try {
+      setActionError(null);
+      setMovingId(opportunity.id);
+      await moveOpportunityToStage(api, opportunity, targetStage);
+      await reload();
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : t('crm.failed'));
+      await reload();
+    } finally {
+      setMovingId(null);
+    }
+  };
+
   const columns: ColumnDef<CrmOpportunity>[] = [
     { accessorKey: 'title', header: t('crm.opportunities.dealTitle') },
     {
@@ -107,7 +132,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
       accessorKey: 'amountCents',
       header: t('crm.opportunities.amount'),
       cell: ({ row }) =>
-        `${(((row.original.amountCents ?? 0) as number) / 100).toFixed(2)} ${row.original.currency ?? ''}`,
+        `${((row.original.amountCents ?? 0) / 100).toFixed(2)} ${row.original.currency ?? ''}`,
     },
     {
       accessorKey: 'companyId',
@@ -116,38 +141,41 @@ export default function CrmOpportunitiesPage(): ReactElement {
     },
     {
       id: 'actions',
-      header: t('crm.actions'),
+      header: () => <span className='sr-only'>{t('crm.actions')}</span>,
       cell: ({ row }) => {
         const opportunity = row.original;
         const isFinal = FINAL_STAGES.has(opportunity.stage);
         const next = NEXT_TRANSITION[opportunity.stage];
         return (
-          <span className='flex items-center gap-2'>
-            <CrmRowActionButtons
-              onView={() => setViewing(opportunity)}
-              onEdit={() => startEdit(opportunity)}
-            />
-            {next ? (
-              <Button
-                type='button'
-                size='sm'
-                variant='outline'
-                onClick={() => void fire(opportunity, next)}
-              >
-                {t('crm.opportunities.advance')}
-              </Button>
-            ) : null}
-            {!isFinal ? (
-              <Button
-                type='button'
-                size='sm'
-                variant='outline'
-                onClick={() => void fire(opportunity, 'lose')}
-              >
-                {t('crm.opportunities.lose')}
-              </Button>
-            ) : null}
-          </span>
+          <RowActions
+            label={t('actionsFor', { name: opportunity.title })}
+            actions={[
+              {
+                key: 'view',
+                label: t('crm.view'),
+                onClick: () => setViewing(opportunity),
+              },
+              {
+                key: 'edit',
+                label: t('crm.edit'),
+                onClick: () => startEdit(opportunity),
+              },
+              next
+                ? {
+                    key: 'advance',
+                    label: t('crm.opportunities.advance'),
+                    onClick: () => void fire(opportunity, next),
+                  }
+                : null,
+              !isFinal
+                ? {
+                    key: 'lose',
+                    label: t('crm.opportunities.lose'),
+                    onClick: () => void fire(opportunity, 'lose'),
+                  }
+                : null,
+            ]}
+          />
         );
       },
     },
@@ -190,7 +218,32 @@ export default function CrmOpportunitiesPage(): ReactElement {
       {error || actionError ? (
         <p className='text-sm text-destructive'>{error ?? actionError}</p>
       ) : null}
-      <DataTable columns={columns} data={rows} loading={loading} />
+      <Tabs
+        value={view}
+        onValueChange={(next: string) => {
+          if (next === 'list' || next === 'kanban') {
+            setView(next);
+          }
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value='list'>{t('crm.opportunities.viewList')}</TabsTrigger>
+          <TabsTrigger value='kanban'>{t('crm.opportunities.viewKanban')}</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {view === 'kanban' ? (
+        <OpportunitiesKanban
+          rows={rows}
+          loading={loading}
+          companyNames={companyNames}
+          movingId={movingId}
+          onMove={(opportunity, targetStage) => void moveToStage(opportunity, targetStage)}
+          onView={setViewing}
+          onEdit={startEdit}
+        />
+      ) : (
+        <DataTable columns={columns} data={rows} loading={loading} />
+      )}
       <CrmFormDialog
         open={open}
         onOpenChange={setOpen}
@@ -233,7 +286,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
                 },
                 {
                   label: t('crm.opportunities.amount'),
-                  value: `${(((viewing.amountCents ?? 0) as number) / 100).toFixed(2)} ${viewing.currency ?? ''}`,
+                  value: `${((viewing.amountCents ?? 0) / 100).toFixed(2)} ${viewing.currency ?? ''}`,
                 },
                 {
                   label: t('crm.opportunities.company'),

@@ -7,6 +7,7 @@ import {
   DEFAULT_ADMIN_CREDENTIALS,
 } from '@nocobase/app-plugin-authentication/testing';
 import { authorizationToken } from '@nocobase/app-plugin-authorization';
+import { agentsToken } from '@nocobase/app-plugin-agents/server/tokens';
 import {
   findApiRoutesMissingAgentAccess,
   findUndeclaredApiRoutes,
@@ -50,6 +51,39 @@ const scopeCommands = (manifest: Manifest) => ({
 test('application-owned GET routes declare their agent access', ({ app }) => {
   expect(findUndeclaredApiRoutes(app)).toEqual([]);
   expect(findApiRoutesMissingAgentAccess(app)).toEqual([]);
+});
+
+test('only the runner named Action receives CRM commands, bounded by the waking user', async ({
+  app,
+  testApp,
+}) => {
+  const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
+  const gate = app.container.resolve(agentsToken).gate;
+  const identity = {
+    kind: 'run' as const,
+    userId: admin.user.id,
+    displayName: admin.user.name,
+    run: { run: { parentRunId: null } } as never,
+    agent: {
+      name: 'Action',
+      actions: [],
+    } as never,
+  };
+  const actionReach = await gate.allowed(identity);
+  expect(actionReach).toContain('crm.companies/create');
+  expect(actionReach).toContain('crm.contacts/edit');
+  expect(actionReach).toContain('crm.opportunities/delete');
+  expect(actionReach).not.toContain('user/read');
+
+  const otherReach = await gate.allowed({
+    ...identity,
+    agent: {
+      name: 'Other runner',
+      actions: ['crm.companies/delete', 'user/read'],
+    } as never,
+  });
+  expect(otherReach).not.toContain('crm.companies/delete');
+  expect(otherReach).toContain('user/read');
 });
 
 test('the command line offers the user scope commands to whoever may read users, from their signed-in identity', async ({
