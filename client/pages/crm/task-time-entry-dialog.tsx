@@ -35,6 +35,7 @@ import {
   type CrmTaskTimeEntry,
 } from './model.js';
 import {
+  formatTaskDurationInput,
   formatTrackedDuration,
   parseTaskDuration,
   type DurationUnit,
@@ -275,7 +276,7 @@ function TaskTimeEntryForm({
       return {
         ...current,
         endedAt: end.toISOString(),
-        duration: seconds > 0 ? formatDuration(seconds) : '',
+        duration: seconds > 0 ? formatTaskDurationInput(seconds) : '',
       };
     });
   };
@@ -301,7 +302,7 @@ function TaskTimeEntryForm({
     setDraft((current) => ({
       ...current,
       endedAt: new Date(stop).toISOString(),
-      duration: formatDuration(seconds),
+      duration: formatTaskDurationInput(seconds),
     }));
   };
 

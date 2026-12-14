@@ -15,6 +15,19 @@ export function parseTaskDuration(value: string): number | null {
   return Number.isSafeInteger(seconds) ? seconds : null;
 }
 
+/** Formats seconds as locale-independent text accepted by `parseTaskDuration`. */
+export function formatTaskDurationInput(seconds: number): string {
+  const remaining = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(remaining / 3600);
+  const minutes = Math.floor((remaining % 3600) / 60);
+  const secondsPart = remaining % 60;
+  const parts: string[] = [];
+  if (hours > 0) parts.push(`${hours}h`);
+  if (minutes > 0) parts.push(`${minutes}m`);
+  if (secondsPart > 0) parts.push(`${secondsPart}s`);
+  return parts.length > 0 ? parts.join(' ') : '0s';
+}
+
 export function formatTrackedDuration(
   seconds: number,
   translate: (unit: DurationUnit, count: number) => string,

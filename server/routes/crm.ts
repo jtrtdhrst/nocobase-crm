@@ -519,33 +519,47 @@ export default defineApiRoutes(async (app: Application) => {
         'trackTime',
         ['crmTasks', 'crmTaskTimeEntries'],
       );
-      const visibleTasks = await connection
+      const visibleTasks = connection
         .repository('crmTasks')
         .withPolicy(policies.crmTasks)
         .findMany({
-          limit: 100,
           select: (select) => select.fields('id'),
         });
-      const taskIds = visibleTasks.map((task) => task.id as string);
+      const taskIds: string[] = [];
+      for await (const task of visibleTasks) {
+        taskIds.push(task.id as string);
+      }
       if (taskIds.length === 0) return c.json({ data: [] });
 
-      const totals = await connection
-        .repository('crmTaskTimeEntries')
-        .withPolicy(policies.crmTaskTimeEntries)
-        .groupBy({
-          by: ['taskId'],
-          filter: (filter) =>
-            filter.or(
-              taskIds.map((taskId) => filter.string('taskId').eq(taskId)),
-            ),
-          aggregate: (aggregate) => ({
-            totalSeconds: aggregate.sum('durationSeconds'),
-          }),
-        });
+      const totalsByTask = new Map<string, number>();
+      for (let offset = 0; offset < taskIds.length; offset += 100) {
+        const batchTaskIds = taskIds.slice(offset, offset + 100);
+        const totals = await connection
+          .repository('crmTaskTimeEntries')
+          .withPolicy(policies.crmTaskTimeEntries)
+          .groupBy({
+            by: ['taskId'],
+            filter: (filter) =>
+              filter.or(
+                batchTaskIds.map((taskId) =>
+                  filter.string('taskId').eq(taskId),
+                ),
+              ),
+            aggregate: (aggregate) => ({
+              totalSeconds: aggregate.sum('durationSeconds'),
+            }),
+          });
+        for (const total of totals) {
+          totalsByTask.set(
+            total.taskId as string,
+            Number(total.totalSeconds ?? 0),
+          );
+        }
+      }
       return c.json({
-        data: totals.map((total) => ({
-          taskId: total.taskId as string,
-          totalSeconds: Number(total.totalSeconds ?? 0),
+        data: [...totalsByTask].map(([taskId, totalSeconds]) => ({
+          taskId,
+          totalSeconds,
         })),
       });
     },

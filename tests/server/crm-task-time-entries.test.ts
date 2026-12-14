@@ -8,6 +8,7 @@ import {
   signIn,
 } from '@nocobase/app-plugin-authentication/testing';
 import { authorizationToken } from '@nocobase/app-plugin-authorization';
+import { databaseManagerToken } from '@nocobase/db';
 import { createStandaloneServer } from '../../server/standalone.js';
 
 const test = createAppTest({
@@ -174,6 +175,47 @@ test('persists task status, manual and timer entries, user links and totals', as
   expect(
     totals.data.find((total) => total.taskId === taskId)?.totalSeconds,
   ).toBe(12_003);
+
+  const connection = app.container.resolve(databaseManagerToken).connection();
+  const additionalTasks = Array.from({ length: 100 }, (_, index) => ({
+    id: randomUUID(),
+    subject: `Visible total task ${index}`,
+    status: 'open',
+    statusChangedAt: new Date(),
+    ownerId: String(admin.user.id),
+  }));
+  await connection
+    .repository('crmTasks')
+    .createMany({ values: additionalTasks });
+  const firstHundred = await connection.repository('crmTasks').findMany({
+    limit: 100,
+    select: (select) => select.fields('id'),
+  });
+  const beyondFirstHundred = additionalTasks.find(
+    (task) => !firstHundred.some((visible) => visible.id === task.id),
+  );
+  expect(beyondFirstHundred).toBeDefined();
+  const beyondStartedAt = new Date('2026-12-14T13:00:00.000Z');
+  const beyondEntry = await admin.fetch(
+    `/crmTasks/${beyondFirstHundred!.id}/timeEntries`,
+    json({
+      startedAt: beyondStartedAt.toISOString(),
+      endedAt: new Date(beyondStartedAt.getTime() + 9_000).toISOString(),
+    }),
+  );
+  expect(beyondEntry.status).toBe(200);
+  const expandedTotalsResponse = await admin.fetch(
+    '/crmTasks/timeTotals',
+    get(),
+  );
+  expect(expandedTotalsResponse.status).toBe(200);
+  const expandedTotals = (await expandedTotalsResponse.json()) as {
+    data: Array<{ taskId: string; totalSeconds: number }>;
+  };
+  expect(
+    expandedTotals.data.find((total) => total.taskId === beyondFirstHundred!.id)
+      ?.totalSeconds,
+  ).toBe(9);
 
   const readerSet = await app.container
     .resolve(authorizationToken)
