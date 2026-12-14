@@ -33,11 +33,31 @@ const COLLECTIONS = [
 
 /**
  * The application's single Knowledge space. The Knowledge plugin keeps no spaces of its own: without this binding
- * no space exists and nothing can be read or written. Administrators manage it; everyone else gets no access.
+ * no space exists and nothing can be read or written. Holders of the built-in root permission set manage it;
+ * everyone else gets no access.
  */
 function createCrmKnowledgeAccess(
   container: Application['container'],
 ): KnowledgeAccessResolver {
+  const NONE = { read: false, propose: false, edit: false, manage: false } as const;
+  const FULL = { read: true, propose: true, edit: true, manage: true } as const;
+  const accessFor = async (userId: string) => {
+    try {
+      const database = container.resolve(databaseManagerToken);
+      const row = await database
+        .connection()
+        .query.selectFrom('authorizationPermissionSetAssignments')
+        .select('id')
+        .where('subjectType', '=', 'user')
+        .where('subjectId', '=', String(userId))
+        .where('permissionSetKey', '=', 'root')
+        .executeTakeFirst();
+      return row !== undefined ? FULL : NONE;
+    } catch (error) {
+      console.error('[knowledge-access] root lookup failed', error);
+      return NONE;
+    }
+  };
   return {
     space: (space) =>
       space.scope === 'crm'
@@ -45,25 +65,11 @@ function createCrmKnowledgeAccess(
         : null,
     inherits: () => [],
     forReader: (reader) => ({
-      access: async () => {
-        try {
-          const database = container.resolve(databaseManagerToken);
-          const user = await database
-            .repository('users')
-            .findOne({
-              filter: { id: reader.userId },
-              select: (select) => select.include('roles', (roles) => roles.fields('key')),
-            });
-          const roles =
-            (user as { roles?: readonly { key?: string }[] } | null)?.roles ??
-            [];
-          return roles.some((role) => role.key === 'admin')
-            ? { read: true, propose: true, edit: true, manage: true }
-            : { read: false, propose: false, edit: false, manage: false };
-        } catch {
-          return { read: false, propose: false, edit: false, manage: false };
-        }
-      },
+      access: async () => accessFor(reader.userId),
+      directory: async () =>
+        (await accessFor(reader.userId)).read
+          ? [{ scope: 'crm', scopeId: '', title: 'CRM Knowledge', access: FULL }]
+          : [],
     }),
     title: async () => 'CRM Knowledge',
     names: async () => new Map(),
