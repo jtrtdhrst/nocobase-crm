@@ -18,7 +18,7 @@ test('moves a task and persists manual and timer entries with its total', async 
   await page.getByRole('textbox').first().fill(username);
   await page.getByRole('textbox', { name: 'Password' }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+  await page.waitForURL((url) => !url.pathname.endsWith('/login'));
 
   await page.goto(new URL('crm/tasks', appRoot).toString());
   await page.getByRole('button', { name: 'New task' }).click();
