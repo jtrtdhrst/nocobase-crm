@@ -26,6 +26,9 @@ const enUS = {
     edit: 'Edit',
     save: 'Save',
     failed: 'The request failed. Please try again.',
+    validation: {
+      required: 'This field is required.',
+    },
     companies: {
       title: 'Companies',
       new: 'New company',

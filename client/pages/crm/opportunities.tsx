@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { DataTable } from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
+import { RowActions } from '#components/row-actions';
 import { StatusBadge } from '#components/status-badge';
 import { Button } from '#components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
@@ -21,7 +22,7 @@ import {
   type CrmOpportunity,
 } from './model.js';
 import { OpportunitiesKanban } from './opportunities-kanban.js';
-import { CrmDetailDialog, CrmFormDialog, CrmRowActionButtons, CrmSelectField, CrmTextField } from './shared.js';
+import { CrmDetailDialog, CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
 
 const EMPTY = { title: '', amount: '', currency: 'PLN', companyId: '', contactId: '' };
 
@@ -140,38 +141,41 @@ export default function CrmOpportunitiesPage(): ReactElement {
     },
     {
       id: 'actions',
-      header: t('crm.actions'),
+      header: () => <span className='sr-only'>{t('crm.actions')}</span>,
       cell: ({ row }) => {
         const opportunity = row.original;
         const isFinal = FINAL_STAGES.has(opportunity.stage);
         const next = NEXT_TRANSITION[opportunity.stage];
         return (
-          <span className='flex items-center gap-2'>
-            <CrmRowActionButtons
-              onView={() => setViewing(opportunity)}
-              onEdit={() => startEdit(opportunity)}
-            />
-            {next ? (
-              <Button
-                type='button'
-                size='sm'
-                variant='outline'
-                onClick={() => void fire(opportunity, next)}
-              >
-                {t('crm.opportunities.advance')}
-              </Button>
-            ) : null}
-            {!isFinal ? (
-              <Button
-                type='button'
-                size='sm'
-                variant='outline'
-                onClick={() => void fire(opportunity, 'lose')}
-              >
-                {t('crm.opportunities.lose')}
-              </Button>
-            ) : null}
-          </span>
+          <RowActions
+            label={t('actionsFor', { name: opportunity.title })}
+            actions={[
+              {
+                key: 'view',
+                label: t('crm.view'),
+                onClick: () => setViewing(opportunity),
+              },
+              {
+                key: 'edit',
+                label: t('crm.edit'),
+                onClick: () => startEdit(opportunity),
+              },
+              next
+                ? {
+                    key: 'advance',
+                    label: t('crm.opportunities.advance'),
+                    onClick: () => void fire(opportunity, next),
+                  }
+                : null,
+              !isFinal
+                ? {
+                    key: 'lose',
+                    label: t('crm.opportunities.lose'),
+                    onClick: () => void fire(opportunity, 'lose'),
+                  }
+                : null,
+            ]}
+          />
         );
       },
     },

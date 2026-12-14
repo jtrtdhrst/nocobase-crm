@@ -21,6 +21,9 @@ const zhCN: AppResource = {
     edit: '编辑',
     save: '保存',
     failed: '请求失败，请重试。',
+    validation: {
+      required: '此字段为必填项。',
+    },
     companies: {
       title: '公司',
       new: '新建公司',
