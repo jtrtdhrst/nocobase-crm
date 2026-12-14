@@ -248,11 +248,18 @@ export default defineApiRoutes(async (app: Application) => {
   const router = new Hono<AuthEnv & AuthorizationEnv>();
   router.use('*', auth.required(), authorization.middleware());
 
-  const info = (operationId: string, summary: string) =>
+  const info = (
+    operationId: string,
+    summary: string,
+    agentReadOptOut?: string,
+  ) =>
     describeRoute({
       tags: ['CRM'],
       summary,
       operationId,
+      ...(agentReadOptOut
+        ? { 'x-agent-read-opt-out': agentReadOptOut }
+        : {}),
       responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
     });
 
@@ -426,7 +433,11 @@ export default defineApiRoutes(async (app: Application) => {
 
   router.get(
     '/crmOpportunities/lifecycle',
-    info('crmOpportunityLifecycle', 'Describe the opportunity pipeline'),
+    info(
+      'crmOpportunityLifecycle',
+      'Describe the opportunity pipeline',
+      'This GET uses normal authenticated CRM policy checks and deliberately does not accept agent run tokens.',
+    ),
     async (c) => {
       await requirePolicies(c.get('authz'), 'crm.opportunities', 'view', [
         'crmOpportunities',
@@ -437,7 +448,11 @@ export default defineApiRoutes(async (app: Application) => {
 
   router.get(
     '/crmOpportunities/:id/view',
-    info('crmOpportunityView', 'View an opportunity with its pipeline state'),
+    info(
+      'crmOpportunityView',
+      'View an opportunity with its pipeline state',
+      'This GET uses normal authenticated CRM policy checks and deliberately does not accept agent run tokens.',
+    ),
     apiValidator('param', z.object({ id: z.string().min(1) })),
     async (c) => {
       const actor = { id: signedInId(c) };

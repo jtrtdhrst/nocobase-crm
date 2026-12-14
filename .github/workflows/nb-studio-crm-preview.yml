@@ -15,17 +15,13 @@ env:
   LOGS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
   NB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
   NB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-  TRUSTED_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
-  deploy:
-    name: Validate CRM PR and deploy trusted preview
+  validate:
+    name: Test and build CRM pull request
     runs-on: ubuntu-latest
-    concurrency:
-      group: nb-studio-crm-preview-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    env:
-      APP_ID: 'crm-pr-${{ github.event.pull_request.number }}'
+    outputs:
+      runtime_changed: ${{ steps.changes.outputs.runtime_changed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,8 +32,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-
-      # Fork PRs run all repository checks, but no Studio secret is exposed.
+      # Fork PRs run all repository checks; this job has no Studio secret.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Typecheck
@@ -46,12 +41,55 @@ jobs:
         run: pnpm test
       - name: Build preview archive
         run: pnpm build --target linux-x64 --tar
+      - name: Detect runtime changes
+        id: changes
+        run: |
+          node <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+          if (!process.env.NB_BASE_SHA || !process.env.NB_HEAD_SHA) {
+            throw new Error('Missing pull request commit hashes.');
+          }
+          const files = execFileSync('git', [
+            'diff', '--no-relative', '--no-renames', '--name-only', '-z',
+            `${process.env.NB_BASE_SHA}...${process.env.NB_HEAD_SHA}`,
+          ], { encoding: 'utf8' }).split('\0').filter(Boolean);
+          const shared = new Set(['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json']);
+          const runtimeChanged = files.some((file) => shared.has(file)
+            || (!/^(docs|tests|e2e|\.github|\.gitlab|\.workflow)\//i.test(file)
+              && !/\.mdx?$/i.test(file)
+              && !/^\.gitlab-ci\.ya?ml$/i.test(file)));
+          console.log(`Changed files: ${files.length}; runtime changes: ${runtimeChanged}`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `runtime_changed=${runtimeChanged}\n`);
+          NODE
+      - name: Upload trusted preview archive
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository && steps.changes.outputs.runtime_changed == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-preview-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: storage/exports
+          if-no-files-found: error
+          retention-days: 1
 
+  preview:
+    name: Deploy trusted CRM preview
+    needs: validate
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: nb-studio-crm-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      APP_ID: 'crm-pr-${{ github.event.pull_request.number }}'
+      NB_RUNTIME_CHANGED: ${{ needs.validate.outputs.runtime_changed }}
+      NB_HAS_NO_PREVIEW_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'no-preview') }}
+    steps:
+      # This job has no source checkout; only the build artifact crosses the job boundary.
       - name: Install and authenticate nb-studio
         id: install-studio
-        if: ${{ env.TRUSTED_REPOSITORY == 'true' }}
         env:
           NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
+          NB_STUDIO_URL: ${{ env.NB_STUDIO_URL }}
         run: |
           test -n "$NB_STUDIO_API_KEY"
           NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
@@ -60,22 +98,28 @@ jobs:
           curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
           echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
           printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
-
       - name: Report preview build started
-        if: ${{ env.TRUSTED_REPOSITORY == 'true' }}
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$NB_HEAD_SHA" --state building --logs "$LOGS"
-
-      # Studio skips previews for no-preview issues/labels and changes outside runtime paths.
+      # Studio retains the generated skip policy for unchanged paths and no-preview labels.
       - name: Ensure pull-request preview app
         id: ensure
-        if: ${{ env.TRUSTED_REPOSITORY == 'true' }}
         run: |
-          NB_UNCHANGED="$(node -e 'const { execFileSync } = require("node:child_process"); if (!process.env.NB_BASE_SHA || !process.env.NB_HEAD_SHA) throw new Error("Missing pull request commit hashes"); const files = execFileSync("git", ["diff", "--no-relative", "--no-renames", "--name-only", "-z", process.env.NB_BASE_SHA + "..." + process.env.NB_HEAD_SHA], { encoding: "utf8" }).split("\0").filter(Boolean); const shared = ["pnpm-lock.yaml","pnpm-workspace.yaml","package.json"]; const runtime = files.some(file => { if (shared.includes(file)) return true; return !/^(docs|tests|e2e|\.github|\.gitlab|\.workflow)\//i.test(file) && !/\.mdx?$/i.test(file) && !/^\.gitlab-ci\.ya?ml$/i.test(file); }); process.stdout.write(runtime ? "" : "--unchanged");')"
-          nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT" --can-skip $NB_UNCHANGED ${{ contains(github.event.pull_request.labels.*.name, 'no-preview') && '--labeled-no-preview' || '' }} --json > "$RUNNER_TEMP/nb-studio-ensure.json"
+          NB_UNCHANGED=''
+          if [ "$NB_RUNTIME_CHANGED" != 'true' ]; then NB_UNCHANGED='--unchanged'; fi
+          NB_NO_PREVIEW=''
+          if [ "$NB_HAS_NO_PREVIEW_LABEL" = 'true' ]; then NB_NO_PREVIEW='--labeled-no-preview'; fi
+          nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT" --can-skip $NB_UNCHANGED $NB_NO_PREVIEW --json > "$RUNNER_TEMP/nb-studio-ensure.json"
           echo "skip=$(node -e 'const answer = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).result; console.error(answer.meta?.message ?? ""); const skipped = answer.data.previewSkipped; process.stdout.write(skipped ? String(skipped) : "")' "$RUNNER_TEMP/nb-studio-ensure.json")" >> "$GITHUB_OUTPUT"
-
+      - uses: actions/download-artifact@v4
+        if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
+        with:
+          name: crm-preview-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/artifact
+      - name: Verify preview archive exists
+        if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
+        run: test -s "$RUNNER_TEMP/artifact/dist.tar.gz"
       - name: Capture current preview deployment
-        if: ${{ env.TRUSTED_REPOSITORY == 'true' && steps.ensure.outputs.skip == '' }}
+        if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
         run: |
           nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-before.json"
           node <<'NODE'
@@ -87,18 +131,12 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_ENV, `BASELINE_DEPLOYMENT_ID=${data.app.currentDeploymentId ?? ''}\n`);
           NODE
       - name: Deploy this pull-request commit to its preview
-        if: ${{ env.TRUSTED_REPOSITORY == 'true' && steps.ensure.outputs.skip == '' }}
+        if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
         run: |
-          nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$NB_HEAD_SHA" --file storage/exports/dist.tar.gz --json > "$RUNNER_TEMP/deploy.json"
-          node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/deploy.json","utf8")); if(!r.ok) throw Error("Studio preview deploy failed"); console.log(JSON.stringify(r.result?.data ?? r.result));'
-      - name: Verify preview route
-        if: ${{ env.TRUSTED_REPOSITORY == 'true' && steps.ensure.outputs.skip == '' }}
-        run: |
-          PREVIEW_URL="https://nocobase-git-hooks.kompaszbiorek.pl/${APP_ID}/crm/opportunities"
-          curl --fail --silent --show-error --retry 24 --retry-delay 5 --retry-all-errors --max-time 20 "$PREVIEW_URL" --output "$RUNNER_TEMP/opportunities.html"
-          node -e 'const html=require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/opportunities.html","utf8"); if(!html.includes("NocoBase")) throw Error("Preview opportunities route did not return the NocoBase application"); console.log(`Preview route returned ${html.length} bytes`);'
+          nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$NB_HEAD_SHA" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/deploy.json"
+          node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/deploy.json","utf8")); if(!r.ok) throw Error("Studio preview deploy failed"); const d=r.result?.data ?? r.result; console.log(JSON.stringify(d)); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,`\nPreview deployment result:\n\n\`\`\`json\n${JSON.stringify(d,null,2)}\n\`\`\`\n`);'
       - name: Verify preview runtime and deployment
-        if: ${{ env.TRUSTED_REPOSITORY == 'true' && steps.ensure.outputs.skip == '' }}
+        if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
         run: |
           for attempt in $(seq 1 36); do
             nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-after.json"
@@ -115,7 +153,9 @@ jobs:
             && data?.hasPendingDeployment === false
             && (data?.variables?.missing?.length ?? 0) === 0;
           if (valid) {
-            console.log(JSON.stringify({ appId: data.app.id, environmentId: data.environment.id, deploymentId: data.app.currentDeploymentId, runtime: data.runtime.state }));
+            const result = { appId: data.app.id, environmentId: data.environment.id, deploymentId: data.app.currentDeploymentId, runtime: data.runtime.state };
+            console.log(JSON.stringify(result));
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified Preview runtime: \`${JSON.stringify(result)}\`\n`);
             process.exit(0);
           }
           process.exit(1);
@@ -130,13 +170,18 @@ jobs:
             fi
             sleep 5
           done
-
+      - name: Verify preview route
+        if: ${{ steps.ensure.outputs.skip == '' && needs.validate.outputs.runtime_changed == 'true' }}
+        run: |
+          PREVIEW_URL="https://nocobase-git-hooks.kompaszbiorek.pl/${APP_ID}/crm/opportunities"
+          curl --fail --silent --show-error --retry 24 --retry-delay 5 --retry-all-errors --max-time 20 "$PREVIEW_URL" --output "$RUNNER_TEMP/opportunities.html"
+          node -e 'const html=require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/opportunities.html","utf8"); if(!html.includes("NocoBase")) throw Error("Preview opportunities route did not return the NocoBase application"); console.log(`Preview route returned ${html.length} bytes`);'
       - name: Report preview not needed
-        if: ${{ env.TRUSTED_REPOSITORY == 'true' && steps.ensure.outputs.skip != '' }}
+        if: ${{ steps.ensure.outputs.skip != '' }}
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$NB_HEAD_SHA" --state succeeded --logs "$LOGS" --message "Preview skipped by Studio policy."
       - name: Report preview build succeeded
-        if: ${{ env.TRUSTED_REPOSITORY == 'true' && steps.ensure.outputs.skip == '' }}
+        if: ${{ steps.ensure.outputs.skip == '' }}
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$NB_HEAD_SHA" --state succeeded --logs "$LOGS"
       - name: Report preview build failed to Studio
-        if: ${{ failure() && env.TRUSTED_REPOSITORY == 'true' && steps.install-studio.outcome == 'success' }}
+        if: ${{ failure() && steps.install-studio.outcome == 'success' }}
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$NB_HEAD_SHA" --state failed --logs "$LOGS"
