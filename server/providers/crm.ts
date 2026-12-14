@@ -49,7 +49,7 @@ function createCrmKnowledgeAccess(
         try {
           const database = container.resolve(databaseManagerToken);
           const user = await database
-            .getRepository('users')
+            .repository('users')
             .findOne({
               filter: { id: reader.userId },
               appends: ['roles'],
