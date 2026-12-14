@@ -278,11 +278,16 @@ export default defineApiRoutes(async (app: Application) => {
   const router = new Hono<AuthEnv & AuthorizationEnv>();
   router.use('*', auth.required(), authorization.middleware());
 
-  const info = (operationId: string, summary: string) =>
+  const info = (
+    operationId: string,
+    summary: string,
+    agentReadOptOut?: string,
+  ) =>
     describeRoute({
       tags: ['CRM'],
       summary,
       operationId,
+      ...(agentReadOptOut ? { 'x-agent-read-opt-out': agentReadOptOut } : {}),
       responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
     });
 
