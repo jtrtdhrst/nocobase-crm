@@ -29,7 +29,9 @@ const demo: CrmOpportunity = {
   lifecycleVersion: 0,
 };
 
-function renderBoard(onMove: (opportunity: CrmOpportunity, stage: string) => void) {
+function renderBoard(
+  onMove: (opportunity: CrmOpportunity, stage: string) => void,
+) {
   return renderKanban(
     <OpportunitiesKanban
       rows={[demo]}
@@ -46,11 +48,40 @@ function renderBoard(onMove: (opportunity: CrmOpportunity, stage: string) => voi
 describe('opportunities kanban board', () => {
   it('shows one column per pipeline stage', async () => {
     await renderBoard(() => undefined);
-    for (const stage of ['New', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost']) {
+    for (const stage of [
+      'New',
+      'Qualified',
+      'Proposal',
+      'Negotiation',
+      'Won',
+      'Lost',
+    ]) {
       expect(screen.getByRole('region', { name: stage })).toBeTruthy();
     }
     expect(screen.getByText('Kanban demo deal')).toBeTruthy();
     expect(screen.getByText('Acme Kanban Ltd')).toBeTruthy();
+  });
+
+  it('uses only the dragged opportunity card as its native drag preview', async () => {
+    await renderBoard(() => undefined);
+    const card = document.querySelector(
+      '[data-opportunity-id="opp-demo"]',
+    ) as HTMLElement;
+    const setDragImage = vi.fn();
+
+    fireEvent.dragStart(card, {
+      dataTransfer: {
+        setData: vi.fn(),
+        setDragImage,
+        effectAllowed: '',
+      },
+    });
+
+    expect(setDragImage).toHaveBeenCalledExactlyOnceWith(card, 0, 0);
+    expect(
+      document.querySelectorAll('[data-testid="opportunities-kanban"]'),
+    ).toHaveLength(1);
+    expect(document.querySelectorAll('[data-opportunity-id]')).toHaveLength(1);
   });
 
   it('reports the target stage when a card is dropped on another column', async () => {
@@ -59,7 +90,11 @@ describe('opportunities kanban board', () => {
     const card = document.querySelector('[data-opportunity-id="opp-demo"]');
     expect(card).toBeTruthy();
     fireEvent.dragStart(card as Element, {
-      dataTransfer: { setData: vi.fn(), effectAllowed: '' },
+      dataTransfer: {
+        setData: vi.fn(),
+        setDragImage: vi.fn(),
+        effectAllowed: '',
+      },
     });
     fireEvent.drop(screen.getByRole('region', { name: 'Proposal' }), {
       dataTransfer: { getData: () => 'opp-demo' },
@@ -73,7 +108,11 @@ describe('opportunities kanban board', () => {
     await renderBoard(onMove);
     const card = document.querySelector('[data-opportunity-id="opp-demo"]');
     fireEvent.dragStart(card as Element, {
-      dataTransfer: { setData: vi.fn(), effectAllowed: '' },
+      dataTransfer: {
+        setData: vi.fn(),
+        setDragImage: vi.fn(),
+        effectAllowed: '',
+      },
     });
     fireEvent.drop(screen.getByRole('region', { name: 'New' }), {
       dataTransfer: { getData: () => 'opp-demo' },

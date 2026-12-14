@@ -38,6 +38,14 @@ export function OpportunitiesKanban({
     setDraggedId(id);
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', id);
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const offsetX = Number.isFinite(event.clientX)
+      ? event.clientX - bounds.left
+      : 0;
+    const offsetY = Number.isFinite(event.clientY)
+      ? event.clientY - bounds.top
+      : 0;
+    event.dataTransfer.setDragImage(event.currentTarget, offsetX, offsetY);
   };
 
   const dropOnStage = (event: DragEvent, stage: string): void => {
@@ -52,7 +60,10 @@ export function OpportunitiesKanban({
   };
 
   return (
-    <div className='flex gap-3 overflow-x-auto pb-2' data-testid='opportunities-kanban'>
+    <div
+      className='flex gap-3 overflow-x-auto pb-2'
+      data-testid='opportunities-kanban'
+    >
       {OPPORTUNITY_STAGES.map((stage) => {
         const cards = rows.filter((row) => row.stage === stage);
         const isOver = overStage === stage && draggedId !== null;
@@ -66,7 +77,9 @@ export function OpportunitiesKanban({
               event.dataTransfer.dropEffect = 'move';
               setOverStage(stage);
             }}
-            onDragLeave={() => setOverStage((current) => (current === stage ? null : current))}
+            onDragLeave={() =>
+              setOverStage((current) => (current === stage ? null : current))
+            }
             onDrop={(event) => dropOnStage(event, stage)}
           >
             <h3 className='px-1 text-sm font-medium'>
@@ -93,7 +106,10 @@ export function OpportunitiesKanban({
               >
                 <CardContent className='space-y-2 pt-3'>
                   <div className='flex items-start justify-between gap-2'>
-                    <p className='min-w-0 flex-1 font-medium' title={opportunity.title}>
+                    <p
+                      className='min-w-0 flex-1 font-medium'
+                      title={opportunity.title}
+                    >
                       {opportunity.title}
                     </p>
                     <CrmRowActionButtons
@@ -124,7 +140,9 @@ export function OpportunitiesKanban({
                     >
                       <SelectValue>
                         {(selected: unknown) =>
-                          typeof selected === 'string' ? t(`crm.stage.${selected}`) : ''
+                          typeof selected === 'string'
+                            ? t(`crm.stage.${selected}`)
+                            : ''
                         }
                       </SelectValue>
                     </SelectTrigger>
