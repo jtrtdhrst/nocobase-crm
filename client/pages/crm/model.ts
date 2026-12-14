@@ -263,8 +263,6 @@ export const NEXT_TRANSITION: Readonly<Record<string, string>> = {
   negotiation: 'win',
 };
 
-export const FINAL_STAGES: ReadonlySet<string> = new Set(['won', 'lost']);
-
 /** All opportunity stages in pipeline order, for the kanban columns. */
 export const OPPORTUNITY_STAGES = [
   'new',
@@ -293,10 +291,20 @@ const STAGE_TRANSITION: Readonly<Record<string, string>> = {
   negotiation: 'win',
 };
 
+/** The transition that leaves each pipeline stage toward the previous one. */
+const PREVIOUS_TRANSITION: Readonly<Record<string, string>> = {
+  qualified: 'dequalify',
+  proposal: 'unpropose',
+  negotiation: 'unnegotiate',
+  won: 'unwin',
+};
+
 /**
- * The lifecycle transitions a kanban drop needs, or `null` when the lifecycle
- * has no such move (backward, or out of a final stage). Dropping on `lost`
- * fires `lose`; dropping further forward fires each step in between.
+ * The lifecycle transitions a kanban drop needs, or `null` only when a stage
+ * is unknown. Movement is free: forward drops fire each step in between,
+ * backward drops step back one stage at a time, dropping on `lost` fires
+ * `lose` from any open or won stage, and a lost opportunity reopens to
+ * `new` before stepping forward to its target.
  */
 export function transitionsForStageMove(
   from: string,
@@ -306,25 +314,33 @@ export function transitionsForStageMove(
     return [];
   }
   if (
-    FINAL_STAGES.has(from) ||
-    !OPPORTUNITY_STAGES.includes(from as OpportunityStage)
+    !OPPORTUNITY_STAGES.includes(from as OpportunityStage) ||
+    !OPPORTUNITY_STAGES.includes(to as OpportunityStage)
   ) {
-    return null;
-  }
-  if (!OPPORTUNITY_STAGES.includes(to as OpportunityStage)) {
     return null;
   }
   if (to === 'lost') {
     return ['lose'];
   }
-  const fromIndex = PIPELINE_STAGES.indexOf(from as OpportunityStage);
+  const transitions: string[] = [];
+  let current = from;
+  if (current === 'lost') {
+    transitions.push('reopen');
+    current = 'new';
+  }
+  const fromIndex = PIPELINE_STAGES.indexOf(current as OpportunityStage);
   const toIndex = PIPELINE_STAGES.indexOf(to as OpportunityStage);
-  if (fromIndex < 0 || toIndex <= fromIndex) {
+  if (fromIndex < 0 || toIndex < 0) {
     return null;
   }
-  const transitions: string[] = [];
-  for (let index = fromIndex; index < toIndex; index += 1) {
-    transitions.push(STAGE_TRANSITION[PIPELINE_STAGES[index]]);
+  if (toIndex > fromIndex) {
+    for (let index = fromIndex; index < toIndex; index += 1) {
+      transitions.push(STAGE_TRANSITION[PIPELINE_STAGES[index]]);
+    }
+  } else {
+    for (let index = fromIndex; index > toIndex; index -= 1) {
+      transitions.push(PREVIOUS_TRANSITION[PIPELINE_STAGES[index]]);
+    }
   }
   return transitions;
 }

@@ -11,7 +11,6 @@ import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
 import {
   createCrmRecord,
   fireOpportunity,
-  FINAL_STAGES,
   moveOpportunityToStage,
   NEXT_TRANSITION,
   transitionsForStageMove,
@@ -175,7 +174,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
       header: () => <span className='sr-only'>{t('crm.actions')}</span>,
       cell: ({ row }) => {
         const opportunity = row.original;
-        const isFinal = FINAL_STAGES.has(opportunity.stage);
         const next = NEXT_TRANSITION[opportunity.stage];
         return (
           <RowActions
@@ -198,7 +196,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
                     onClick: () => void fire(opportunity, next),
                   }
                 : false,
-              !isFinal && {
+              opportunity.stage !== 'lost' && {
                 key: 'lose',
                 label: t('crm.opportunities.lose'),
                 onClick: () => void fire(opportunity, 'lose'),

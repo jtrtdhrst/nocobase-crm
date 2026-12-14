@@ -27,7 +27,10 @@ describe('opportunity kanban stage moves', () => {
   });
 
   it('fires each step when dropping further forward', () => {
-    expect(transitionsForStageMove('new', 'proposal')).toEqual(['qualify', 'propose']);
+    expect(transitionsForStageMove('new', 'proposal')).toEqual([
+      'qualify',
+      'propose',
+    ]);
     expect(transitionsForStageMove('new', 'won')).toEqual([
       'qualify',
       'propose',
@@ -71,10 +74,67 @@ describe('opportunity kanban stage moves', () => {
     ]);
   });
 
-  it('refuses backward moves and moves out of final stages', () => {
-    expect(transitionsForStageMove('proposal', 'new')).toBeNull();
-    expect(transitionsForStageMove('won', 'lost')).toBeNull();
-    expect(transitionsForStageMove('lost', 'new')).toBeNull();
+  it('chains backward moves on the version each fire response returns', async () => {
+    const opportunity: CrmOpportunity = {
+      id: 'opp-1',
+      companyId: 'company-1',
+      title: 'Kanban demo deal',
+      stage: 'proposal',
+      lifecycleVersion: 5,
+    };
+    const bodies: Array<Record<string, unknown>> = [];
+    const api = {
+      request: async ({ body }: { body: string }) => {
+        const parsed = JSON.parse(body) as Record<string, unknown>;
+        bodies.push(parsed);
+        return parsed.transition === 'unpropose'
+          ? { data: { state: 'qualified', version: 6 } }
+          : { data: { state: 'new', version: 7 } };
+      },
+    } as unknown as ApiClientArg;
+    await moveOpportunityToStage(api, opportunity, 'new');
+    expect(bodies).toEqual([
+      { transition: 'unpropose', expectVersion: 5 },
+      { transition: 'dequalify', expectVersion: 6 },
+    ]);
+  });
+
+  it('fires each step backward when dropping on an earlier stage', () => {
+    expect(transitionsForStageMove('proposal', 'qualified')).toEqual([
+      'unpropose',
+    ]);
+    expect(transitionsForStageMove('proposal', 'new')).toEqual([
+      'unpropose',
+      'dequalify',
+    ]);
+    expect(transitionsForStageMove('won', 'negotiation')).toEqual(['unwin']);
+    expect(transitionsForStageMove('won', 'new')).toEqual([
+      'unwin',
+      'unnegotiate',
+      'unpropose',
+      'dequalify',
+    ]);
+  });
+
+  it('moves out of won and lost instead of refusing them', () => {
+    expect(transitionsForStageMove('won', 'lost')).toEqual(['lose']);
+    expect(transitionsForStageMove('lost', 'new')).toEqual(['reopen']);
+    expect(transitionsForStageMove('lost', 'proposal')).toEqual([
+      'reopen',
+      'qualify',
+      'propose',
+    ]);
+    expect(transitionsForStageMove('lost', 'won')).toEqual([
+      'reopen',
+      'qualify',
+      'propose',
+      'negotiate',
+      'win',
+    ]);
+  });
+
+  it('refuses only unknown stages', () => {
     expect(transitionsForStageMove('new', 'unknown')).toBeNull();
+    expect(transitionsForStageMove('unknown', 'new')).toBeNull();
   });
 });

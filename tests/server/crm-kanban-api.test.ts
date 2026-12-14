@@ -39,10 +39,18 @@ async function createCompany(session: Session): Promise<string> {
   return body.data.record.id;
 }
 
-async function createOpportunity(session: Session, companyId: string): Promise<Record<string, unknown>> {
+async function createOpportunity(
+  session: Session,
+  companyId: string,
+): Promise<Record<string, unknown>> {
   const response = await session.fetch(
     '/crmOpportunities/create',
-    json({ title: 'Kanban demo deal', companyId, amountCents: 125000, currency: 'PLN' }),
+    json({
+      title: 'Kanban demo deal',
+      companyId,
+      amountCents: 125000,
+      currency: 'PLN',
+    }),
   );
   expect(response.status).toBeLessThan(300);
   const body = (await response.json()) as {
@@ -51,33 +59,52 @@ async function createOpportunity(session: Session, companyId: string): Promise<R
   return body.data.record ?? body.data;
 }
 
-async function fire(session: Session, id: string, transition: string, expectVersion?: number) {
+async function fire(
+  session: Session,
+  id: string,
+  transition: string,
+  expectVersion?: number,
+) {
   return session.fetch(
     `/crmOpportunities/${id}/fire`,
-    json({ transition, ...(expectVersion === undefined ? {} : { expectVersion }) }),
+    json({
+      transition,
+      ...(expectVersion === undefined ? {} : { expectVersion }),
+    }),
   );
 }
 
-async function fireView(response: Response): Promise<{ stage: string; version: number }> {
+async function fireView(
+  response: Response,
+): Promise<{ stage: string; version: number }> {
   const body = (await response.json()) as {
-    data: { state?: string; version?: number; record?: { stage?: string; lifecycleVersion?: number } };
+    data: {
+      state?: string;
+      version?: number;
+      record?: { stage?: string; lifecycleVersion?: number };
+    };
   };
   return {
     stage: (body.data.state ?? body.data.record?.stage) as string,
-    version: (body.data.version ?? body.data.record?.lifecycleVersion) as number,
+    version: (body.data.version ??
+      body.data.record?.lifecycleVersion) as number,
   };
 }
 
 async function readStage(session: Session, id: string): Promise<string> {
   const response = await session.fetch('/crmOpportunities/findMany', json({}));
   expect(response.status).toBe(200);
-  const body = (await response.json()) as { data: Array<Record<string, unknown>> };
+  const body = (await response.json()) as {
+    data: Array<Record<string, unknown>>;
+  };
   const row = body.data.find((item) => item.id === id);
   expect(row).toBeTruthy();
   return row?.stage as string;
 }
 
-test('fires each pipeline step in order and persists the dropped stage', async ({ testApp }) => {
+test('fires each pipeline step in order and persists the dropped stage', async ({
+  testApp,
+}) => {
   const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
   const companyId = await createCompany(admin);
   const opportunity = await createOpportunity(admin, companyId);
@@ -86,7 +113,12 @@ test('fires each pipeline step in order and persists the dropped stage', async (
 
   // A kanban drop from New onto Proposal fires qualify, then propose, each
   // pinned to the version the previous response returned.
-  const qualify = await fire(admin, id, 'qualify', opportunity.lifecycleVersion as number);
+  const qualify = await fire(
+    admin,
+    id,
+    'qualify',
+    opportunity.lifecycleVersion as number,
+  );
   expect(qualify.status).toBe(200);
   const qualified = await fireView(qualify);
   expect(qualified.stage).toBe('qualified');
@@ -97,16 +129,42 @@ test('fires each pipeline step in order and persists the dropped stage', async (
   expect(proposed.stage).toBe('proposal');
   expect(await readStage(admin, id)).toBe('proposal');
 
-  // Backward moves have no transition and must not change the stage.
-  const backward = await fire(admin, id, 'qualify', proposed.version);
-  expect(backward.status).toBeGreaterThanOrEqual(400);
-  expect(await readStage(admin, id)).toBe('proposal');
+  // Backward moves step back one stage at a time and persist.
+  const unpropose = await fire(admin, id, 'unpropose', proposed.version);
+  expect(unpropose.status).toBe(200);
+  const qualifiedAgain = await fireView(unpropose);
+  expect(qualifiedAgain.stage).toBe('qualified');
 
-  // Dropping on Lost fires lose; a final stage accepts no further move.
-  const lose = await fire(admin, id, 'lose', proposed.version);
+  const dequalify = await fire(admin, id, 'dequalify', qualifiedAgain.version);
+  expect(dequalify.status).toBe(200);
+  expect(await readStage(admin, id)).toBe('new');
+
+  // Dropping on Lost fires lose, and a lost opportunity can reopen.
+  const backNew = await fireView(dequalify);
+  const lose = await fire(admin, id, 'lose', backNew.version);
   expect(lose.status).toBe(200);
   expect(await readStage(admin, id)).toBe('lost');
-  const afterFinal = await fire(admin, id, 'qualify');
-  expect(afterFinal.status).toBeGreaterThanOrEqual(400);
+  const lostView = await fireView(lose);
+  const reopen = await fire(admin, id, 'reopen', lostView.version);
+  expect(reopen.status).toBe(200);
+  expect(await readStage(admin, id)).toBe('new');
+
+  // Won is not final either: it can step back, and can move to Lost.
+  let view = await fireView(reopen);
+  for (const transition of ['qualify', 'propose', 'negotiate', 'win']) {
+    const step = await fire(admin, id, transition, view.version);
+    expect(step.status).toBe(200);
+    view = await fireView(step);
+  }
+  expect(view.stage).toBe('won');
+  const unwin = await fire(admin, id, 'unwin', view.version);
+  expect(unwin.status).toBe(200);
+  expect(await readStage(admin, id)).toBe('negotiation');
+  const negotiationView = await fireView(unwin);
+  const winAgain = await fire(admin, id, 'win', negotiationView.version);
+  expect(winAgain.status).toBe(200);
+  const wonView = await fireView(winAgain);
+  const loseFromWon = await fire(admin, id, 'lose', wonView.version);
+  expect(loseFromWon.status).toBe(200);
   expect(await readStage(admin, id)).toBe('lost');
-});
+}, 180_000);
