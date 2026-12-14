@@ -113,6 +113,62 @@ test('Action CRM company commands create, read, edit and delete scoped records',
     ((await detail.json()) as { data: { name: string } }).data.name,
   ).toBe('Action updated company');
 
+  const memberResponse = await admin.fetch('/users', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin: 'http://localhost',
+      'Idempotency-Key': idempotencyKey(),
+    },
+    body: JSON.stringify({
+      name: 'CRM member without grants',
+      username: 'crmnogrants',
+      email: 'crm-no-grants@example.test',
+      password: 'Action-test-123!',
+      roleScopes: { app: ['member'] },
+    }),
+  });
+  expect(memberResponse.status).toBe(201);
+  const member = await signIn(testApp, {
+    username: 'crmnogrants',
+    password: 'Action-test-123!',
+  });
+  const deniedCreate = await member.fetch('/crmAgent/companies', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin: 'http://localhost',
+      'Idempotency-Key': idempotencyKey(),
+    },
+    body: JSON.stringify({ name: 'Must not be created' }),
+  });
+  expect(deniedCreate.status).toBe(403);
+  expect((await member.fetch('/crmAgent/companies')).status).toBe(403);
+  expect(
+    (
+      await member.fetch(`/crmAgent/companies/${created.data.id}`, {
+        method: 'PATCH',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'http://localhost',
+          'Idempotency-Key': idempotencyKey(),
+        },
+        body: JSON.stringify({ values: { name: 'Must not be changed' } }),
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await member.fetch(`/crmAgent/companies/${created.data.id}`, {
+        method: 'DELETE',
+        headers: {
+          origin: 'http://localhost',
+          'Idempotency-Key': idempotencyKey(),
+        },
+      })
+    ).status,
+  ).toBe(403);
+
   const remove = await editor.fetch(`/crmAgent/companies/${created.data.id}`, {
     method: 'DELETE',
     headers: {
