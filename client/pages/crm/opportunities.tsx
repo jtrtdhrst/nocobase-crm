@@ -3,12 +3,14 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo, useState, type ReactElement } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { DataTable } from '#components/data-table';
+import { DatePicker } from '#components/date-picker';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
 import { RowActions } from '#components/row-actions';
 import { StatusBadge } from '#components/status-badge';
 import { Button } from '#components/ui/button';
+import { Label } from '#components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
 import {
   createCrmRecord,
@@ -29,6 +31,7 @@ import { CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
 const EMPTY = {
   title: '',
   amount: '',
+  expectedCloseDate: '',
   currency: 'PLN',
   companyId: '',
   contactId: '',
@@ -62,16 +65,18 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const [editForm, setEditForm] = useState({
     title: '',
     amount: '',
+    expectedCloseDate: '',
     currency: 'PLN',
   });
   const setEdit =
-    (key: 'title' | 'amount' | 'currency') =>
+    (key: 'title' | 'amount' | 'expectedCloseDate' | 'currency') =>
     (value: string): void =>
       setEditForm((current) => ({ ...current, [key]: value }));
   const startEdit = (opportunity: CrmOpportunity): void => {
     setEditForm({
       title: opportunity.title ?? '',
       amount: String((opportunity.amountCents ?? 0) / 100),
+      expectedCloseDate: opportunity.expectedCloseDate ?? '',
       currency: opportunity.currency ?? 'PLN',
     });
     setEditing(opportunity);
@@ -238,6 +243,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
       amountCents: Number.isFinite(amount)
         ? Math.round(amount * 100)
         : undefined,
+      expectedCloseDate: form.expectedCloseDate || undefined,
     });
     setOpen(false);
     setForm(EMPTY);
@@ -255,6 +261,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
       amountCents: Number.isFinite(amount)
         ? Math.round(amount * 100)
         : undefined,
+      expectedCloseDate: editForm.expectedCloseDate || null,
     });
     setEditing(null);
     await reload();
@@ -366,6 +373,18 @@ export default function CrmOpportunitiesPage(): ReactElement {
           value={form.currency}
           onChange={set('currency')}
         />
+        <div className='space-y-2'>
+          <Label htmlFor='expected-close-date'>
+            {t('crm.opportunities.expectedCloseDate')}
+          </Label>
+          <DatePicker
+            id='expected-close-date'
+            value={form.expectedCloseDate}
+            onChange={set('expectedCloseDate')}
+            placeholder={t('crm.opportunities.chooseExpectedCloseDate')}
+            clearLabel={t('crm.opportunities.clearExpectedCloseDate')}
+          />
+        </div>
         <CrmSelectField
           label={t('crm.opportunities.company')}
           name='companyId'
@@ -413,11 +432,21 @@ export default function CrmOpportunitiesPage(): ReactElement {
           value={editForm.currency}
           onChange={setEdit('currency')}
         />
+        <div className='space-y-2'>
+          <Label htmlFor='edit-expected-close-date'>
+            {t('crm.opportunities.expectedCloseDate')}
+          </Label>
+          <DatePicker
+            id='edit-expected-close-date'
+            value={editForm.expectedCloseDate}
+            onChange={setEdit('expectedCloseDate')}
+            placeholder={t('crm.opportunities.chooseExpectedCloseDate')}
+            clearLabel={t('crm.opportunities.clearExpectedCloseDate')}
+          />
+        </div>
       </CrmFormDialog>
       <Outlet
         context={{
-          companies: companies.rows,
-          contacts: contacts.rows,
           onOpportunityChanged: reload,
         }}
       />

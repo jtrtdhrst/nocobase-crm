@@ -56,6 +56,7 @@ const opportunityData = defineDatabasePermission((p) =>
       'contactId',
       'title',
       'amountCents',
+      'expectedCloseDate',
       'currency',
       'stage',
       'statusChangedAt',
@@ -63,8 +64,15 @@ const opportunityData = defineDatabasePermission((p) =>
       'lifecycleDefinition',
       'ownerId',
     ])
-    .create(['companyId', 'contactId', 'title', 'amountCents', 'currency'])
-    .update(['title', 'amountCents', 'currency'])
+    .create([
+      'companyId',
+      'contactId',
+      'title',
+      'amountCents',
+      'expectedCloseDate',
+      'currency',
+    ])
+    .update(['title', 'amountCents', 'expectedCloseDate', 'currency'])
     .delete(),
 );
 
