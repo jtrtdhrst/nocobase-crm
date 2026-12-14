@@ -1,0 +1,933 @@
+import {
+  authorizationToken,
+  type AuthorizationEnv,
+} from '@nocobase/app-plugin-authorization';
+import { AuthorizationDeniedError } from '@nocobase/authorization/core';
+import type { Application } from '@nocobase/app-server/application';
+import {
+  authenticationToken,
+  type AuthEnv,
+} from '@nocobase/app-plugin-authentication';
+import {
+  ApiError,
+  apiErrorHandler,
+  apiErrorResponses,
+  apiValidator,
+  dataResponse,
+  defineApiRoutes,
+  defineRepositoryApiRoutes,
+  describeRoute,
+  cliRoute,
+  executeIdempotentMutation,
+} from '@nocobase/app-server/router';
+import { databaseManagerToken, type DatabaseManager } from '@nocobase/db';
+import {
+  LifecycleError,
+  lifecycleErrorFields,
+  type LifecycleRuntime,
+} from '@nocobase/lifecycle';
+import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/server';
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+
+import {
+  companyResource,
+  contactResource,
+  opportunityResource,
+  taskResource,
+} from '../crm-resources.js';
+import { crmLifecycleRuntimeToken } from '../providers/crm.js';
+
+const companyFields = [
+  'id',
+  'name',
+  'industry',
+  'website',
+  'phone',
+  'email',
+  'address',
+  'ownerId',
+];
+const companyWriteFields = [
+  'name',
+  'industry',
+  'website',
+  'phone',
+  'email',
+  'address',
+];
+const contactFields = [
+  'id',
+  'companyId',
+  'firstName',
+  'lastName',
+  'email',
+  'phone',
+  'title',
+  'ownerId',
+];
+const contactEditFields = ['firstName', 'lastName', 'email', 'phone', 'title'];
+const opportunityFields = [
+  'id',
+  'companyId',
+  'contactId',
+  'title',
+  'amountCents',
+  'currency',
+  'stage',
+  'statusChangedAt',
+  'lifecycleVersion',
+  'lifecycleDefinition',
+  'ownerId',
+];
+const opportunityEditFields = ['title', 'amountCents', 'currency'];
+const taskFields = [
+  'id',
+  'subject',
+  'description',
+  'dueAt',
+  'status',
+  'statusChangedAt',
+  'ownerId',
+  'companyId',
+  'opportunityId',
+  'contactId',
+];
+const taskEditFields = ['subject', 'description', 'dueAt', 'status'];
+const idempotencyHeaderSchema = z.object({
+  'idempotency-key': z.string().regex(/^\d{13}\.[0-9a-f-]{36}$/i),
+});
+const taskTimeEntrySchema = z
+  .strictObject({
+    startedAt: z.string().datetime(),
+    endedAt: z.string().datetime(),
+    note: z.string().trim().max(5000).optional(),
+    tags: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
+  })
+  .superRefine((entry, context) => {
+    if (Date.parse(entry.endedAt) <= Date.parse(entry.startedAt)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'End time must be after start time.',
+        path: ['endedAt'],
+      });
+    }
+  });
+const taskTimeEntryRecordSchema = z.object({
+  id: z.string(),
+  taskId: z.string(),
+  userId: z.string(),
+  startedAt: z.string().datetime(),
+  endedAt: z.string().datetime(),
+  durationSeconds: z.number().int().min(1),
+  note: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
+
+const companyCreateSchema = z.strictObject({
+  name: z.string().min(1).max(255),
+  industry: z.string().max(128).optional(),
+  website: z.string().max(255).optional(),
+  phone: z.string().max(64).optional(),
+  email: z.string().email().max(255).optional(),
+  address: z.string().max(500).optional(),
+});
+const contactCreateSchema = z.strictObject({
+  companyId: z.string().min(1).max(64),
+  firstName: z.string().min(1).max(128),
+  lastName: z.string().min(1).max(128),
+  email: z.string().email().max(255).optional(),
+  phone: z.string().max(64).optional(),
+  title: z.string().max(128).optional(),
+});
+const opportunityCreateSchema = z.strictObject({
+  companyId: z.string().min(1).max(64),
+  contactId: z.string().min(1).max(64).optional(),
+  title: z.string().min(1).max(255),
+  amountCents: z.number().int().min(0).optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
+});
+const taskCreateSchema = z.strictObject({
+  subject: z.string().min(1).max(255),
+  description: z.string().max(5000).optional(),
+  dueAt: z.string().datetime().optional(),
+  companyId: z.string().min(1).max(64).optional(),
+  opportunityId: z.string().min(1).max(64).optional(),
+  contactId: z.string().min(1).max(64).optional(),
+});
+const fireSchema = z.strictObject({
+  transition: z.string().min(1).max(64),
+  input: z.unknown().optional(),
+  expectVersion: z.number().int().min(0).optional(),
+});
+
+/** A lifecycle refusal as the standard error body; anything else rethrown. */
+function toApiError(error: unknown): unknown {
+  if (!(error instanceof LifecycleError)) return error;
+  const fields = lifecycleErrorFields(error, { inputField: 'input' });
+  return fields ? new ApiError({ ...fields, domain: 'crm' }) : error;
+}
+
+const denied = (decision: { effect: string }): AuthorizationDeniedError =>
+  new AuthorizationDeniedError(decision as never);
+
+async function requirePolicies(
+  authorization: AuthorizationContext,
+  resourceId: string,
+  action: string,
+  tables: readonly string[],
+) {
+  const decision = await authorization.authorize({
+    resource: { type: 'composite', id: resourceId },
+    action,
+  });
+  const policies = decision.conditions?.database;
+  if (decision.effect === 'deny') throw denied(decision);
+  for (const table of tables) {
+    if (!policies?.[table]) throw denied(decision);
+  }
+  return { decision, policies: policies as Record<string, never> };
+}
+
+function allowServerGeneratedCreateFields(
+  policy: unknown,
+  fields: readonly string[],
+): unknown {
+  const createPolicy = policy as {
+    create?: true | { fields?: readonly string[]; scope?: unknown };
+  };
+  if (!createPolicy.create) {
+    throw new Error(
+      'The CRM time-entry create policy is missing its field permissions.',
+    );
+  }
+  if (createPolicy.create === true) {
+    return {
+      ...createPolicy,
+      read: { scope: true, fields: ['id'] },
+      create: true,
+    };
+  }
+  return {
+    ...createPolicy,
+    read: { scope: true, fields: ['id'] },
+    create: {
+      ...createPolicy.create,
+      scope: createPolicy.create.scope ?? true,
+      fields: [...new Set([...(createPolicy.create.fields ?? []), ...fields])],
+    },
+  };
+}
+
+export default defineApiRoutes(async (app: Application) => {
+  const database: DatabaseManager = app.container.resolve(databaseManagerToken);
+  const connection = database.connection();
+  const auth = app.container.resolve(authenticationToken);
+  const authorization = app.container.resolve(authorizationToken);
+  const runtime: LifecycleRuntime = app.container.resolve(
+    crmLifecycleRuntimeToken,
+  );
+
+  const repositoryRoutes = defineRepositoryApiRoutes({
+    repositories: [
+      {
+        name: 'crmCompanies',
+        collection: 'crmCompanies',
+        policy: {
+          read: { scope: true, fields: companyFields },
+          update: { scope: true, fields: companyWriteFields },
+          create: false,
+          delete: { scope: true },
+        },
+        actions: {
+          findMany: { maxLimit: 100 },
+          findOne: {},
+          count: {},
+          updateOne: {},
+          deleteOne: {},
+        },
+      },
+      {
+        name: 'crmContacts',
+        collection: 'crmContacts',
+        policy: {
+          read: { scope: true, fields: contactFields },
+          update: { scope: true, fields: contactEditFields },
+          create: false,
+          delete: { scope: true },
+        },
+        actions: {
+          findMany: { maxLimit: 100 },
+          findOne: {},
+          count: {},
+          updateOne: {},
+          deleteOne: {},
+        },
+      },
+      {
+        name: 'crmOpportunities',
+        collection: 'crmOpportunities',
+        policy: {
+          read: { scope: true, fields: opportunityFields },
+          update: { scope: true, fields: opportunityEditFields },
+          create: false,
+          delete: { scope: true },
+        },
+        actions: {
+          findMany: { maxLimit: 100 },
+          findOne: {},
+          count: {},
+          updateOne: {},
+          deleteOne: {},
+        },
+      },
+      {
+        name: 'crmTasks',
+        collection: 'crmTasks',
+        policy: {
+          read: { scope: true, fields: taskFields },
+          update: { scope: true, fields: taskEditFields },
+          create: false,
+          delete: { scope: true },
+        },
+        actions: {
+          findMany: { maxLimit: 100 },
+          findOne: {},
+          count: {},
+          updateOne: {},
+          deleteOne: {},
+        },
+      },
+    ],
+  });
+
+  const router = new Hono<AuthEnv & AuthorizationEnv>();
+  for (const path of [
+    '/crmCompanies/*',
+    '/crmContacts/*',
+    '/crmOpportunities/*',
+    '/crmTasks/*',
+  ]) {
+    router.use(path, auth.required(), authorization.middleware());
+  }
+
+  const info = (operationId: string, summary: string) =>
+    describeRoute({
+      tags: ['CRM'],
+      summary,
+      operationId,
+      responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
+    });
+
+  const signedInId = (c: {
+    get(key: 'auth'): { user: { id: string } };
+  }): string => String(c.get('auth').user.id);
+
+  router.post(
+    '/crmCompanies/create',
+    info('crmCreateCompany', 'Create a CRM company'),
+    apiValidator('json', companyCreateSchema),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.companies',
+        'create',
+        ['crmCompanies'],
+      );
+      const record = await connection
+        .repository('crmCompanies')
+        .withPolicy(policies.crmCompanies)
+        .createOne({
+          values: {
+            ...c.req.valid('json'),
+            id: randomUUID(),
+            ownerId: actor.id,
+          },
+        });
+      return c.json({ data: record });
+    },
+  );
+
+  router.post(
+    '/crmContacts/create',
+    info('crmCreateContact', 'Create a CRM contact in an owned company'),
+    apiValidator('json', contactCreateSchema),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const input = c.req.valid('json');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.contacts',
+        'create',
+        ['crmContacts', 'crmCompanies'],
+      );
+      const record = await database.transaction(async (tx) => {
+        const company = await tx
+          .repository('crmCompanies')
+          .withPolicy(policies.crmCompanies)
+          .findOne({ filter: { id: input.companyId } });
+        if (!company) throw denied(decision);
+        return tx
+          .repository('crmContacts')
+          .withPolicy(policies.crmContacts)
+          .createOne({
+            values: { ...input, id: randomUUID(), ownerId: actor.id },
+          });
+      });
+      return c.json({ data: record });
+    },
+  );
+
+  router.post(
+    '/crmOpportunities/create',
+    info('crmCreateOpportunity', 'Open a CRM opportunity'),
+    apiValidator('json', opportunityCreateSchema),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const input = c.req.valid('json');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.opportunities',
+        'create',
+        ['crmOpportunities', 'crmCompanies'],
+      );
+      try {
+        const record = await database.transaction(async (tx) => {
+          const company = await tx
+            .repository('crmCompanies')
+            .withPolicy(policies.crmCompanies)
+            .findOne({ filter: { id: input.companyId } });
+          if (!company) throw denied(decision);
+          if (input.contactId) {
+            const contact = await tx
+              .repository('crmContacts')
+              .withPolicy(policies.crmContacts ?? policies.crmCompanies)
+              .findOne({ filter: { id: input.contactId } });
+            if (!contact || contact.companyId !== input.companyId)
+              throw denied(decision);
+          }
+          return runtime.create(
+            'crmOpportunities',
+            {
+              id: randomUUID(),
+              companyId: input.companyId,
+              ...(input.contactId ? { contactId: input.contactId } : {}),
+              title: input.title,
+              ...(input.amountCents === undefined
+                ? {}
+                : { amountCents: input.amountCents }),
+              currency: input.currency ?? 'PLN',
+              ownerId: actor.id,
+            },
+            { actor, transaction: tx },
+          );
+        });
+        return c.json({ data: record });
+      } catch (error) {
+        throw toApiError(error);
+      }
+    },
+  );
+
+  router.post(
+    '/crmTasks/create',
+    info('crmCreateTask', 'Create a CRM task'),
+    apiValidator('json', taskCreateSchema),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const input = c.req.valid('json');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.tasks',
+        'create',
+        ['crmTasks', 'crmCompanies', 'crmOpportunities'],
+      );
+      const record = await database.transaction(async (tx) => {
+        if (input.companyId) {
+          const company = await tx
+            .repository('crmCompanies')
+            .withPolicy(policies.crmCompanies)
+            .findOne({ filter: { id: input.companyId } });
+          if (!company) throw denied(decision);
+        }
+        if (input.opportunityId) {
+          const opportunity = await tx
+            .repository('crmOpportunities')
+            .withPolicy(policies.crmOpportunities)
+            .findOne({ filter: { id: input.opportunityId } });
+          if (!opportunity) throw denied(decision);
+          if (input.companyId && opportunity.companyId !== input.companyId)
+            throw denied(decision);
+        }
+        if (input.contactId) {
+          const contact = await tx
+            .repository('crmContacts')
+            .withPolicy(policies.crmContacts ?? policies.crmTasks)
+            .findOne({ filter: { id: input.contactId } });
+          if (!contact) throw denied(decision);
+          if (input.companyId && contact.companyId !== input.companyId)
+            throw denied(decision);
+        }
+        return tx
+          .repository('crmTasks')
+          .withPolicy(policies.crmTasks)
+          .createOne({
+            values: {
+              ...input,
+              id: randomUUID(),
+              ownerId: actor.id,
+              status: 'open',
+              statusChangedAt: new Date(),
+            },
+          });
+      });
+      return c.json({ data: record });
+    },
+  );
+
+  router.get(
+    '/crmTasks/timeTotals',
+    describeRoute({
+      tags: ['CRM'],
+      summary: 'Get tracked time totals for visible CRM tasks',
+      operationId: 'crmTaskTimeTotals',
+      security: [{ cookieAuth: [] }, { apiKeyAuth: [] }],
+      'x-agent-read-opt-out':
+        'Task time totals are available only to application users with the trackTime permission.',
+      responses: {
+        200: dataResponse(
+          z.array(
+            z.object({
+              taskId: z.string(),
+              totalSeconds: z.number().int().nonnegative(),
+            }),
+          ),
+        ),
+        ...apiErrorResponses,
+      },
+    }),
+    async (c) => {
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.tasks',
+        'trackTime',
+        ['crmTasks', 'crmTaskTimeEntries'],
+      );
+      const visibleTasks = connection
+        .repository('crmTasks')
+        .withPolicy(policies.crmTasks)
+        .findMany({
+          select: (select) => select.fields('id'),
+        });
+      const taskIds: string[] = [];
+      for await (const task of visibleTasks) {
+        taskIds.push(task.id as string);
+      }
+      if (taskIds.length === 0) return c.json({ data: [] });
+
+      const totalsByTask = new Map<string, number>();
+      for (let offset = 0; offset < taskIds.length; offset += 100) {
+        const batchTaskIds = taskIds.slice(offset, offset + 100);
+        const totals = await connection
+          .repository('crmTaskTimeEntries')
+          .withPolicy(policies.crmTaskTimeEntries)
+          .groupBy({
+            by: ['taskId'],
+            filter: (filter) =>
+              filter.or(
+                batchTaskIds.map((taskId) =>
+                  filter.string('taskId').eq(taskId),
+                ),
+              ),
+            aggregate: (aggregate) => ({
+              totalSeconds: aggregate.sum('durationSeconds'),
+            }),
+          });
+        for (const total of totals) {
+          totalsByTask.set(
+            total.taskId as string,
+            Number(total.totalSeconds ?? 0),
+          );
+        }
+      }
+      return c.json({
+        data: [...totalsByTask].map(([taskId, totalSeconds]) => ({
+          taskId,
+          totalSeconds,
+        })),
+      });
+    },
+  );
+
+  router.get(
+    '/crmTasks/:id/timeEntries',
+    describeRoute({
+      tags: ['CRM'],
+      summary: 'List time entries for a visible CRM task',
+      operationId: 'crmTaskTimeEntriesList',
+      security: [{ cookieAuth: [] }, { apiKeyAuth: [] }],
+      'x-agent-read-opt-out':
+        'Task time entries are private user records and are not exposed to agents.',
+      responses: {
+        200: dataResponse(
+          z.object({
+            entries: z.array(taskTimeEntryRecordSchema),
+            totalSeconds: z.number().int().nonnegative(),
+          }),
+        ),
+        ...apiErrorResponses,
+      },
+    }),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.tasks',
+        'trackTime',
+        ['crmTasks', 'crmTaskTimeEntries'],
+      );
+      const task = await connection
+        .repository('crmTasks')
+        .withPolicy(policies.crmTasks)
+        .findOne({ filter: { id } });
+      if (!task) throw denied(decision);
+
+      const entriesRepository = connection
+        .repository('crmTaskTimeEntries')
+        .withPolicy(policies.crmTaskTimeEntries);
+      const [entries, totals] = await Promise.all([
+        entriesRepository.findMany({
+          filter: { taskId: id },
+          sort: (sort) => sort.field('startedAt').desc(),
+          limit: 50,
+        }),
+        entriesRepository.groupBy({
+          by: ['taskId'],
+          filter: { taskId: id },
+          aggregate: (aggregate) => ({
+            totalSeconds: aggregate.sum('durationSeconds'),
+          }),
+        }),
+      ]);
+      return c.json({
+        data: {
+          entries,
+          totalSeconds: Number(totals[0]?.totalSeconds ?? 0),
+        },
+      });
+    },
+  );
+
+  router.post(
+    '/crmTasks/:id/timeEntries',
+    describeRoute({
+      tags: ['CRM'],
+      summary: 'Record time spent on a CRM task',
+      operationId: 'crmTaskTimeEntryCreate',
+      security: [{ cookieAuth: [] }, { apiKeyAuth: [] }],
+      responses: {
+        200: dataResponse(taskTimeEntryRecordSchema),
+        ...apiErrorResponses,
+      },
+    }),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    apiValidator('header', idempotencyHeaderSchema),
+    apiValidator('json', taskTimeEntrySchema),
+    async (c) => {
+      const { id: taskId } = c.req.valid('param');
+      const input = c.req.valid('json');
+      const actorId = signedInId(c);
+      const durationSeconds = Math.floor(
+        (Date.parse(input.endedAt) - Date.parse(input.startedAt)) / 1000,
+      );
+      if (durationSeconds < 1) {
+        throw new ApiError({
+          status: 'INVALID_ARGUMENT',
+          reason: 'CRM_TIME_RANGE_TOO_SHORT',
+          domain: 'crm',
+          message: 'A time entry must record at least one second.',
+        });
+      }
+
+      const run = await executeIdempotentMutation<{
+        id: string;
+        taskId: string;
+        userId: string;
+        startedAt: string;
+        endedAt: string;
+        durationSeconds: number;
+        note?: string;
+        tags?: string[];
+      }>({
+        connection,
+        key: c.req.valid('header')['idempotency-key'],
+        principal: `${app.appName}:${actorId}`,
+        operation: `crm/tasks/${taskId}/timeEntries/create`,
+        input: { taskId, ...input },
+        authorize: async () => {
+          await requirePolicies(c.get('authz'), 'crm.tasks', 'trackTime', [
+            'crmTasks',
+            'crmTaskTimeEntries',
+          ]);
+        },
+        authorizeReplay: async (result) => {
+          const { decision, policies } = await requirePolicies(
+            c.get('authz'),
+            'crm.tasks',
+            'trackTime',
+            ['crmTasks', 'crmTaskTimeEntries'],
+          );
+          if (result.taskId !== taskId) throw denied(decision);
+          const visibleTask = await connection
+            .repository('crmTasks')
+            .withPolicy(policies.crmTasks)
+            .findOne({ filter: { id: taskId } });
+          if (!visibleTask) throw denied(decision);
+        },
+        execute: async (tx) => {
+          const { decision, policies } = await requirePolicies(
+            c.get('authz'),
+            'crm.tasks',
+            'trackTime',
+            ['crmTasks', 'crmTaskTimeEntries'],
+          );
+          const task = await tx
+            .repository('crmTasks')
+            .withPolicy(policies.crmTasks)
+            .findOne({ filter: { id: taskId } });
+          if (!task) throw denied(decision);
+
+          const id = randomUUID();
+          await tx
+            .repository('crmTaskTimeEntries')
+            .withPolicy(
+              allowServerGeneratedCreateFields(policies.crmTaskTimeEntries, [
+                'id',
+                'userId',
+                'durationSeconds',
+              ]) as never,
+            )
+            .createOne({
+              values: {
+                id,
+                taskId,
+                userId: actorId,
+                startedAt: new Date(input.startedAt),
+                endedAt: new Date(input.endedAt),
+                durationSeconds,
+                ...(input.note ? { note: input.note } : {}),
+                ...(input.tags?.length ? { tags: input.tags } : {}),
+              },
+              select: (select) => select.fields('id'),
+            });
+          return {
+            id,
+            taskId,
+            userId: actorId,
+            startedAt: input.startedAt,
+            endedAt: input.endedAt,
+            durationSeconds,
+            ...(input.note ? { note: input.note } : {}),
+            ...(input.tags?.length ? { tags: input.tags } : {}),
+          };
+        },
+      });
+      c.header('Idempotency-Replayed', String(run.replayed));
+      return c.json({ data: run.data });
+    },
+  );
+
+  router.get(
+    '/crmOpportunities/lifecycle',
+    describeRoute({
+      tags: ['CRM'],
+      summary: 'Describe the opportunity pipeline',
+      operationId: 'crmOpportunityLifecycle',
+      security: [{ cookieAuth: [] }, { apiKeyAuth: [] }, { runToken: [] }],
+      ...cliRoute({
+        command: 'crm opportunities pipeline',
+        action: 'crm.opportunities/view',
+      }),
+      responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
+    }),
+    async (c) => {
+      await requirePolicies(c.get('authz'), 'crm.opportunities', 'view', [
+        'crmOpportunities',
+      ]);
+      return c.json({ data: runtime.describe('crmOpportunities') });
+    },
+  );
+
+  router.get(
+    '/crmOpportunities/:id/view',
+    describeRoute({
+      tags: ['CRM'],
+      summary: 'View an opportunity with its pipeline state',
+      operationId: 'crmOpportunityView',
+      security: [{ cookieAuth: [] }, { apiKeyAuth: [] }, { runToken: [] }],
+      ...cliRoute({
+        command: 'crm opportunities stage',
+        args: ['id'],
+        action: 'crm.opportunities/view',
+      }),
+      responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
+    }),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const id = c.req.valid('param').id;
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.opportunities',
+        'view',
+        ['crmOpportunities'],
+      );
+      const record = await connection
+        .repository('crmOpportunities')
+        .withPolicy(policies.crmOpportunities)
+        .findOne({ filter: { id } });
+      if (!record)
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'OPPORTUNITY_NOT_FOUND',
+          domain: 'crm',
+          message: 'Opportunity not found.',
+        });
+      try {
+        const name = await runtime.boundLifecycle('crmOpportunities', id);
+        return c.json({ data: await runtime.view(name, id, actor) });
+      } catch (error) {
+        throw toApiError(error);
+      }
+    },
+  );
+
+  router.post(
+    '/crmOpportunities/:id/fire',
+    info('crmOpportunityFire', 'Move an opportunity to the next stage'),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    apiValidator('json', fireSchema),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const id = c.req.valid('param').id;
+      const body = c.req.valid('json');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.opportunities',
+        'advance',
+        ['crmOpportunities'],
+      );
+      const record = await connection
+        .repository('crmOpportunities')
+        .withPolicy(policies.crmOpportunities)
+        .findOne({ filter: { id } });
+      if (!record)
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'OPPORTUNITY_NOT_FOUND',
+          domain: 'crm',
+          message: 'Opportunity not found.',
+        });
+      try {
+        const name = await runtime.boundLifecycle('crmOpportunities', id);
+        const result = await runtime.fire(name, id, body.transition, {
+          actor,
+          manual: true,
+          // Round-trip through JSON so the payload matches the JsonObject input.
+          input:
+            body.input === undefined
+              ? undefined
+              : (JSON.parse(JSON.stringify(body.input)) as Record<
+                  string,
+                  string | number | boolean | null
+                >),
+          ...(body.expectVersion === undefined
+            ? {}
+            : { expect: { version: body.expectVersion } }),
+        });
+        const view = await runtime.view(name, id, actor);
+        return c.json({
+          data: { ...view, replayed: result.replayed === true },
+        });
+      } catch (error) {
+        throw toApiError(error);
+      }
+    },
+  );
+
+  // Generated repository routes are mounted after the custom CRM routes so
+  // authorizeRepository only intercepts repository endpoints, never the
+  // custom create/lifecycle routes registered above.
+  router.use(
+    '/crmCompanies/*',
+    bodyLimit({ maxSize: 32 * 1024 }),
+    authorization.database.authorizeRepository({
+      repository: 'crmCompanies',
+      resource: companyResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+  );
+  router.use(
+    '/crmContacts/*',
+    bodyLimit({ maxSize: 32 * 1024 }),
+    authorization.database.authorizeRepository({
+      repository: 'crmContacts',
+      resource: contactResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+  );
+  router.use(
+    '/crmOpportunities/*',
+    bodyLimit({ maxSize: 32 * 1024 }),
+    authorization.database.authorizeRepository({
+      repository: 'crmOpportunities',
+      resource: opportunityResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+  );
+  router.use(
+    '/crmTasks/*',
+    bodyLimit({ maxSize: 32 * 1024 }),
+    authorization.database.authorizeRepository({
+      repository: 'crmTasks',
+      resource: taskResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+  );
+  router.route('/', await repositoryRoutes.createRouter(app));
+
+  router.onError((error, c) => apiErrorHandler(toApiError(error), c));
+
+  return new Hono().route('/', router);
+});

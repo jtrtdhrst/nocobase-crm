@@ -1,0 +1,119 @@
+import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
+import { Building2, Home, ListTodo, Target, Users } from 'lucide-react';
+import personalSettingsRoutes from './pages/me/routes.js';
+import workflowSettingsRoutes from './pages/settings/workflows/routes.js';
+import settingsShellRoutes from './pages/settings/shell-routes.js';
+import {
+  defineAppRoutes,
+  type AppClientRouteContribution,
+} from '@nocobase/app-client/plugins';
+
+const appRoutes: AppClientRouteContribution = defineAppRoutes([
+  {
+    // Every signed-in user reaches the landing page. `authz: 'skip'` takes it out of page authorization entirely, so
+    // no permission change can leave a user signed in with nowhere to land.
+    authz: 'skip',
+    auth: 'required',
+    componentLoader: () => import('./pages/home/index.js'),
+    name: 'home',
+    navigation: { title: 'navigation.home', icon: Home },
+    path: '/',
+  },
+  {
+    auth: 'guest',
+    authz: 'skip',
+    componentLoader: () => import('./pages/auth/login.js'),
+    name: 'login',
+    path: '/login',
+  },
+  {
+    auth: 'guest',
+    authz: 'skip',
+    componentLoader: () => import('./pages/auth/register.js'),
+    name: 'register',
+    path: '/register',
+  },
+  {
+    auth: 'guest',
+    authz: 'skip',
+    componentLoader: () => import('./pages/auth/forgot-password.js'),
+    name: 'forgot-password',
+    path: '/forgot-password',
+  },
+  {
+    auth: 'guest',
+    authz: 'skip',
+    componentLoader: () => import('./pages/auth/reset-password.js'),
+    name: 'reset-password',
+    path: '/reset-password',
+  },
+  {
+    // Where a command line's sign-in sends the person to approve it (`pages/auth/device.tsx`). Optional rather than
+    // required so it renders outside the shell, like the sign-in pages; the page sends a guest to sign in and back.
+    auth: 'optional',
+    authz: 'skip',
+    componentLoader: () => import('./pages/auth/device.js'),
+    name: 'device',
+    path: '/device',
+  },
+  {
+    // CRM pages. The CRM API endpoints enforce authorization on every request; page visibility follows the
+    // signed-in session, like the home page.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/companies.js'),
+    name: 'crmCompanies',
+    navigation: { title: 'navigation.crmCompanies', icon: Building2 },
+    path: '/crm/companies',
+  },
+  {
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/contacts.js'),
+    name: 'crmContacts',
+    navigation: { title: 'navigation.crmContacts', icon: Users },
+    path: '/crm/contacts',
+  },
+  {
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/opportunities.js'),
+    name: 'crmOpportunities',
+    navigation: { title: 'navigation.crmOpportunities', icon: Target },
+    path: '/crm/opportunities',
+  },
+  {
+    auth: 'required',
+    authz: { resource: { type: 'page', id: 'crm.tasks' }, action: 'access' },
+    componentLoader: () => import('./pages/crm/tasks.js'),
+    name: 'crmTasks',
+    navigation: { title: 'navigation.crmTasks', icon: ListTodo },
+    path: '/crm/tasks',
+    children: [
+      {
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/task-time-entry-dialog.js'),
+        name: 'crmTaskTimeEntry',
+        path: 'time/:taskId',
+        presentation: { kind: 'dialog', title: 'crm.tasks.timeOnTask' },
+      },
+    ],
+  },
+]);
+
+// The System settings shell shows only the modules a viewer may open. The Users and Authorization plugins contribute
+// their modules to the same shell as Workflow management and Database Explorer, and `@nocobase/app-plugin-notification`
+// adds Messages › Notifications.
+export function createApplicationRoutes(): readonly AppClientRouteContribution[] {
+  return [
+    appRoutes,
+    settingsShellRoutes,
+    personalSettingsRoutes,
+    workflowSettingsRoutes,
+    databaseExplorerRoutes,
+  ];
+}
+
+const routes: readonly AppClientRouteContribution[] = createApplicationRoutes();
+
+export default routes;

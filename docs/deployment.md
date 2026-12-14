@@ -2,7 +2,7 @@
 
 ## Current release gate
 
-The Studio project and GitHub repository exist, but the checked Studio runner worktree contains only a README: there is no app `package.json`, source, or build artifact yet. The Studio Runner's `main` app registration points to the production NocoBase 3.0 app, but Coolify currently builds it from its internal `app-image-git` repository. The relationship between the CRM GitHub repo, the Studio App/environment, and that Coolify runtime still needs to be verified before an application release.
+The CRM app source now exists in this repository. The Studio Runner's `main` app registration points to the production NocoBase 3.0 app, but Coolify currently builds it from its internal `app-image-git` repository. The relationship between the CRM GitHub repo, the Studio App/environment, and that Coolify runtime still needs to be verified before an application release.
 
 Verified target candidate:
 
@@ -52,6 +52,7 @@ The archive is unencrypted and contains production data. Restrict its access and
    ```
 
    Do not run this example until Studio authentication, app ID, environment, and repo mapping are verified.
+
 8. Verify the deployed app-template version, login, API health, WebSocket, existing SQLite records, and representative Drive-backed files. Confirm the containers and both systemd user services recover after Ubuntu starts.
 
 ## Recovery
