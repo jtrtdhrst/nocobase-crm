@@ -134,6 +134,8 @@ When the built-in mechanism genuinely cannot express what is being asked, changi
 
 Standard Repository writes require an operation key through the registered submission provider. Forms share `useSubmission` across all entries before asynchronous validation; custom effectful APIs explicitly join the receipt transaction. Follow [submission protection](.agents/skills/nocobase-app-development/references/submission.md) and [source upgrades](.agents/skills/nocobase-app-upgrade/references/submission-upgrade.md). Merge copied source and verify retained customizations on upgrade.
 
+For Studio-managed repository changes, use the assigned worktree and configured source-control/release lifecycle. Follow the active task's explicit branch or pull-request instructions; do not create a duplicate branch or pull request solely to repeat a completed Studio delivery. Do not overwrite or send an existing unsent Studio Ask-agent draft.
+
 ## Index
 
 | Read                                                                   | When                                                                                                         |

@@ -2,6 +2,8 @@
 
 Read this before changing the build, packing a deployment archive, building or editing the Docker image, setting `CDN_BASE_URL`, or building for another platform. The deployment process itself is in the [deployment Skill](../skills/nocobase-deployment/SKILL.md), and dependency placement and the build failure table are in [where to declare a dependency](../skills/nocobase-app-development/references/dependencies.md).
 
+The project-specific [deployment runbook](../../docs/deployment.md) and [environment notes](../../docs/environment.md) capture operational context; re-verify their environment-specific IDs, versions, URLs, and mappings before use. Confirm the app-template version from `package.json` or the built `dist/package.json`, not from the internal `@nocobase/app-server` version. Before a production deployment, verify the exact Studio App, environment, source repository, and full commit SHA; create and verify a fresh online backup; preserve persistent database and Drive data; and verify the deployed version, sign-in, API, WebSocket, retained records, and representative files.
+
 ## Client typechecking
 
 Keep `types: ["node"]` in the client `tsconfig.json`. Shared contracts from database and lifecycle packages resolve to their TypeScript sources in a workspace and require Node.js declarations during typechecking. Declare that requirement explicitly instead of relying on unrelated plugin imports to load the declarations; type-only imports still disappear from the browser bundle.
