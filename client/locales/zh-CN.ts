@@ -15,6 +15,7 @@ const zhCN: AppResource = {
   },
   crm: {
     actions: '操作',
+    actionsFor: '{{name}} 的操作',
     cancel: '取消',
     create: '新建',
     view: '查看',

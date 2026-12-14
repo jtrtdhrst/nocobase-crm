@@ -188,7 +188,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
         const next = NEXT_TRANSITION[opportunity.stage];
         return (
           <RowActions
-            label={t('actionsFor', { name: opportunity.title })}
+            label={t('crm.actionsFor', { name: opportunity.title })}
             actions={[
               {
                 key: 'view',

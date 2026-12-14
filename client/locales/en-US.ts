@@ -20,6 +20,7 @@ const enUS = {
   },
   crm: {
     actions: 'Actions',
+    actionsFor: 'Actions for {{name}}',
     cancel: 'Cancel',
     create: 'Create',
     view: 'View',
