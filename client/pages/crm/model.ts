@@ -63,6 +63,31 @@ export interface CrmTaskTimeTotal {
   readonly totalSeconds: number;
 }
 
+export function parseDateOnly(
+  value: string | null | undefined,
+): Date | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '');
+  if (!match) return undefined;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const date = new Date(year, month, day);
+  return date.getFullYear() === year &&
+    date.getMonth() === month &&
+    date.getDate() === day
+    ? date
+    : undefined;
+}
+
+export function dateToDateOnly(date: Date | undefined): string {
+  if (!date || Number.isNaN(date.getTime())) return '';
+  return [
+    String(date.getFullYear()).padStart(4, '0'),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
 export const CRM_TASK_STATUSES = [
   'open',
   'in_progress',

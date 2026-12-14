@@ -14,7 +14,7 @@ const sources: readonly MigrationSource[] = [
   },
 ];
 
-describeMigration('202612140001_add_expected_close_date_to_opportunities', {
+describeMigration('202612140002_add_expected_close_date_to_opportunities', {
   sources,
   up: async ({ connection, expectCollection }) => {
     const opportunities = await expectCollection('crmOpportunities').toExist();

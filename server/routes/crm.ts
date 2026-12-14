@@ -182,7 +182,7 @@ const opportunityActivitySchema = z.strictObject({
   description: z.string().max(5000).optional(),
   dueAt: z.string().datetime().optional(),
 });
-const idempotencyHeaderSchema = z.object({
+const opportunityActivityIdempotencyHeaderSchema = z.object({
   'idempotency-key': z
     .string()
     .regex(/^\d{13}\.[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu),
@@ -563,7 +563,7 @@ export default defineApiRoutes(async (app: Application) => {
       },
     }),
     apiValidator('param', z.object({ id: z.string().min(1) })),
-    apiValidator('header', idempotencyHeaderSchema),
+    apiValidator('header', opportunityActivityIdempotencyHeaderSchema),
     apiValidator('json', opportunityActivitySchema),
     async (c) => {
       const actor = { id: signedInId(c) };

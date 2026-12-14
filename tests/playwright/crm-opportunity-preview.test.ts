@@ -7,6 +7,13 @@ import path from 'node:path';
 
 const applicationUrl = process.env.APP_URL?.replace(/\/$/, '');
 test.skip(!applicationUrl, 'Set APP_URL to the running application entry.');
+const adminCredentials =
+  process.env.E2E_USERNAME && process.env.E2E_PASSWORD
+    ? {
+        username: process.env.E2E_USERNAME,
+        password: process.env.E2E_PASSWORD,
+      }
+    : DEFAULT_ADMIN_CREDENTIALS;
 
 function appPath(pathname: string): string {
   return `${applicationUrl}${pathname.startsWith('/') ? pathname : `/${pathname}`}`;
@@ -143,7 +150,7 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await signIn(page, DEFAULT_ADMIN_CREDENTIALS);
+  await signIn(page, adminCredentials);
   const title = `Strategic renewal ${randomUUID().slice(0, 8)}`;
   const expectedCloseDate = '2030-01-15';
   const opportunity = await createOpportunity(page, title, expectedCloseDate);
@@ -369,7 +376,7 @@ test('hides and rejects progression without its permission and shows an empty cl
   browser,
   page,
 }) => {
-  await signIn(page, DEFAULT_ADMIN_CREDENTIALS);
+  await signIn(page, adminCredentials);
   const title = `Restricted renewal ${randomUUID().slice(0, 8)}`;
   const opportunity = await createOpportunity(page, title);
   const permissionSetKey = `crm-view-only-${randomUUID().slice(0, 8)}`;

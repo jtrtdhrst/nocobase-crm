@@ -39,6 +39,8 @@ import { announceDataChange } from '#hooks/use-data-changes';
 import { useListData } from '#hooks/use-list-data';
 import {
   fireOpportunity,
+  dateToDateOnly,
+  parseDateOnly,
   type CrmCompany,
   type CrmContact,
   type CrmOpportunity,
@@ -918,10 +920,11 @@ function OpportunityDetailsForm({
                 </FieldLabel>
                 <DatePicker
                   id={`${formId}-expected-close-date`}
-                  value={field.value}
-                  onChange={field.onChange}
+                  value={parseDateOnly(field.value)}
+                  onChange={(date) => field.onChange(dateToDateOnly(date))}
                   placeholder={t('crm.opportunities.chooseExpectedCloseDate')}
                   clearLabel={t('crm.opportunities.clearExpectedCloseDate')}
+                  clearable
                   invalid={fieldState.invalid}
                 />
                 <FieldError errors={[fieldState.error]} />
@@ -1300,10 +1303,11 @@ function ActivityForm({
                   </FieldLabel>
                   <DatePicker
                     id={`${formId}-due-at-date`}
-                    value={field.value}
-                    onChange={field.onChange}
+                    value={parseDateOnly(field.value)}
+                    onChange={(date) => field.onChange(dateToDateOnly(date))}
                     placeholder={t('crm.opportunities.activityChooseDate')}
                     clearLabel={t('crm.opportunities.activityClearDate')}
+                    clearable
                     invalid={fieldState.invalid}
                   />
                   <FieldError errors={[fieldState.error]} />

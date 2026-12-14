@@ -19,6 +19,8 @@ import {
   moveOpportunityToStage,
   NEXT_TRANSITION,
   transitionsForStageMove,
+  dateToDateOnly,
+  parseDateOnly,
   useCrmRows,
   type CrmCompany,
   type CrmContact,
@@ -172,7 +174,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
         const next = NEXT_TRANSITION[opportunity.stage];
         return (
           <RowActions
-            label={t('crm.actionsFor', { name: opportunity.title })}
+            label={t('crm.actionsFor', { subject: opportunity.title })}
             actions={[
               next
                 ? {
@@ -323,10 +325,11 @@ export default function CrmOpportunitiesPage(): ReactElement {
           </Label>
           <DatePicker
             id='expected-close-date'
-            value={form.expectedCloseDate}
-            onChange={set('expectedCloseDate')}
+            value={parseDateOnly(form.expectedCloseDate)}
+            onChange={(date) => set('expectedCloseDate')(dateToDateOnly(date))}
             placeholder={t('crm.opportunities.chooseExpectedCloseDate')}
             clearLabel={t('crm.opportunities.clearExpectedCloseDate')}
+            clearable
           />
         </div>
         <CrmSelectField
