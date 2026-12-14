@@ -17,6 +17,7 @@ import {
   defineApiRoutes,
   defineRepositoryApiRoutes,
   describeRoute,
+  cliRoute,
 } from '@nocobase/app-server/router';
 import { databaseManagerToken, type DatabaseManager } from '@nocobase/db';
 import {
@@ -248,11 +249,18 @@ export default defineApiRoutes(async (app: Application) => {
   const router = new Hono<AuthEnv & AuthorizationEnv>();
   router.use('*', auth.required(), authorization.middleware());
 
-  const info = (operationId: string, summary: string) =>
+  const info = (
+    operationId: string,
+    summary: string,
+    agentReadOptOut?: string,
+  ) =>
     describeRoute({
       tags: ['CRM'],
       summary,
       operationId,
+      ...(agentReadOptOut
+        ? { 'x-agent-read-opt-out': agentReadOptOut }
+        : {}),
       responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
     });
 
@@ -426,7 +434,17 @@ export default defineApiRoutes(async (app: Application) => {
 
   router.get(
     '/crmOpportunities/lifecycle',
-    info('crmOpportunityLifecycle', 'Describe the opportunity pipeline'),
+    describeRoute({
+      tags: ['CRM'],
+      summary: 'Describe the opportunity pipeline',
+      operationId: 'crmOpportunityLifecycle',
+      security: [{ cookieAuth: [] }, { apiKeyAuth: [] }, { runToken: [] }],
+      ...cliRoute({
+        command: 'crm opportunities pipeline',
+        action: 'crm.opportunities/view',
+      }),
+      responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
+    }),
     async (c) => {
       await requirePolicies(c.get('authz'), 'crm.opportunities', 'view', [
         'crmOpportunities',
@@ -437,7 +455,18 @@ export default defineApiRoutes(async (app: Application) => {
 
   router.get(
     '/crmOpportunities/:id/view',
-    info('crmOpportunityView', 'View an opportunity with its pipeline state'),
+    describeRoute({
+      tags: ['CRM'],
+      summary: 'View an opportunity with its pipeline state',
+      operationId: 'crmOpportunityView',
+      security: [{ cookieAuth: [] }, { apiKeyAuth: [] }, { runToken: [] }],
+      ...cliRoute({
+        command: 'crm opportunities stage',
+        args: ['id'],
+        action: 'crm.opportunities/view',
+      }),
+      responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
+    }),
     apiValidator('param', z.object({ id: z.string().min(1) })),
     async (c) => {
       const actor = { id: signedInId(c) };

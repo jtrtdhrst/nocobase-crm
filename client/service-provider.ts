@@ -5,7 +5,7 @@ import { ServiceProvider } from '@nocobase/service-provider';
 import { createToaster } from './lib/toaster.js';
 
 export class DefaultClientServiceProvider extends ServiceProvider<ClientApplication> {
-  public readonly name: string = '@nocobase/app-template-default/client';
+  public readonly name: string = 'nocobase-crm/client';
   private previousDocumentTitle: string | undefined;
 
   public override register(): void {
