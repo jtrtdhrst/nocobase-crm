@@ -27,9 +27,11 @@ export interface CrmOpportunity {
   readonly contactId?: string | null;
   readonly title: string;
   readonly amountCents?: number | null;
+  readonly expectedCloseDate?: string | null;
   readonly currency?: string | null;
   readonly stage: string;
   readonly lifecycleVersion: number;
+  readonly ownerId: string;
 }
 
 export interface CrmTask {
@@ -38,6 +40,8 @@ export interface CrmTask {
   readonly description?: string | null;
   readonly dueAt?: string | null;
   readonly status: string;
+  readonly statusChangedAt?: string | null;
+  readonly ownerId?: string | null;
   readonly companyId?: string | null;
   readonly opportunityId?: string | null;
   readonly contactId?: string | null;
