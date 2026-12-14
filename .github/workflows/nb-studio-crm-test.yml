@@ -1,0 +1,177 @@
+# Managed by NocoBase Studio; deploys the CRM application to Test.
+name: NocoBase Studio CRM Test
+
+on:
+  push:
+    branches: ['build/pristine-template']
+
+permissions:
+  contents: read
+
+env:
+  NB_STUDIO_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/main'
+  APP_ID: 'crm'
+  ENVIRONMENT: 'test'
+  LOGS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  TEST_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/crm/crm/opportunities'
+
+jobs:
+  build:
+    name: Test and build CRM
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.changes.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Unit and integration tests
+        run: pnpm test
+      - name: Build deployment archive
+        run: pnpm build --target linux-x64 --tar
+      # Workflow/docs/tests-only commits validate but never deploy an old artifact.
+      - name: Detect runtime changes
+        id: changes
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          node <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+          const before = process.env.BEFORE_SHA;
+          const after = process.env.AFTER_SHA;
+          if (!before || /^0+$/.test(before)) {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'deploy=true\n');
+            process.exit(0);
+          }
+          const files = execFileSync('git', ['diff', '--name-only', '-z', before, after], { encoding: 'utf8' })
+            .split('\0')
+            .filter(Boolean);
+          const sharedRuntimeFiles = new Set(['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']);
+          const runtimeChanged = files.some((file) => sharedRuntimeFiles.has(file)
+            || (!/^(docs|tests|e2e|\.github|\.gitlab|\.workflow)\//i.test(file)
+              && !/\.mdx?$/i.test(file)
+              && !/^\.gitlab-ci\.ya?ml$/i.test(file)));
+          console.log(`Changed files: ${files.length}; runtime changes: ${runtimeChanged}`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `deploy=${runtimeChanged}\n`);
+          NODE
+      - name: Upload Test deployment archive
+        if: ${{ steps.changes.outputs.deploy == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-test-${{ github.sha }}
+          path: storage/exports
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Deploy CRM to Test
+    needs: build
+    if: ${{ needs.build.outputs.deploy == 'true' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: nb-studio-crm-test
+      cancel-in-progress: false
+    steps:
+      # This job never checks out or executes repository code. The key is isolated
+      # from pnpm lifecycle scripts and tests in the build job.
+      - name: Install and authenticate nb-studio
+        id: install-studio
+        env:
+          NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
+          NB_STUDIO_URL: ${{ env.NB_STUDIO_URL }}
+        run: |
+          test -n "$NB_STUDIO_API_KEY"
+          NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
+          eval "$NB_STUDIO_CLI_ENV"
+          mkdir -p "$RUNNER_TEMP/nb-studio"
+          curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
+          echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
+          printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
+      - name: Report build started
+        run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state building --logs "$LOGS"
+      - name: Ensure the target is the Test app
+        run: |
+          nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT"
+          nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-before.json"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app-before.json', 'utf8'));
+          const data = response.result?.data;
+          if (!response.ok || data?.app?.id !== 'crm' || data?.app?.environmentId !== 'test' || data?.environment?.id !== 'test') {
+            throw new Error('Refusing to deploy: Studio target is not CRM in Test.');
+          }
+          fs.appendFileSync(process.env.GITHUB_ENV, `BASELINE_DEPLOYMENT_ID=${data.app.currentDeploymentId ?? ''}\n`);
+          console.log(`Verified Test target; previous deployment=${data.app.currentDeploymentId ?? 'none'}`);
+          NODE
+      - uses: actions/download-artifact@v4
+        with:
+          name: crm-test-${{ github.sha }}
+          path: ${{ runner.temp }}/artifact
+      - name: Verify the build archive exists
+        run: test -s "$RUNNER_TEMP/artifact/dist.tar.gz"
+      - name: Deploy this exact commit to Test
+        run: |
+          nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/deploy.json"
+          node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/deploy.json","utf8")); if(!r.ok) throw Error("Studio deploy failed"); const d=r.result?.data ?? r.result; console.log(JSON.stringify(d)); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,`\nTest deployment result:\n\n\`\`\`json\n${JSON.stringify(d,null,2)}\n\`\`\`\n`);'
+      - name: Verify Test runtime and new deployment
+        run: |
+          for attempt in $(seq 1 36); do
+            nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-after.json"
+            if node <<'NODE'
+          const fs = require('node:fs');
+          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app-after.json', 'utf8'));
+          const data = response.result?.data;
+          const valid = response.ok
+            && data?.app?.id === 'crm'
+            && data?.app?.environmentId === 'test'
+            && data?.environment?.id === 'test'
+            && data?.app?.currentDeploymentId
+            && data.app.currentDeploymentId !== process.env.BASELINE_DEPLOYMENT_ID
+            && data?.runtime?.available === true
+            && data?.runtime?.state === 'running'
+            && data?.hasPendingDeployment === false
+            && (data?.variables?.missing?.length ?? 0) === 0;
+          if (valid) {
+            const result = {
+              appId: data.app.id,
+              environmentId: data.environment.id,
+              deploymentId: data.app.currentDeploymentId,
+              runtime: data.runtime.state,
+              version: data.currentVersion,
+            };
+            console.log(JSON.stringify(result));
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified Test runtime: \`${JSON.stringify(result)}\`\n`);
+            process.exit(0);
+          }
+          process.exit(1);
+          NODE
+            then
+              break
+            fi
+            if [ "$attempt" -eq 36 ]; then
+              cat "$RUNNER_TEMP/app-after.json"
+              echo "CRM did not reach the expected healthy Test deployment."
+              exit 1
+            fi
+            sleep 5
+          done
+      - name: Verify the deployed CRM route
+        run: |
+          curl --fail --silent --show-error --retry 24 --retry-delay 5 --retry-all-errors --max-time 20 "$TEST_URL" --output "$RUNNER_TEMP/opportunities.html"
+          node -e 'const html=require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/opportunities.html","utf8"); if(!html.includes("NocoBase")) throw Error("CRM opportunities route did not return the NocoBase application"); console.log(`CRM opportunities route returned ${html.length} bytes`);'
+      - name: Report build succeeded
+        run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state succeeded --logs "$LOGS"
+      - name: Report build failed to Studio
+        if: ${{ failure() && steps.install-studio.outcome == 'success' }}
+        run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state failed --logs "$LOGS"

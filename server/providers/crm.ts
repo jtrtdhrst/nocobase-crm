@@ -1,6 +1,10 @@
 import type { Application } from '@nocobase/app-server/application';
 import { authorizationToken } from '@nocobase/app-plugin-authorization';
 import { agentsToken } from '@nocobase/app-plugin-agents/server/tokens';
+import {
+  knowledgeAccessToken,
+  type KnowledgeAccessResolver,
+} from '@nocobase/app-plugin-knowledge/server/tokens';
 import type { AgentActionOption } from '@nocobase/app-plugin-agents/shared/agents';
 import { databaseManagerToken } from '@nocobase/db';
 import {
@@ -27,6 +31,45 @@ const COLLECTIONS = [
   { name: 'crmTasks', title: 'Tasks' },
 ] as const;
 
+/**
+ * The application's single Knowledge space. The Knowledge plugin keeps no spaces of its own: without this binding
+ * no space exists and nothing can be read or written. Administrators manage it; everyone else gets no access.
+ */
+function createCrmKnowledgeAccess(
+  container: Application['container'],
+): KnowledgeAccessResolver {
+  return {
+    space: (space) =>
+      space.scope === 'crm'
+        ? { scope: 'crm', scopeId: space.scopeId ?? '' }
+        : null,
+    inherits: () => [],
+    forReader: (reader) => ({
+      access: async () => {
+        try {
+          const database = container.resolve(databaseManagerToken);
+          const user = await database
+            .repository('users')
+            .findOne({
+              filter: { id: reader.userId },
+              select: (select) => select.include('roles', (roles) => roles.fields('key')),
+            });
+          const roles =
+            (user as { roles?: readonly { key?: string }[] } | null)?.roles ??
+            [];
+          return roles.some((role) => role.key === 'admin')
+            ? { read: true, propose: true, edit: true, manage: true }
+            : { read: false, propose: false, edit: false, manage: false };
+        } catch {
+          return { read: false, propose: false, edit: false, manage: false };
+        }
+      },
+    }),
+    title: async () => 'CRM Knowledge',
+    names: async () => new Map(),
+  };
+}
+
 const AGENT_ACTIONS: readonly AgentActionOption[] = (
   ['companies', 'contacts', 'opportunities', 'tasks'] as const
 ).flatMap((entity) =>
@@ -45,6 +88,9 @@ export default class CrmProvider extends ServiceProvider<Application> {
   private releaseAgentActions?: () => void;
 
   override register(): void {
+    this.app.container.singleton(knowledgeAccessToken, () =>
+      createCrmKnowledgeAccess(this.app.container),
+    );
     this.app.container.singleton(crmLifecycleRuntimeToken, () => {
       const database = this.app.container.resolve(databaseManagerToken);
       const runtime = new LifecycleRuntime({
