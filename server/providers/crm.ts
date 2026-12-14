@@ -60,7 +60,7 @@ function createCrmKnowledgeAccess(
   };
   return {
     space: (space) =>
-      space.scope === 'crm'
+      (space.scope === 'crm' || space.scope === 'default')
         ? { scope: 'crm', scopeId: space.scopeId ?? '' }
         : null,
     inherits: () => [],
