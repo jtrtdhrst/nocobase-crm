@@ -73,7 +73,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
       const page = await mail.listMessages({
         folderId: MAIL_VIRTUAL_FOLDER_IDS.inbox,
         pageSize: 50,
-        cursor: nextCursor,
+        pageToken: nextCursor,
       });
       setMessages((old) => {
         const seen = new Set(old.map((message) => `${message.accountId}:${message.id}`));
