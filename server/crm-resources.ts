@@ -48,6 +48,9 @@ const leadFields = [
   'ownerId',
   'convertedOpportunityId',
   'convertedAt',
+  'sourceMailAccountId',
+  'sourceMailMessageId',
+  'sourceMailSender',
 ] as const;
 
 const leadData = defineDatabasePermission((p) =>
