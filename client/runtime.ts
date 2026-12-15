@@ -11,7 +11,7 @@ import { createApplicationRoutes } from './routes.js';
 import serviceProviders from './service-provider.js';
 
 const appRuntime = defineAppRuntime({
-  packageName: '@nocobase/app-template-default',
+  packageName: 'nocobase-crm',
   createAppConfig: createAppClientConfig,
   defaultConfigs,
   serviceProviders,
