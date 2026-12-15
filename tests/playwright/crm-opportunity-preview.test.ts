@@ -1,0 +1,415 @@
+/// <reference lib="dom" />
+import { DEFAULT_ADMIN_CREDENTIALS } from '@nocobase/app-plugin-authentication/testing';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+
+const applicationUrl = process.env.APP_URL?.replace(/\/$/, '');
+test.skip(!applicationUrl, 'Set APP_URL to the running application entry.');
+
+function appPath(pathname: string): string {
+  return `${applicationUrl}${pathname.startsWith('/') ? pathname : `/${pathname}`}`;
+}
+
+function apiPath(pathname: string): string {
+  return appPath(`/api${pathname.startsWith('/') ? pathname : `/${pathname}`}`);
+}
+
+function apiOrigin(): string {
+  if (!applicationUrl) {
+    throw new Error('APP_URL must be set for CRM preview browser tests.');
+  }
+  return new URL(applicationUrl).origin;
+}
+
+async function signIn(
+  page: Page,
+  credentials: { readonly username: string; readonly password: string },
+): Promise<void> {
+  await page.goto(appPath('/login'));
+  await page.getByLabel('Username or email').fill(credentials.username);
+  await page
+    .getByRole('textbox', { name: 'Password' })
+    .fill(credentials.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('link', { name: 'Opportunities' })).toBeVisible();
+}
+
+function responseId(body: unknown): string {
+  const data = (body as { data?: unknown } | null)?.data as
+    { id?: unknown; record?: { id?: unknown } } | undefined;
+  const id = data?.record?.id ?? data?.id;
+  if (typeof id !== 'string')
+    throw new Error('The CRM API did not return a record id.');
+  return id;
+}
+
+async function createOpportunity(
+  page: Page,
+  title: string,
+  expectedCloseDate?: string,
+): Promise<{
+  companyId: string;
+  companyName: string;
+  contactId: string;
+  contactName: string;
+  expectedCloseDate?: string;
+  id: string;
+  ownerName: string;
+}> {
+  const companyName = `Northwind ${randomUUID().slice(0, 8)}`;
+  const companyResponse = await page
+    .context()
+    .request.post(apiPath('/crmCompanies/create'), {
+      headers: { origin: apiOrigin() },
+      data: {
+        name: companyName,
+        industry: 'Manufacturing',
+        email: 'sales@northwind.example',
+        phone: '+1 206 555 0123',
+      },
+    });
+  expect(companyResponse.status()).toBe(200);
+  const companyId = responseId(await companyResponse.json());
+
+  const contactName = `Morgan ${randomUUID().slice(0, 6)}`;
+  const contactResponse = await page
+    .context()
+    .request.post(apiPath('/crmContacts/create'), {
+      headers: { origin: apiOrigin() },
+      data: {
+        companyId,
+        firstName: contactName.split(' ')[0],
+        lastName: contactName.split(' ')[1],
+        email: 'morgan@northwind.example',
+        phone: '+1 425 555 0199',
+        title: 'Commercial Director',
+      },
+    });
+  expect(contactResponse.status()).toBe(200);
+  const contactId = responseId(await contactResponse.json());
+
+  const opportunityResponse = await page
+    .context()
+    .request.post(apiPath('/crmOpportunities/create'), {
+      headers: { origin: apiOrigin() },
+      data: {
+        title,
+        companyId,
+        contactId,
+        amountCents: 825000,
+        currency: 'USD',
+        ...(expectedCloseDate ? { expectedCloseDate } : {}),
+      },
+    });
+  expect(opportunityResponse.status()).toBe(200);
+  const opportunityBody = await opportunityResponse.json();
+  const opportunityData = (opportunityBody as { data: unknown }).data as {
+    ownerId?: string;
+    record?: { ownerId?: string };
+  };
+  const ownerId = opportunityData.record?.ownerId ?? opportunityData.ownerId;
+  if (typeof ownerId !== 'string')
+    throw new Error('The CRM API did not return an opportunity owner id.');
+  const ownerResponse = await page
+    .context()
+    .request.get(apiPath(`/users/${encodeURIComponent(ownerId)}`));
+  expect(ownerResponse.status()).toBe(200);
+  const ownerBody = (await ownerResponse.json()) as {
+    data: { name: string };
+  };
+  return {
+    companyId,
+    companyName,
+    contactId,
+    contactName,
+    ...(expectedCloseDate ? { expectedCloseDate } : {}),
+    id: responseId(opportunityBody),
+    ownerName: ownerBody.data.name,
+  };
+}
+
+async function capture(page: Page, name: string): Promise<void> {
+  const directory = process.env.CRM_EVIDENCE_DIR;
+  if (!directory) return;
+  mkdirSync(directory, { recursive: true });
+  await page.getByRole('dialog').screenshot({
+    path: path.join(directory, `${name}.png`),
+  });
+}
+
+test('previews opportunity data from list and Kanban, persists activity and keeps history', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page, DEFAULT_ADMIN_CREDENTIALS);
+  const title = `Strategic renewal ${randomUUID().slice(0, 8)}`;
+  const expectedCloseDate = '2030-01-15';
+  const opportunity = await createOpportunity(page, title, expectedCloseDate);
+
+  await page.goto(appPath('/crm/opportunities'));
+  const companyLookupRequest = page.waitForRequest((request) =>
+    request.url().endsWith('/crmCompanies/findOne'),
+  );
+  const contactLookupRequest = page.waitForRequest((request) =>
+    request.url().endsWith('/crmContacts/findOne'),
+  );
+  await page.getByRole('link', { name: title, exact: true }).click();
+
+  const drawer = page.getByRole('dialog');
+  await expect(drawer.getByRole('heading', { name: title })).toBeVisible();
+  const [companyLookup, contactLookup] = await Promise.all([
+    companyLookupRequest,
+    contactLookupRequest,
+  ]);
+  expect(companyLookup.postDataJSON()).toEqual({
+    filter: { id: opportunity.companyId },
+  });
+  expect(contactLookup.postDataJSON()).toEqual({
+    filter: { id: opportunity.contactId },
+  });
+  const preview = page.getByTestId('opportunity-preview');
+  await expect(
+    preview.getByText(opportunity.companyName, { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    preview.getByText(opportunity.contactName, { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    preview.getByText('morgan@northwind.example', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    preview.getByText('+1 425 555 0199', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    preview.getByText('+1 206 555 0123', { exact: true }),
+  ).toBeVisible();
+  await expect(preview.getByText('$8,250.00', { exact: true })).toBeVisible();
+  await expect(
+    preview.getByText('Jan 15, 2030', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    preview.locator('aside').getByText(opportunity.ownerName, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-testid=opportunity-history] li'),
+  ).toHaveCount(1);
+  const createdHistory = page
+    .getByTestId('opportunity-history')
+    .locator('li')
+    .first();
+  await expect(createdHistory).toContainText(opportunity.ownerName);
+  await expect(createdHistory.locator('time')).toBeVisible();
+  await expect(createdHistory.locator('time')).toHaveAttribute(
+    'datetime',
+    /\S+/,
+  );
+
+  const progression = page.getByTestId('opportunity-progress');
+  await expect(progression).toHaveText('Advance to Qualified');
+  await progression.click();
+  await expect(page.getByTestId('opportunity-stage')).toHaveText('Qualified');
+  await expect(
+    page.locator('[data-testid=opportunity-history] li'),
+  ).toHaveCount(2);
+  await expect(
+    page.locator('[data-testid=opportunity-history] li').nth(1),
+  ).toContainText('Moved from New to Qualified.');
+  const advancedHistory = page
+    .getByTestId('opportunity-history')
+    .locator('li')
+    .nth(1);
+  await expect(advancedHistory).toContainText(opportunity.ownerName);
+  await expect(advancedHistory.locator('time')).toBeVisible();
+  await expect(advancedHistory.locator('time')).toHaveAttribute(
+    'datetime',
+    /\S+/,
+  );
+
+  await page.getByLabel('Activity').fill('Review the revised proposal');
+  await page
+    .getByLabel('Description')
+    .fill('Confirm the updated commercial terms with Morgan.');
+  const scheduledFor = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  await page.getByRole('button', { name: 'Date' }).click();
+  await page
+    .locator(`[data-day="${scheduledFor.toLocaleDateString('en-US')}"]`)
+    .click();
+  await page.getByLabel('Time').fill('16:30');
+  await page.getByRole('button', { name: 'Add activity' }).click();
+  await expect(
+    page
+      .getByTestId('opportunity-history')
+      .getByText('Activity: Review the revised proposal'),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByTestId('opportunity-history')
+      .getByText('Confirm the updated commercial terms with Morgan.'),
+  ).toBeVisible();
+  const activityHistory = page
+    .getByTestId('opportunity-history')
+    .locator('li')
+    .filter({ hasText: 'Activity: Review the revised proposal' });
+  await expect(activityHistory).toContainText(opportunity.ownerName);
+  await expect(activityHistory.locator('time')).toBeVisible();
+  const focus = page.getByRole('region', { name: 'Focus' });
+  await expect(focus.getByText('Review the revised proposal')).toBeVisible();
+  await expect(focus.getByText(/^Scheduled for /)).toBeVisible();
+  await expect(
+    page.getByTestId('opportunity-history').locator('li'),
+  ).toHaveCount(3);
+
+  await page.reload();
+  const reloadedDrawer = page.getByRole('dialog');
+  await expect(
+    reloadedDrawer.getByRole('heading', { name: title }),
+  ).toBeVisible();
+  await expect(
+    reloadedDrawer
+      .getByTestId('opportunity-history')
+      .getByText('Activity: Review the revised proposal'),
+  ).toBeVisible();
+  await expect(
+    reloadedDrawer.getByText('Review the revised proposal', { exact: true }),
+  ).toBeVisible();
+  await capture(page, 'opportunity-preview-desktop-with-close-date-en');
+
+  await reloadedDrawer.getByRole('button', { name: 'Close' }).click();
+  await expect(page).toHaveURL(new RegExp('/crm/opportunities/?$'));
+  await expect(
+    page.getByRole('link', { name: title, exact: true }),
+  ).toBeVisible();
+  await page.mouse.move(200, 400);
+  await expect(
+    page.getByRole('button', { name: 'Open account menu' }),
+  ).toHaveAttribute('aria-expanded', 'false');
+  await page.getByRole('tab', { name: 'Kanban' }).click();
+  const card = page.locator(`[data-opportunity-id="${opportunity.id}"]`);
+  await card.getByRole('button', { name: 'View' }).click();
+  await expect(
+    page.getByRole('dialog').getByRole('heading', { name: title }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByTestId('opportunity-history')
+      .getByText('Review the revised proposal'),
+  ).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await page.mouse.move(200, 400);
+  await expect(page.getByRole('tab', { name: 'Kanban' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await card.getByRole('button', { name: 'View' }).click();
+  await expect(page.getByTestId('opportunity-preview')).toBeVisible();
+  const viewportHasOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(viewportHasOverflow).toBe(false);
+  await capture(page, 'opportunity-preview-phone-en');
+  await page
+    .getByTestId('opportunity-history')
+    .getByText('Activity: Review the revised proposal')
+    .scrollIntoViewIfNeeded();
+  await capture(page, 'opportunity-preview-phone-activity-en');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await page.mouse.move(200, 400);
+  await expect(page.getByRole('tab', { name: 'Kanban' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+test('hides and rejects progression without its permission and shows an empty close date', async ({
+  browser,
+  page,
+}) => {
+  await signIn(page, DEFAULT_ADMIN_CREDENTIALS);
+  const title = `Restricted renewal ${randomUUID().slice(0, 8)}`;
+  const opportunity = await createOpportunity(page, title);
+  const permissionSetKey = `crm-view-only-${randomUUID().slice(0, 8)}`;
+  const permissionSetResponse = await page
+    .context()
+    .request.post(apiPath('/authorization/permissionSets'), {
+      headers: {
+        'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
+        origin: apiOrigin(),
+      },
+      data: {
+        key: permissionSetKey,
+        grants: [
+          {
+            resource: { type: 'composite', id: 'crm.opportunities' },
+            actions: [
+              {
+                action: 'view',
+                policy: {
+                  type: 'composite',
+                  scopes: { opportunities: 'allRecords' },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    });
+  expect(permissionSetResponse.status()).toBe(201);
+  const username = `crmdenied${randomUUID().slice(0, 8)}`;
+  const userResponse = await page.context().request.post(apiPath('/users'), {
+    headers: {
+      'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
+      origin: apiOrigin(),
+    },
+    data: {
+      name: username,
+      username,
+      email: `${username}@example.test`,
+      password: 'CRM-Preview-123!',
+      roleScopes: { app: ['member', permissionSetKey] },
+    },
+  });
+  expect(userResponse.status()).toBe(201);
+
+  const deniedContext = await newBrowserContext(browser);
+  try {
+    const deniedPage = await deniedContext.newPage();
+    await signIn(deniedPage, {
+      username,
+      password: 'CRM-Preview-123!',
+    });
+    const deniedProgression = await deniedContext.request.post(
+      apiPath(`/crmOpportunities/${encodeURIComponent(opportunity.id)}/fire`),
+      {
+        headers: { origin: apiOrigin() },
+        data: { transition: 'qualify', expectVersion: 0 },
+      },
+    );
+    expect(deniedProgression.status()).toBe(403);
+    await deniedPage.goto(
+      appPath(
+        `/crm/opportunities/${encodeURIComponent(opportunity.id)}/drawer`,
+      ),
+    );
+    await expect(
+      deniedPage.getByRole('dialog').getByRole('heading', { name: title }),
+    ).toBeVisible();
+    await expect(deniedPage.getByTestId('opportunity-stage')).toHaveText('New');
+    await expect(deniedPage.getByTestId('opportunity-progress')).toHaveCount(0);
+    const closeDateField = deniedPage
+      .getByTestId('opportunity-preview')
+      .locator('dt')
+      .filter({ hasText: 'Expected close date' })
+      .locator('xpath=..');
+    await expect(closeDateField.locator('dd')).toHaveText('—');
+  } finally {
+    await deniedContext.close();
+  }
+});
+
+async function newBrowserContext(browser: Browser) {
+  return browser.newContext({ locale: 'en-US' });
+}

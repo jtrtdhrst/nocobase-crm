@@ -11,7 +11,10 @@ import {
   LifecycleRuntime,
   createRepositoryLifecycleStore,
 } from '@nocobase/lifecycle';
-import { ServiceProvider, createServiceToken } from '@nocobase/service-provider';
+import {
+  ServiceProvider,
+  createServiceToken,
+} from '@nocobase/service-provider';
 import {
   companyResource,
   contactResource,
@@ -21,8 +24,9 @@ import {
 import { opportunityLifecycle } from '../lifecycles/opportunity.js';
 
 /** The single app-wide lifecycle runtime used by the CRM routes. */
-export const crmLifecycleRuntimeToken =
-  createServiceToken<LifecycleRuntime>('app/crm-lifecycle-runtime');
+export const crmLifecycleRuntimeToken = createServiceToken<LifecycleRuntime>(
+  'app/crm-lifecycle-runtime',
+);
 
 const COLLECTIONS = [
   { name: 'crmCompanies', title: 'Companies' },
@@ -39,7 +43,12 @@ const COLLECTIONS = [
 function createCrmKnowledgeAccess(
   container: Application['container'],
 ): KnowledgeAccessResolver {
-  const NONE = { read: false, propose: false, edit: false, manage: false } as const;
+  const NONE = {
+    read: false,
+    propose: false,
+    edit: false,
+    manage: false,
+  } as const;
   const FULL = { read: true, propose: true, edit: true, manage: true } as const;
   const accessFor = async (userId: string) => {
     try {
@@ -68,7 +77,14 @@ function createCrmKnowledgeAccess(
       access: async () => accessFor(reader.userId),
       directory: async () =>
         (await accessFor(reader.userId)).read
-          ? [{ scope: 'crm', scopeId: '', title: 'CRM Knowledge', access: FULL }]
+          ? [
+              {
+                scope: 'crm',
+                scopeId: '',
+                title: 'CRM Knowledge',
+                access: FULL,
+              },
+            ]
           : [],
     }),
     title: async () => 'CRM Knowledge',

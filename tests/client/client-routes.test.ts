@@ -71,6 +71,7 @@ describe('app client routes', () => {
       { name: 'crmCompanies', authorizedAs: null },
       { name: 'crmContacts', authorizedAs: null },
       { name: 'crmOpportunities', authorizedAs: null },
+      { name: 'crmOpportunityPreview', authorizedAs: null },
       { name: 'crmTasks', authorizedAs: null },
       { name: 'settingsHome', authorizedAs: null },
       { name: 'settingsUsers', authorizedAs: 'user:*' },

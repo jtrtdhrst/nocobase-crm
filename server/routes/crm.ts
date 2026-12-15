@@ -11,6 +11,7 @@ import {
 import {
   ApiError,
   apiErrorHandler,
+  apiErrorResponse,
   apiErrorResponses,
   apiValidator,
   dataResponse,
@@ -18,8 +19,13 @@ import {
   defineRepositoryApiRoutes,
   describeRoute,
   cliRoute,
+  executeIdempotentMutation,
 } from '@nocobase/app-server/router';
-import { databaseManagerToken, type DatabaseManager } from '@nocobase/db';
+import {
+  databaseManagerToken,
+  type DatabaseConnection,
+  type DatabaseManager,
+} from '@nocobase/db';
 import {
   LifecycleError,
   lifecycleErrorFields,
@@ -74,6 +80,7 @@ const opportunityFields = [
   'contactId',
   'title',
   'amountCents',
+  'expectedCloseDate',
   'currency',
   'stage',
   'statusChangedAt',
@@ -81,7 +88,12 @@ const opportunityFields = [
   'lifecycleDefinition',
   'ownerId',
 ];
-const opportunityEditFields = ['title', 'amountCents', 'currency'];
+const opportunityEditFields = [
+  'title',
+  'amountCents',
+  'expectedCloseDate',
+  'currency',
+];
 const taskFields = [
   'id',
   'subject',
@@ -117,6 +129,7 @@ const opportunityCreateSchema = z.strictObject({
   contactId: z.string().min(1).max(64).optional(),
   title: z.string().min(1).max(255),
   amountCents: z.number().int().min(0).optional(),
+  expectedCloseDate: z.iso.date().optional(),
   currency: z
     .string()
     .regex(/^[A-Z]{3}$/)
@@ -135,6 +148,16 @@ const fireSchema = z.strictObject({
   input: z.unknown().optional(),
   expectVersion: z.number().int().min(0).optional(),
 });
+const opportunityActivitySchema = z.strictObject({
+  subject: z.string().trim().min(1).max(255),
+  description: z.string().max(5000).optional(),
+  dueAt: z.string().datetime().optional(),
+});
+const idempotencyHeaderSchema = z.object({
+  'idempotency-key': z
+    .string()
+    .regex(/^\d{13}\.[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu),
+});
 
 /** A lifecycle refusal as the standard error body; anything else rethrown. */
 function toApiError(error: unknown): unknown {
@@ -145,6 +168,19 @@ function toApiError(error: unknown): unknown {
 
 const denied = (decision: { effect: string }): AuthorizationDeniedError =>
   new AuthorizationDeniedError(decision as never);
+
+function relationId(value: unknown): string | null {
+  if (typeof value === 'string') return value;
+  if (
+    value &&
+    typeof value === 'object' &&
+    'id' in value &&
+    typeof value.id === 'string'
+  ) {
+    return value.id;
+  }
+  return null;
+}
 
 async function requirePolicies(
   authorization: AuthorizationContext,
@@ -249,18 +285,11 @@ export default defineApiRoutes(async (app: Application) => {
   const router = new Hono<AuthEnv & AuthorizationEnv>();
   router.use('*', auth.required(), authorization.middleware());
 
-  const info = (
-    operationId: string,
-    summary: string,
-    agentReadOptOut?: string,
-  ) =>
+  const info = (operationId: string, summary: string) =>
     describeRoute({
       tags: ['CRM'],
       summary,
       operationId,
-      ...(agentReadOptOut
-        ? { 'x-agent-read-opt-out': agentReadOptOut }
-        : {}),
       responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
     });
 
@@ -362,6 +391,9 @@ export default defineApiRoutes(async (app: Application) => {
               ...(input.amountCents === undefined
                 ? {}
                 : { amountCents: input.amountCents }),
+              ...(input.expectedCloseDate === undefined
+                ? {}
+                : { expectedCloseDate: input.expectedCloseDate }),
               currency: input.currency ?? 'PLN',
               ownerId: actor.id,
             },
@@ -401,8 +433,7 @@ export default defineApiRoutes(async (app: Application) => {
             .repository('crmOpportunities')
             .withPolicy(policies.crmOpportunities ?? policies.crmTasks)
             .findOne({ filter: { id: input.opportunityId } });
-          if (!opportunity)
-            throw denied(decision);
+          if (!opportunity) throw denied(decision);
           if (input.companyId && opportunity.companyId !== input.companyId)
             throw denied(decision);
         }
@@ -429,6 +460,134 @@ export default defineApiRoutes(async (app: Application) => {
           });
       });
       return c.json({ data: record });
+    },
+  );
+
+  router.post(
+    '/crmOpportunities/:id/activities',
+    describeRoute({
+      tags: ['CRM'],
+      summary: 'Create an activity for an opportunity',
+      operationId: 'crmCreateOpportunityActivity',
+      parameters: [
+        {
+          in: 'header',
+          name: 'Idempotency-Key',
+          required: true,
+          schema: {
+            type: 'string',
+            pattern: '^\\d{13}\\.[\\da-f]{8}(?:-[\\da-f]{4}){3}-[\\da-f]{12}$',
+          },
+          description:
+            'A unique key for this activity submission; reuse it only to retry the same input.',
+        },
+      ],
+      security: [{ cookieAuth: [] }, { apiKeyAuth: [] }],
+      responses: {
+        200: dataResponse(z.unknown()),
+        400: apiErrorResponse(
+          400,
+          'Invalid activity input or idempotency key.',
+        ),
+        409: apiErrorResponse(
+          409,
+          'The idempotency key conflicts with another submission.',
+        ),
+        ...apiErrorResponses,
+      },
+    }),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    apiValidator('header', idempotencyHeaderSchema),
+    apiValidator('json', opportunityActivitySchema),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const { id } = c.req.valid('param');
+      const key = c.req.valid('header')['idempotency-key'];
+      const input = c.req.valid('json');
+
+      const accessFor = async () => ({
+        opportunity: await requirePolicies(
+          c.get('authz'),
+          'crm.opportunities',
+          'view',
+          ['crmOpportunities'],
+        ),
+        tasks: await requirePolicies(c.get('authz'), 'crm.tasks', 'create', [
+          'crmTasks',
+          'crmCompanies',
+        ]),
+      });
+
+      const assertTargetVisible = async (
+        target: DatabaseConnection,
+        access: Awaited<ReturnType<typeof accessFor>>,
+      ) => {
+        const opportunity = await target
+          .repository('crmOpportunities')
+          .withPolicy(access.opportunity.policies.crmOpportunities)
+          .findOne({ filter: { id } });
+        if (!opportunity) throw denied(access.opportunity.decision);
+        const companyId = relationId(opportunity.companyId);
+        if (!companyId) throw denied(access.opportunity.decision);
+
+        const company = await target
+          .repository('crmCompanies')
+          .withPolicy(access.tasks.policies.crmCompanies)
+          .findOne({ filter: { id: companyId } });
+        if (!company) throw denied(access.tasks.decision);
+
+        return { opportunity, companyId };
+      };
+
+      let access: Awaited<ReturnType<typeof accessFor>> | undefined;
+      const result = await executeIdempotentMutation({
+        connection,
+        key,
+        principal: `crm:${actor.id}`,
+        operation: `crm.opportunities.activity.create:${id}`,
+        input,
+        authorize: async () => {
+          access = await accessFor();
+          await assertTargetVisible(connection, access);
+        },
+        authorizeReplay: async () => {
+          const current = await accessFor();
+          await assertTargetVisible(connection, current);
+          // A create-only user cannot use the task read policy to replay their
+          // own receipt. The receipt is scoped to this principal, operation and
+          // opportunity, and current create plus opportunity access are rechecked.
+        },
+        execute: async (tx) => {
+          const current = access ?? (await accessFor());
+          const { opportunity, companyId } = await assertTargetVisible(
+            tx,
+            current,
+          );
+          return tx
+            .repository('crmTasks')
+            .withPolicy(current.tasks.policies.crmTasks)
+            .createOne({
+              values: {
+                id: randomUUID(),
+                subject: input.subject,
+                ...(input.description === undefined
+                  ? {}
+                  : { description: input.description }),
+                ...(input.dueAt === undefined ? {} : { dueAt: input.dueAt }),
+                status: 'open',
+                statusChangedAt: new Date(),
+                ownerId: actor.id,
+                companyId,
+                opportunityId: opportunity.id,
+                ...(opportunity.contactId
+                  ? { contactId: opportunity.contactId }
+                  : {}),
+              },
+            });
+        },
+      });
+
+      return c.json({ data: result.data });
     },
   );
 
@@ -490,7 +649,10 @@ export default defineApiRoutes(async (app: Application) => {
         });
       try {
         const name = await runtime.boundLifecycle('crmOpportunities', id);
-        return c.json({ data: await runtime.view(name, id, actor) });
+        const view = await runtime.view(name, id, actor);
+        // The lifecycle view carries transition metadata, but its record is not
+        // a substitute for the caller's field-scoped repository read.
+        return c.json({ data: { ...view, record } });
       } catch (error) {
         throw toApiError(error);
       }
