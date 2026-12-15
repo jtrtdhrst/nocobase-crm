@@ -708,7 +708,7 @@ export default defineApiRoutes(async (app: Application) => {
       }
       const folders = await mailService.listFolders(mailContext, input.accountId);
       if (!folders.some((folder) =>
-        folder.type === 'inbox' && message.folderIds.includes(folder.id)
+        folder.type === 'inbox' && message.folderIds.includes(folder.providerFolderId)
       )) {
         throw new ApiError({
           status: 'INVALID_ARGUMENT',
