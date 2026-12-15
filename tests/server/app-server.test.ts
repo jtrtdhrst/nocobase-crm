@@ -673,8 +673,27 @@ describe('app server', () => {
     } while (cursor);
     expect(tables.some((name) => name.includes('example'))).toBe(false);
     const baseUrl = `http://localhost${app.application.publicBasePath}`;
+    // Authentication runs before routing: anonymous callers get 401 even for unregistered paths.
+    const anonymous = await requestApp(app, `${baseUrl}/api/articles`);
+    expect(anonymous.status).toBe(401);
+    const signIn = await requestApp(
+      app,
+      `${baseUrl}/api/auth/sign-in/username`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: 'nocobase', password: 'admin123' }),
+      },
+    );
+    expect(signIn.status).toBe(200);
+    const cookie = signIn.headers
+      .getSetCookie()
+      .map((header) => header.split(';')[0])
+      .join('; ');
     for (const endpoint of ['articles', 'example', 'routesExample']) {
-      const response = await requestApp(app, `${baseUrl}/api/${endpoint}`);
+      const response = await requestApp(app, `${baseUrl}/api/${endpoint}`, {
+        headers: { cookie },
+      });
       // An unregistered API path is a JSON 404, never the application page.
       expect(response.status).toBe(404);
       await expect(response.json()).resolves.toMatchObject({
