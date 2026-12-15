@@ -53,7 +53,7 @@ test('native Mail inbox can be captured once and converted with the existing CRM
         accountId: 'account-a',
         providerMessageId: 'provider-message-a',
         subject: 'New sales inquiry',
-        folderIds: ['inbox-a'],
+        folderIds: ['INBOX'],
         labelIds: [],
         from: { address: 'buyer@example.test', name: 'Buyer' },
         to: [],
