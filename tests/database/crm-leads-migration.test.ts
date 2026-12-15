@@ -14,7 +14,7 @@ const sources: readonly MigrationSource[] = [
   },
 ];
 
-describeMigration('202612140002_create_crm_leads', {
+describeMigration('202612140003_create_crm_leads', {
   sources,
   up: async ({ connection, expectCollection }) => {
     const leads = await expectCollection('crmLeads').toExist();

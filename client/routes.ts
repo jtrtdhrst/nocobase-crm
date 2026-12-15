@@ -83,6 +83,17 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     path: '/crm/opportunities',
     children: [
       {
+        auth: 'required',
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/opportunity-preview.js'),
+        name: 'crmOpportunityPreview',
+        path: ':id/drawer',
+        presentation: {
+          kind: 'drawer',
+          title: 'crm.opportunities.preview',
+        },
+      },
+      {
         authz: 'skip',
         componentLoader: () => import('./pages/crm/leads-inbox.js'),
         name: 'crmOpportunitiesLeads',

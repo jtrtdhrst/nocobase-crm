@@ -5,7 +5,7 @@ import { defineMigration, type MigrationDefinition } from '@nocobase/db';
  * remains a record; its tasks keep leadId so they remain visible there.
  */
 const migration: MigrationDefinition = defineMigration({
-  name: '202612140002_create_crm_leads',
+  name: '202612140003_create_crm_leads',
   async up({ builder }) {
     await builder.createCollection('crmLeads', (c) => {
       c.string('id', { length: 64 }).primary().notNull();
