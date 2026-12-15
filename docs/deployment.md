@@ -2,11 +2,11 @@
 
 ## Current release gate
 
-The CRM app source now exists in this repository. The Studio Runner's `main` app registration points to the production NocoBase 3.0 app, but Coolify currently builds it from its internal `app-image-git` repository. The relationship between the CRM GitHub repo, the Studio App/environment, and that Coolify runtime still needs to be verified before an application release.
+The CRM app source now exists in this repository. The Studio Runner's `main` app registration points to the production NocoBase 3.0 app, but Coolify builds the production app from a git source with the dockerfile build pack (port 13000, health check `/main/api/healthz`). The physical production deploy switches that git source to this repository at the release tag, rebuilds, verifies, and then records the deployed release in Studio with `nb-studio release mark-production` — a record only; it never deploys by itself.
 
 Verified target candidate:
 
-- Coolify app `nocobase-v3-beta` (`qn1dpfiugjny1otkiubo7fiy`), `production`.
+- Coolify app `nocobase-v3-beta` (`qn1dpfiugjny1otkiubo7fiy`), `production`. For a CRM deploy its git source becomes `https://github.com/jtrtdhrst/nocobase-crm` at the release tag; the previous source `http://app-image-git/app-image-repo.git` branch `main` restores the template build.
 - App-template version `3.0.0-beta.0`.
 - Internal URL `http://nocobase-v3-beta.localhost/main`.
 - SQLite database and local Drive files are persistent. Do not target `nocobase-v3` (`4hsj1dwnjkg1cua6gi5djft2`), which is app-template `1.0.0-beta.99` for purchase orders.
@@ -35,7 +35,7 @@ The archive is unencrypted and contains production data. Restrict its access and
 ## Release procedure
 
 1. Sign in to Studio and confirm the App, environment, repository, and commit. Install/authenticate `nb-studio` using Studio's **Use Studio in your agent** flow; do not invent an install token or app ID.
-2. Ensure the CRM app source exists in `jtrtdhrst/nocobase-crm` and that the Studio deployment target is explicitly mapped to the intended production app.
+2. Switch the Coolify app's git source to `https://github.com/jtrtdhrst/nocobase-crm` at the release tag (repository is public; dockerfile pack, port 13000, and health check unchanged) and trigger a rebuild. Keep the previous git source values for rollback.
 3. Confirm the app-template version from `package.json`/the built `dist/package.json`; do not infer it from the internal `@nocobase/app-server` version.
 4. Create and verify a fresh online backup as above.
 5. Build the committed app source for the production platform:
@@ -53,7 +53,7 @@ The archive is unencrypted and contains production data. Restrict its access and
 
    Do not run this example until Studio authentication, app ID, environment, and repo mapping are verified.
 
-8. Verify the deployed app-template version, login, API health, WebSocket, existing SQLite records, and representative Drive-backed files. Confirm the containers and both systemd user services recover after Ubuntu starts.
+8. Verify the deployed app-template version, login, API health, WebSocket, existing SQLite records, and representative Drive-backed files. Confirm the containers and both systemd user services recover after Ubuntu starts. After verification, record the release in Studio: `nb-studio release mark-production --project <project-id> --release <release-id> --note '<tag, sha, backup archive>'`.
 
 ## Recovery
 

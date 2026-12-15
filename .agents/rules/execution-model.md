@@ -15,13 +15,13 @@ The delivery pipeline is Issue → PR → CI → Review → Merge → Staging �
 | Lead Agent model routing | First-choice enabled agent, fallback after 120 s, delegation queue timeout 600 s | `nb-studio project-manager get/update` |
 | Runner diagnosis | `nocobase-runner status/logs --run <run-id>`; a stuck worker is stopped by server-side release, never by killing the worker process | WSL runner (`~/.local/bin/nocobase-runner`) |
 | Release | `v*` tag on a verified `main` commit and the artifact built from the same SHA (CI artifact `crm-test-<sha>`, retention 1 day, or local `pnpm build --target linux-x64 --node-version 24 --tar`) | git tags + GitHub Actions |
-| Production | Coolify candidate `nocobase-v3-beta`; Studio app/environment mapping to that runtime is not verified yet — production stays blocked by the release gate in docs/deployment.md. After a real external production deploy, record it in Studio; recording never deploys by itself | docs/deployment.md |
+| Production | Coolify app `nocobase-v3-beta` rebuilds from git source `https://github.com/jtrtdhrst/nocobase-crm` at the release tag (dockerfile build pack, port 13000, health check `/main/api/healthz`). After verification, record the deployed release with `nb-studio release mark-production`; recording marks the release as production in Studio and never deploys by itself | Coolify + `nb-studio release` |
 
 ## Environments
 
 - `preview`: one app per pull request (`nocobase-crm-pr-<n>`).
 - `test` (staging): app `crm`, public path `/crm/` through the Cloudflare tunnel.
-- `production`: Coolify app `nocobase-v3-beta` (`qn1dpfiugjny1otkiubo7fiy`). The Studio mapping is unverified; do not fabricate a production app/environment to bypass the gate.
+- `production`: Coolify app `nocobase-v3-beta` (`qn1dpfiugjny1otkiubo7fiy`), external to Studio. No Studio production app/environment exists by design; the release record is the production mark on the deployed release, not a hosted app.
 
 ## Execution rules
 
