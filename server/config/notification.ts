@@ -3,6 +3,6 @@ import { type AppConfigFactory } from '@nocobase/app-server/config';
 import type { NotificationConfig } from '@nocobase/app-plugin-notification/server';
 
 const notification: AppConfigFactory<NotificationConfig> =
-  defineMailChannelsConfig({ defaults: { channels: { inbox: { type: 'in-app' as const } } } });
+  defineMailChannelsConfig({ defaults: { channels: { inbox: { provider: 'in-app' as const, type: 'in-app' as const } } } });
 
 export default notification;
