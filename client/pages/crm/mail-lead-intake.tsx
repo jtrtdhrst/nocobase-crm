@@ -1,6 +1,7 @@
-import { useApiClient, useToaster } from '@nocobase/app-client';
+import { useApiClient, useRealtimeRefresh, useToaster } from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import {
+  MAIL_REALTIME_TOPIC,
   MAIL_VIRTUAL_FOLDER_IDS,
   useMailClient,
   type MailMessageSummary,
@@ -28,6 +29,8 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
     action: 'create',
   });
   const [accounts, setAccounts] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string>();
+  const [loadingMore, setLoadingMore] = useState(false);
   const [messages, setMessages] = useState<readonly MailMessageSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +49,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
       ]);
       setAccounts(connected.length);
       setMessages(page.items.filter((message) => !message.draft && Boolean(message.from?.address)));
+      setNextCursor(page.nextCursor);
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load synchronized inbox mail.');
@@ -57,6 +61,37 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Use Mail's own user-scoped synchronization events and reconnect recovery.
+  // No application poller or duplicate message storage.
+  useRealtimeRefresh(MAIL_REALTIME_TOPIC, refresh, { delayMs: 200 });
+
+  const loadMore = async (): Promise<void> => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await mail.listMessages({
+        folderId: MAIL_VIRTUAL_FOLDER_IDS.inbox,
+        pageSize: 50,
+        cursor: nextCursor,
+      });
+      setMessages((old) => {
+        const seen = new Set(old.map((message) => `${message.accountId}:${message.id}`));
+        return [
+          ...old,
+          ...page.items.filter((message) => {
+            const key = `${message.accountId}:${message.id}`;
+            return !message.draft && Boolean(message.from?.address) && !seen.has(key);
+          }),
+        ];
+      });
+      setNextCursor(page.nextCursor);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load additional messages.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const pending = useMemo(() => {
     const linked = new Set(
@@ -151,6 +186,11 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
             );
           })}
         </ul>
+      ) : null}
+      {nextCursor ? (
+        <Button type='button' variant='outline' size='sm' disabled={loadingMore} onClick={() => void loadMore()}>
+          {loadingMore ? 'Loading…' : 'Load more emails'}
+        </Button>
       ) : null}
     </section>
   );
