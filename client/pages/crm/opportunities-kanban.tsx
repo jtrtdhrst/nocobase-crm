@@ -28,12 +28,12 @@ export interface OpportunitiesKanbanProps {
 // Intentional, static Tailwind classes. The stage indication is independent of
 // the theme's primary colour, and remains distinguishable from the date warning.
 const STAGE_COLOURS: Readonly<Record<string, string>> = {
-  new: 'bg-slate-400',
-  qualified: 'bg-sky-500',
-  proposal: 'bg-amber-500',
-  negotiation: 'bg-violet-500',
-  won: 'bg-emerald-500',
-  lost: 'bg-rose-400',
+  new: 'bg-muted-foreground/60',
+  qualified: 'bg-chart-1',
+  proposal: 'bg-chart-4',
+  negotiation: 'bg-chart-3',
+  won: 'bg-chart-2',
+  lost: 'bg-chart-5',
 };
 
 /** A close-date priority is not a next-activity priority: do not infer tasks from it. */
@@ -160,7 +160,7 @@ export function OpportunitiesKanban({
                 <h3 className='flex min-w-0 items-center gap-2 text-sm font-semibold'>
                   <span
                     aria-hidden='true'
-                    className={`size-2.5 shrink-0 rounded-full ${STAGE_COLOURS[stage] ?? 'bg-slate-400'}`}
+                    className={`size-2.5 shrink-0 rounded-full ${STAGE_COLOURS[stage] ?? 'bg-muted-foreground/60'}`}
                   />
                   <span className='truncate'>{t(`crm.stage.${stage}`)}</span>
                 </h3>
@@ -213,7 +213,7 @@ export function OpportunitiesKanban({
                     className='group relative gap-0 cursor-grab overflow-hidden rounded-xl border border-border/80 bg-card py-0 shadow-xs transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md active:cursor-grabbing motion-reduce:transform-none'
                   >
                     <span
-                      className={`absolute inset-x-0 top-0 h-0.5 ${STAGE_COLOURS[stage] ?? 'bg-slate-400'}`}
+                      className={`absolute inset-x-0 top-0 h-0.5 ${STAGE_COLOURS[stage] ?? 'bg-muted-foreground/60'}`}
                       aria-hidden='true'
                     />
                     <CardContent className='space-y-3 p-3.5'>
@@ -248,7 +248,7 @@ export function OpportunitiesKanban({
                         </span>
                         {dateLabel ? (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${isOverdue ? 'bg-destructive/10 text-destructive' : isToday ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'bg-muted text-muted-foreground'}`}
+                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${isOverdue ? 'bg-destructive/10 text-destructive' : isToday ? 'bg-[var(--status-warning-background)] text-[var(--status-warning)]' : 'bg-muted text-muted-foreground'}`}
                             title={
                               isOverdue
                                 ? t('crm.opportunities.closeOverdue')
