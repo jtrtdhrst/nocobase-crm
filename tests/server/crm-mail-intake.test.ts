@@ -99,10 +99,7 @@ test('native Mail inbox can be captured once and converted with the existing CRM
     expect(((await repeated.json()) as { data: { id: string } }).data.id)
       .toBe(firstBody.data.id);
 
-    const list = await admin.fetch('/crmLeads/findMany', {
-      method: 'GET',
-      headers: { origin: 'http://localhost' },
-    });
+    const list = await admin.fetch('/crmLeads/findMany', json({}));
     expect(list.status).toBe(200);
     const body = (await list.json()) as {
       data: Array<{
