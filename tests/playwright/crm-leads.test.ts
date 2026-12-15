@@ -140,17 +140,18 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
     .click();
   await expect(emptyLeadDrawer.getByText('Converted')).toBeVisible();
 
-  await page.getByRole('combobox', { name: 'All labels' }).click();
+  await page.goto(new URL('crm/opportunities/leads', appRoot).toString());
+  await page.locator('#crm-leads-label-filter').click();
   await page.getByRole('option', { name: 'HOT LEAD', exact: true }).click();
   await expect(leadRow).toBeVisible();
   await expect(
     page.getByRole('row').filter({ hasText: emptyTitle }),
   ).toHaveCount(0);
 
-  await page.getByRole('combobox', { name: 'Owner' }).click();
+  await page.locator('#crm-leads-owner-filter').click();
   await page.getByRole('option', { name: 'My leads' }).click();
   await expect(leadRow).toBeVisible();
-  await page.getByRole('combobox', { name: 'Owner' }).click();
+  await page.locator('#crm-leads-owner-filter').click();
   await page.getByRole('option', { name: 'Everyone' }).click();
 
   await leadRow.getByRole('link', { name: title }).click();
