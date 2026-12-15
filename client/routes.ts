@@ -93,6 +93,61 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
           title: 'crm.opportunities.preview',
         },
       },
+      {
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/leads-inbox.js'),
+        name: 'crmOpportunitiesLeads',
+        path: 'leads',
+        children: [
+          {
+            authz: 'skip',
+            componentLoader: () => import('./pages/crm/lead-create.js'),
+            name: 'crmOpportunityLeadCreate',
+            path: 'new',
+            presentation: { kind: 'dialog', title: 'crm.leads.newTitle' },
+          },
+          {
+            authz: 'skip',
+            componentLoader: () => import('./pages/crm/lead-detail.js'),
+            name: 'crmOpportunityLeadDetail',
+            path: ':leadId',
+            presentation: { kind: 'drawer', title: 'crm.leads.title' },
+            children: [
+              {
+                authz: 'skip',
+                componentLoader: () => import('./pages/crm/lead-labels.js'),
+                name: 'crmOpportunityLeadLabels',
+                path: 'edit-labels',
+                presentation: {
+                  kind: 'dialog',
+                  title: 'crm.leads.editTitle',
+                },
+              },
+              {
+                authz: 'skip',
+                componentLoader: () =>
+                  import('./pages/crm/lead-task-create.js'),
+                name: 'crmOpportunityLeadTaskCreate',
+                path: 'create-task',
+                presentation: {
+                  kind: 'dialog',
+                  title: 'crm.leads.createTask',
+                },
+              },
+              {
+                authz: 'skip',
+                componentLoader: () => import('./pages/crm/lead-task-link.js'),
+                name: 'crmOpportunityLeadTaskLink',
+                path: 'link-task',
+                presentation: {
+                  kind: 'dialog',
+                  title: 'crm.leads.linkTask',
+                },
+              },
+            ],
+          },
+        ],
+      },
     ],
   },
   {

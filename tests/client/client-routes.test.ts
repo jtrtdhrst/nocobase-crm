@@ -57,6 +57,12 @@ describe('app client routes', () => {
     }
   });
 
+  it('keeps opportunity preview and Leads Inbox child routes together', () => {
+    const paths = pagePaths(resolveRoutes().routes);
+    expect(paths).toContain('/crm/opportunities/:id/drawer');
+    expect(paths).toContain('/crm/opportunities/leads');
+  });
+
   it('pins the page authorization of every signed-in page', () => {
     // A stored page grant records the page's `authz` resource id (`authorizedAs`), not its route `name`: changing an
     // id is a data change that has to migrate the grants that reference it, not a refactor — so changing this list
@@ -71,6 +77,12 @@ describe('app client routes', () => {
       { name: 'crmContacts', authorizedAs: null },
       { name: 'crmOpportunities', authorizedAs: null },
       { name: 'crmOpportunityPreview', authorizedAs: null },
+      { name: 'crmOpportunitiesLeads', authorizedAs: null },
+      { name: 'crmOpportunityLeadCreate', authorizedAs: null },
+      { name: 'crmOpportunityLeadDetail', authorizedAs: null },
+      { name: 'crmOpportunityLeadLabels', authorizedAs: null },
+      { name: 'crmOpportunityLeadTaskCreate', authorizedAs: null },
+      { name: 'crmOpportunityLeadTaskLink', authorizedAs: null },
       { name: 'crmTasks', authorizedAs: 'crm.tasks' },
       { name: 'crmTaskTimeEntry', authorizedAs: null },
       { name: 'settingsHome', authorizedAs: null },
