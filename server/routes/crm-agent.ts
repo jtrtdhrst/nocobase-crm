@@ -35,22 +35,30 @@ const CompanyInput = z.strictObject({
   phone: z.string().max(64).optional(),
   email: z.string().email().max(255).optional(),
   address: z.string().max(500).optional(),
+  nip: z.string().trim().max(16).optional(),
+  regon: z.string().trim().max(20).optional(),
+  krs: z.string().trim().max(16).optional(),
+  legalForm: z.string().trim().max(128).optional(),
 });
 const ContactCreate = z.strictObject({
-  companyId: z.string().min(1).max(64),
+  companyId: z.string().min(1).max(64).optional(),
   firstName: z.string().trim().min(1).max(128),
   lastName: z.string().trim().min(1).max(128),
   email: z.string().email().max(255).optional(),
   phone: z.string().max(64).optional(),
   title: z.string().max(128).optional(),
 });
-const OpportunityCreate = z.strictObject({
-  companyId: z.string().min(1).max(64),
-  contactId: z.string().min(1).max(64).optional(),
-  title: z.string().trim().min(1).max(255),
-  amountCents: z.number().int().min(0).optional(),
-  currency: z.string().regex(/^[A-Z]{3}$/).optional(),
-});
+const OpportunityCreate = z
+  .strictObject({
+    companyId: z.string().min(1).max(64).optional(),
+    contactId: z.string().min(1).max(64).optional(),
+    title: z.string().trim().min(1).max(255),
+    amountCents: z.number().int().min(0).optional(),
+    currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+  })
+  .refine((value) => Boolean(value.companyId || value.contactId), {
+    message: 'Select an organization or a contact person.',
+  });
 const TaskCreate = z.strictObject({
   subject: z.string().trim().min(1).max(255),
   description: z.string().max(5000).optional(),
@@ -86,7 +94,18 @@ const ENTITIES: readonly Entity[] = [
     resource: 'crm.companies',
     title: 'company',
     createSchema: CompanyInput,
-    updateFields: ['name', 'industry', 'website', 'phone', 'email', 'address'],
+    updateFields: [
+      'name',
+      'industry',
+      'website',
+      'phone',
+      'email',
+      'address',
+      'nip',
+      'regon',
+      'krs',
+      'legalForm',
+    ],
     createTables: ['crmCompanies'],
   },
   {
