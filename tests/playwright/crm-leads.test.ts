@@ -122,6 +122,23 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   const emptyLeadRow = page.getByRole('row').filter({ hasText: emptyTitle });
   await expect(emptyLeadRow).toBeVisible();
   await expect(emptyLeadRow.getByRole('cell').nth(2)).toHaveText('—');
+  await emptyLeadRow.getByRole('link', { name: emptyTitle }).click();
+  const emptyLeadDrawer = page.getByRole('dialog', { name: emptyTitle });
+  await emptyLeadDrawer
+    .getByRole('button', { name: 'Edit lead details' })
+    .click();
+  const editEmptyLeadDialog = page.getByRole('dialog', { name: 'Edit lead' });
+  await editEmptyLeadDialog.getByLabel('Organization').click();
+  await page.getByRole('option', { name: companyName }).click();
+  await editEmptyLeadDialog.getByLabel('Contact person').click();
+  await page.getByRole('option', { name: contactName }).click();
+  await editEmptyLeadDialog.getByRole('button', { name: 'Save' }).click();
+  await expect(emptyLeadDrawer.getByText(contactName)).toBeVisible();
+  await expect(emptyLeadDrawer.getByText(companyName)).toBeVisible();
+  await emptyLeadDrawer
+    .getByRole('button', { name: 'Convert to opportunity' })
+    .click();
+  await expect(emptyLeadDrawer.getByText('Converted')).toBeVisible();
 
   await page.getByRole('combobox', { name: 'All labels' }).click();
   await page.getByRole('option', { name: 'HOT LEAD', exact: true }).click();
@@ -138,7 +155,7 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
 
   await leadRow.getByRole('link', { name: title }).click();
   const leadDrawer = page.getByRole('dialog', { name: title });
-  await leadDrawer.getByRole('button', { name: 'Edit labels' }).click();
+  await leadDrawer.getByRole('button', { name: 'Edit lead details' }).click();
   const editLabelsDialog = page.getByRole('dialog', { name: 'Edit lead' });
   await editLabelsDialog.getByRole('button', { name: 'Remove WARM' }).click();
   await editLabelsDialog.getByLabel('Labels').fill('WEBSITE LEADS');

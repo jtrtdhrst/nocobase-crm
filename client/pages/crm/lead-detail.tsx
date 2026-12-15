@@ -232,7 +232,7 @@ export default function CrmLeadDetailPage(): ReactElement {
                       })
                     }
                   >
-                    {t('crm.leads.editLabels')}
+                    {t('crm.leads.editDetails')}
                   </Button>
                 ) : null}
               </dd>

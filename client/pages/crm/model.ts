@@ -223,6 +223,8 @@ export async function updateCrmLead(
   leadId: string,
   values: {
     readonly labels: readonly string[];
+    readonly companyId?: string | null;
+    readonly contactId?: string | null;
   },
   idempotencyKey: string,
   signal: AbortSignal,

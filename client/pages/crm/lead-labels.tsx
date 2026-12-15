@@ -8,6 +8,8 @@ import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import {
   useId,
+  useCallback,
+  useEffect,
   useMemo,
   useState,
   type FormEvent,
@@ -19,14 +21,30 @@ import { PendingButton } from '#components/pending-button';
 import { RouteDialog } from '#components/route-dialog';
 import { useRouteOverlay } from '#components/use-route-overlay';
 import { Button } from '#components/ui/button';
-import { FieldSet } from '#components/ui/field';
+import { Field, FieldLabel, FieldSet } from '#components/ui/field';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#components/ui/select';
 import { announceDataChange } from '#hooks/use-data-changes';
 import { LeadLabelEditor } from './lead-label-editor.js';
 import { leadLabels } from './lead-utils.js';
-import { updateCrmLead } from './model.js';
+import {
+  getCrmLeadOptions,
+  updateCrmLead,
+  type CrmLeadOptions,
+} from './model.js';
 import type { LeadDetailOutletContext } from './leads-context.js';
 
-interface LabelDraft {
+const NONE = '__none__';
+const EMPTY_OPTIONS: CrmLeadOptions = { companies: [], contacts: [] };
+
+interface LeadDraft {
+  readonly companyId: string;
+  readonly contactId: string;
   readonly labels: readonly string[];
   readonly labelInput: string;
 }
@@ -74,12 +92,48 @@ function LeadLabelForm({
   const submission = useSubmission({
     scope: `${userId || 'signed-in-user'}:crm.leads:edit-labels:${context.lead.id}`,
   });
-  const saved = useMemo<LabelDraft>(
-    () => ({ labels: leadLabels(context.lead), labelInput: '' }),
+  const saved = useMemo<LeadDraft>(
+    () => ({
+      companyId: context.lead.companyId ?? '',
+      contactId: context.lead.contactId ?? '',
+      labels: leadLabels(context.lead),
+      labelInput: '',
+    }),
     [context.lead],
   );
   const [draft, setDraft] = useState(saved);
   const [error, setError] = useState<unknown>();
+  const [relatedOptions, setRelatedOptions] = useState(EMPTY_OPTIONS);
+  const [optionsStatus, setOptionsStatus] = useState<
+    'loading' | 'ready' | 'error'
+  >('loading');
+  const loadOptions = useCallback(async (): Promise<void> => {
+    try {
+      setRelatedOptions(await getCrmLeadOptions(context.api, 'edit'));
+      setOptionsStatus('ready');
+    } catch {
+      setOptionsStatus('error');
+    }
+  }, [context.api]);
+  useEffect(() => {
+    let active = true;
+    void getCrmLeadOptions(context.api, 'edit').then(
+      (options) => {
+        if (!active) return;
+        setRelatedOptions(options);
+        setOptionsStatus('ready');
+      },
+      () => {
+        if (active) setOptionsStatus('error');
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [context.api]);
+  const contactOptions = relatedOptions.contacts.filter(
+    (contact) => !draft.companyId || contact.companyId === draft.companyId,
+  );
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setError(undefined);
@@ -90,7 +144,15 @@ function LeadLabelForm({
           await updateCrmLead(
             context.api,
             input.leadId,
-            { labels: input.labels },
+            {
+              labels: input.labels,
+              ...(input.companyId !== saved.companyId
+                ? { companyId: input.companyId || null }
+                : {}),
+              ...(input.contactId !== saved.contactId
+                ? { contactId: input.contactId || null }
+                : {}),
+            },
             key,
             signal,
           );
@@ -134,6 +196,100 @@ function LeadLabelForm({
       >
         <fieldset disabled={submission.submitting}>
           <FieldSet>
+            {optionsStatus === 'loading' ? (
+              <p className='text-sm text-muted-foreground' role='status'>
+                {t('status.loading')}
+              </p>
+            ) : optionsStatus === 'error' ? (
+              <div className='grid gap-3'>
+                <p className='text-sm text-destructive' role='alert'>
+                  {t('crm.leads.relatedLoadFailed')}
+                </p>
+                <Button
+                  type='button'
+                  variant='outline'
+                  onClick={() => {
+                    setOptionsStatus('loading');
+                    void loadOptions();
+                  }}
+                >
+                  {t('crm.leads.retry')}
+                </Button>
+              </div>
+            ) : null}
+            <Field>
+              <FieldLabel htmlFor={`${formId}-company`}>
+                {t('crm.leads.company')}
+              </FieldLabel>
+              <Select
+                disabled={optionsStatus !== 'ready'}
+                value={draft.companyId || NONE}
+                onValueChange={(value) => {
+                  const companyId = value === NONE ? '' : String(value);
+                  setDraft((current) => ({
+                    ...current,
+                    companyId,
+                    contactId: companyId
+                      ? relatedOptions.contacts.some(
+                          (contact) =>
+                            contact.id === current.contactId &&
+                            contact.companyId === companyId,
+                        )
+                        ? current.contactId
+                        : ''
+                      : '',
+                  }));
+                }}
+              >
+                <SelectTrigger id={`${formId}-company`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>
+                    {t('crm.leads.noOrganization')}
+                  </SelectItem>
+                  {relatedOptions.companies.map((company) => (
+                    <SelectItem key={company.id} value={company.id}>
+                      {company.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${formId}-contact`}>
+                {t('crm.leads.contact')}
+              </FieldLabel>
+              <Select
+                disabled={optionsStatus !== 'ready'}
+                value={draft.contactId || NONE}
+                onValueChange={(value) => {
+                  const contactId = value === NONE ? '' : String(value);
+                  const contact = relatedOptions.contacts.find(
+                    (item) => item.id === contactId,
+                  );
+                  setDraft((current) => ({
+                    ...current,
+                    contactId,
+                    ...(contact ? { companyId: contact.companyId } : {}),
+                  }));
+                }}
+              >
+                <SelectTrigger id={`${formId}-contact`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>
+                    {t('crm.leads.noContact')}
+                  </SelectItem>
+                  {contactOptions.map((contact) => (
+                    <SelectItem key={contact.id} value={contact.id}>
+                      {`${contact.firstName} ${contact.lastName}`.trim()}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
             <LeadLabelEditor
               labels={[...draft.labels]}
               onChange={(labels) =>

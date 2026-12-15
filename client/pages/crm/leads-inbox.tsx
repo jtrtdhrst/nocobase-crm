@@ -1,6 +1,7 @@
 import { listStateShowsData, resolveListState } from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
+import { UsersClient } from '@nocobase/app-plugin-users/client/user-client';
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
@@ -36,6 +37,7 @@ import { useTableUrlState } from '#hooks/use-table-url-state';
 import {
   getCrmLeadOptions,
   useCrmRows,
+  type CrmApiClient,
   type CrmLead,
   type CrmLeadOptions,
 } from './model.js';
@@ -57,6 +59,10 @@ export default function CrmLeadsInboxPage(): ReactElement {
   const viewRelatedPermission = useCan({
     resource: { type: 'composite', id: 'crm.leads' },
     action: 'viewRelated',
+  });
+  const userReadPermission = useCan({
+    resource: { type: 'user', id: '*' },
+    action: 'read',
   });
   const optionsPurpose = viewRelatedPermission.can ? 'viewRelated' : undefined;
   const [relatedOptions, setRelatedOptions] = useState(EMPTY_OPTIONS);
@@ -95,15 +101,20 @@ export default function CrmLeadsInboxPage(): ReactElement {
   const selectedLabel = params.get('label') ?? '';
   const ownerFilter = params.get('owner') === 'mine' ? 'mine' : 'everyone';
   const userId = session?.user.id ? String(session.user.id) : '';
+  const ownerIds = useMemo(
+    () => rows.map((lead) => lead.ownerId).filter(Boolean),
+    [rows],
+  );
+  const ownerNames = useLeadOwnerNames(api, ownerIds, userReadPermission.can);
   const ownerName = useCallback(
     (lead: CrmLead): string => {
       if (!lead.ownerId) return '—';
       if (lead.ownerId === userId) {
         return session?.user.name || session?.user.email || t('crm.leads.you');
       }
-      return t('crm.leads.otherOwner');
+      return ownerNames[lead.ownerId] || t('crm.leads.otherOwner');
     },
-    [session?.user.email, session?.user.name, t, userId],
+    [ownerNames, session?.user.email, session?.user.name, t, userId],
   );
 
   const companyNames = useMemo(
@@ -470,6 +481,51 @@ export default function CrmLeadsInboxPage(): ReactElement {
 
 function useLeads() {
   return useCrmRows<CrmLead>('crmLeads', { limit: 100 });
+}
+
+function useLeadOwnerNames(
+  api: CrmApiClient,
+  ownerIds: readonly string[],
+  allowed: boolean,
+): Readonly<Record<string, string>> {
+  const uniqueIds = useMemo(() => [...new Set(ownerIds)].sort(), [ownerIds]);
+  const idKey = useMemo(() => uniqueIds.join('\u0000'), [uniqueIds]);
+  const [result, setResult] = useState<{
+    readonly idKey: string;
+    readonly names: Readonly<Record<string, string>>;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!allowed || uniqueIds.length === 0) return;
+    const users = new UsersClient(api);
+    const chunks: string[][] = [];
+    for (let index = 0; index < uniqueIds.length; index += 100) {
+      chunks.push(uniqueIds.slice(index, index + 100));
+    }
+    void Promise.all(
+      chunks.map((chunk) => users.listScopeCandidates({ ids: chunk })),
+    )
+      .then((pages) => {
+        if (!active) return;
+        setResult({
+          idKey,
+          names: Object.fromEntries(
+            pages.flatMap((page) =>
+              page.items.map((person) => [person.id, person.name]),
+            ),
+          ),
+        });
+      })
+      .catch(() => {
+        if (active) setResult({ idKey, names: {} });
+      });
+    return () => {
+      active = false;
+    };
+  }, [allowed, api, idKey, uniqueIds]);
+
+  return allowed && result?.idKey === idKey ? result.names : {};
 }
 
 function LabelList({
