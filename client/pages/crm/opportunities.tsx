@@ -292,7 +292,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
       {!showingLeads ? (
         <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-4 py-3 shadow-xs'>
           <div className='flex min-w-0 items-center gap-3'>
-            <span className='size-2.5 shrink-0 rounded-full bg-emerald-500' aria-hidden='true' />
+            <span className='size-2.5 shrink-0 rounded-full bg-primary' aria-hidden='true' />
             <p className='text-sm font-semibold tabular-nums'>
               {t('crm.opportunities.filteredCount', { count: filteredRows.length })}
             </p>
