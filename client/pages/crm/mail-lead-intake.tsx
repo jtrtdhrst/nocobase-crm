@@ -7,7 +7,7 @@ import {
 } from '@nocobase/app-plugin-mail/client';
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
-import { Button } from '#components/ui/button';
+import { Button, buttonVariants } from '#components/ui/button';
 import type { CrmLead } from './model.js';
 
 interface Props {
@@ -109,9 +109,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         </div>
         <div className='flex flex-wrap gap-2'>
           <Button type='button' variant='outline' size='sm' onClick={() => void refresh()}>Refresh</Button>
-          <Button type='button' variant='outline' size='sm' asChild>
-            <Link to='/mail'>Open Mail</Link>
-          </Button>
+          <Link to='/mail' className={buttonVariants({ variant: 'outline', size: 'sm' })}>Open Mail</Link>
         </div>
       </div>
       {loading ? <p role='status' className='text-sm text-muted-foreground'>Loading Mail inbox…</p> : null}
