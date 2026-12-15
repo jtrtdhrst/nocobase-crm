@@ -1,7 +1,8 @@
 import { useCan } from '@nocobase/app-plugin-authorization/client';
+import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Plus } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
 import {
   useLocation,
@@ -18,6 +19,7 @@ import { RowActions } from '#components/row-actions';
 import { StatusBadge } from '#components/status-badge';
 import { Button } from '#components/ui/button';
 import { Label } from '#components/ui/label';
+import { Input } from '#components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
 import {
   createCrmRecord,
@@ -58,6 +60,7 @@ const STAGE_TONES: Readonly<
 
 export default function CrmOpportunitiesPage(): ReactElement {
   const { t } = useTranslation();
+  const { session } = useAuthentication();
   const location = useLocation();
   const navigate = useNavigate();
   const { api, rows, loading, error, reload } =
@@ -71,7 +74,9 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [view, setView] = useState<'list' | 'kanban'>('list');
+  const [view, setView] = useState<'list' | 'kanban'>('kanban');
+  const [query, setQuery] = useState('');
+  const [mineOnly, setMineOnly] = useState(false);
   const [movingId, setMovingId] = useState<string | null>(null);
   const opportunitiesPath = useResolvedPath('.');
   const leadsPath = useResolvedPath('leads').pathname;
@@ -95,6 +100,22 @@ export default function CrmOpportunitiesPage(): ReactElement {
     () => new Map(companies.rows.map((company) => [company.id, company.name])),
     [companies.rows],
   );
+  const userId = session?.user.id ? String(session.user.id) : '';
+  const filteredRows = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    return rows.filter((opportunity) => {
+      if (mineOnly && (!userId || opportunity.ownerId !== userId)) return false;
+      if (!needle) return true;
+      return [
+        opportunity.title,
+        companyNames.get(opportunity.companyId) ?? '',
+        opportunity.currency ?? '',
+      ].some((value) => value.toLocaleLowerCase().includes(needle));
+    });
+  }, [companyNames, mineOnly, query, rows, userId]);
+  const activeCount = filteredRows.filter(
+    (opportunity) => opportunity.stage !== 'won' && opportunity.stage !== 'lost',
+  ).length;
   const companyOptions = useMemo(
     () =>
       companies.rows.map((company) => ({
@@ -268,6 +289,45 @@ export default function CrmOpportunitiesPage(): ReactElement {
       {error || actionError ? (
         <p className='text-sm text-destructive'>{error ?? actionError}</p>
       ) : null}
+      {!showingLeads ? (
+        <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-4 py-3 shadow-xs'>
+          <div className='flex min-w-0 items-center gap-3'>
+            <span className='size-2.5 shrink-0 rounded-full bg-emerald-500' aria-hidden='true' />
+            <p className='text-sm font-semibold tabular-nums'>
+              {t('crm.opportunities.filteredCount', { count: filteredRows.length })}
+            </p>
+            <span className='text-xs text-muted-foreground'>
+              {t('crm.opportunities.activeCount', { count: activeCount })}
+            </span>
+          </div>
+          <div className='flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2'>
+            <div className='relative w-full max-w-72 min-w-36 sm:w-64'>
+              <Search
+                aria-hidden='true'
+                className='pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground'
+              />
+              <Input
+                type='search'
+                aria-label={t('crm.opportunities.search')}
+                placeholder={t('crm.opportunities.search')}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className='pl-9'
+              />
+            </div>
+            <Button
+              type='button'
+              variant={mineOnly ? 'secondary' : 'outline'}
+              aria-pressed={mineOnly}
+              disabled={!userId}
+              onClick={() => setMineOnly((value) => !value)}
+              className='shrink-0'
+            >
+              {t('crm.opportunities.mine')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <Tabs
         value={showingLeads ? 'leads' : view}
         onValueChange={(next: string) => {
@@ -303,7 +363,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
         outlet
       ) : view === 'kanban' ? (
         <OpportunitiesKanban
-          rows={rows}
+          rows={filteredRows}
           loading={loading}
           companyNames={companyNames}
           movingId={movingId}
@@ -315,7 +375,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
       ) : (
         <DataTable
           columns={columns}
-          data={rows}
+          data={filteredRows}
           loading={loading}
           renderCard={(row, card) => (
             <div className='flex min-w-0 items-start gap-3'>
