@@ -58,3 +58,13 @@ The archive is unencrypted and contains production data. Restrict its access and
 ## Recovery
 
 Keep the pre-deploy archive and its SHA. Before restore, stop every replica and preserve a separate backup of the current production state. Verify the selected archive with `backup verify`; restore only with the matching application release/configuration and the deployed v3 CLI. Afterward verify database and Drive status before restoring service. Never restore an archive into an unverified app/environment.
+
+## Execution model (2026-12-15)
+
+The delivery pipeline is Issue → PR → CI → Review → Merge → Staging → Release → Production → Verification. Studio coordinates agents and records deployments; GitHub Actions executes builds and deploys; neither replaces the other. The binding execution rules for agents working in this repository live in [.agents/rules/execution-model.md](../.agents/rules/execution-model.md).
+
+- Pull requests to `main` require the green `Test and build CRM` check (ruleset `protect-main`, 0 approvals). Studio branch rules wake the Lead Agent on failed checks, advance on passed checks, and route conflicts to agent repair.
+- Push to `main` builds, tests, and deploys the exact commit to the Studio Test application (`crm`, environment `test`, public `/crm/`) when runtime files changed. Per-PR preview apps (`nocobase-crm-pr-<n>`) deploy from the generated preview workflow.
+- A release is a `v*` tag on a verified `main` commit plus the artifact built from the same SHA. Production deployment stays blocked until the Studio app/environment mapping to the Coolify runtime above is verified (release gate); after a real production deploy, record it in Studio.
+
+Known execution defects fixed on 2026-12-15: preview workflow post-cache failure on unchanged PRs; duplicate-column crash of migration `202612140002` against declaratively synced databases (now idempotent); stale Lead Agent first-choice agent pointing at a disabled agent.
