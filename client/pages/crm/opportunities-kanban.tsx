@@ -61,8 +61,8 @@ function formatMoney(
     return new Intl.NumberFormat(language, {
       style: 'currency',
       currency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
+      minimumFractionDigits: Math.abs(cents) % 100 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
     }).format(cents / 100);
   } catch {
     return `${(cents / 100).toFixed(2)} ${currency}`;
