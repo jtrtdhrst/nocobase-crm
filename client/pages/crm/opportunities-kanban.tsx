@@ -210,7 +210,7 @@ export function OpportunitiesKanban({
                     }}
                     data-opportunity-id={opportunity.id}
                     data-stage={stage}
-                    className='group relative gap-0 overflow-hidden rounded-xl border border-border/80 bg-card py-0 shadow-xs transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md motion-reduce:transform-none'
+                    className='group relative gap-0 cursor-grab overflow-hidden rounded-xl border border-border/80 bg-card py-0 shadow-xs transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md active:cursor-grabbing motion-reduce:transform-none'
                   >
                     <span
                       className={`absolute inset-x-0 top-0 h-0.5 ${STAGE_COLOURS[stage] ?? 'bg-slate-400'}`}
