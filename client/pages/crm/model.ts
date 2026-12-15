@@ -27,9 +27,11 @@ export interface CrmOpportunity {
   readonly contactId?: string | null;
   readonly title: string;
   readonly amountCents?: number | null;
+  readonly expectedCloseDate?: string | null;
   readonly currency?: string | null;
   readonly stage: string;
   readonly lifecycleVersion: number;
+  readonly ownerId: string;
 }
 
 export interface CrmTask {
@@ -38,6 +40,8 @@ export interface CrmTask {
   readonly description?: string | null;
   readonly dueAt?: string | null;
   readonly status: string;
+  readonly statusChangedAt?: string | null;
+  readonly ownerId?: string | null;
   readonly companyId?: string | null;
   readonly opportunityId?: string | null;
   readonly contactId?: string | null;
@@ -57,6 +61,31 @@ export interface CrmTaskTimeEntry {
 export interface CrmTaskTimeTotal {
   readonly taskId: string;
   readonly totalSeconds: number;
+}
+
+export function parseDateOnly(
+  value: string | null | undefined,
+): Date | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '');
+  if (!match) return undefined;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const date = new Date(year, month, day);
+  return date.getFullYear() === year &&
+    date.getMonth() === month &&
+    date.getDate() === day
+    ? date
+    : undefined;
+}
+
+export function dateToDateOnly(date: Date | undefined): string {
+  if (!date || Number.isNaN(date.getTime())) return '';
+  return [
+    String(date.getFullYear()).padStart(4, '0'),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
 }
 
 export const CRM_TASK_STATUSES = [

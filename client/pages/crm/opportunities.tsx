@@ -1,12 +1,16 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo, useState, type ReactElement } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import { DataTable } from '#components/data-table';
+import { DatePicker } from '#components/date-picker';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
+import { RecordLink } from '#components/record-link';
 import { RowActions } from '#components/row-actions';
 import { StatusBadge } from '#components/status-badge';
 import { Button } from '#components/ui/button';
+import { Label } from '#components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
 import {
   createCrmRecord,
@@ -15,23 +19,20 @@ import {
   moveOpportunityToStage,
   NEXT_TRANSITION,
   transitionsForStageMove,
-  updateCrmRecord,
+  dateToDateOnly,
+  parseDateOnly,
   useCrmRows,
   type CrmCompany,
   type CrmContact,
   type CrmOpportunity,
 } from './model.js';
 import { OpportunitiesKanban } from './opportunities-kanban.js';
-import {
-  CrmDetailDialog,
-  CrmFormDialog,
-  CrmSelectField,
-  CrmTextField,
-} from './shared.js';
+import { CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
 
 const EMPTY = {
   title: '',
   amount: '',
+  expectedCloseDate: '',
   currency: 'PLN',
   companyId: '',
   contactId: '',
@@ -50,6 +51,8 @@ const STAGE_TONES: Readonly<
 
 export default function CrmOpportunitiesPage(): ReactElement {
   const { t } = useTranslation();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { api, rows, loading, error, reload } =
     useCrmRows<CrmOpportunity>('crmOpportunities');
   const companies = useCrmRows<CrmCompany>('crmCompanies');
@@ -59,25 +62,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const [actionError, setActionError] = useState<string | null>(null);
   const [view, setView] = useState<'list' | 'kanban'>('list');
   const [movingId, setMovingId] = useState<string | null>(null);
-  const [viewing, setViewing] = useState<CrmOpportunity | null>(null);
-  const [editing, setEditing] = useState<CrmOpportunity | null>(null);
-  const [editForm, setEditForm] = useState({
-    title: '',
-    amount: '',
-    currency: 'PLN',
-  });
-  const setEdit =
-    (key: 'title' | 'amount' | 'currency') =>
-    (value: string): void =>
-      setEditForm((current) => ({ ...current, [key]: value }));
-  const startEdit = (opportunity: CrmOpportunity): void => {
-    setEditForm({
-      title: opportunity.title ?? '',
-      amount: String((opportunity.amountCents ?? 0) / 100),
-      currency: opportunity.currency ?? 'PLN',
-    });
-    setEditing(opportunity);
-  };
   const set =
     (key: keyof typeof EMPTY) =>
     (value: string): void =>
@@ -86,16 +70,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const companyNames = useMemo(
     () => new Map(companies.rows.map((company) => [company.id, company.name])),
     [companies.rows],
-  );
-  const contactNames = useMemo(
-    () =>
-      new Map(
-        contacts.rows.map((contact) => [
-          contact.id,
-          `${contact.firstName} ${contact.lastName}`,
-        ]),
-      ),
-    [contacts.rows],
   );
   const companyOptions = useMemo(
     () =>
@@ -113,6 +87,12 @@ export default function CrmOpportunitiesPage(): ReactElement {
       })),
     [contacts.rows],
   );
+  const openPreview = (opportunity: CrmOpportunity): void => {
+    void navigate({
+      pathname: `${encodeURIComponent(opportunity.id)}/drawer`,
+      search: location.search,
+    });
+  };
 
   const fire = async (
     opportunity: CrmOpportunity,
@@ -149,7 +129,22 @@ export default function CrmOpportunitiesPage(): ReactElement {
   };
 
   const columns: ColumnDef<CrmOpportunity>[] = [
-    { accessorKey: 'title', header: t('crm.opportunities.dealTitle') },
+    {
+      accessorKey: 'title',
+      header: t('crm.opportunities.dealTitle'),
+      cell: ({ row }) => (
+        <RecordLink
+          to={{
+            pathname: `${encodeURIComponent(row.original.id)}/drawer`,
+            search: location.search,
+          }}
+          className='block max-w-64 truncate'
+          title={row.original.title}
+        >
+          {row.original.title}
+        </RecordLink>
+      ),
+    },
     {
       accessorKey: 'stage',
       header: t('crm.opportunities.stage'),
@@ -181,28 +176,20 @@ export default function CrmOpportunitiesPage(): ReactElement {
           <RowActions
             label={t('crm.actionsFor', { subject: opportunity.title })}
             actions={[
-              {
-                key: 'view',
-                label: t('crm.view'),
-                onClick: () => setViewing(opportunity),
-              },
-              {
-                key: 'edit',
-                label: t('crm.edit'),
-                onClick: () => startEdit(opportunity),
-              },
               next
                 ? {
                     key: 'advance',
                     label: t('crm.opportunities.advance'),
                     onClick: () => void fire(opportunity, next),
                   }
-                : false,
-              !isFinal && {
-                key: 'lose',
-                label: t('crm.opportunities.lose'),
-                onClick: () => void fire(opportunity, 'lose'),
-              },
+                : null,
+              !isFinal
+                ? {
+                    key: 'lose',
+                    label: t('crm.opportunities.lose'),
+                    onClick: () => void fire(opportunity, 'lose'),
+                  }
+                : null,
             ]}
           />
         );
@@ -220,25 +207,10 @@ export default function CrmOpportunitiesPage(): ReactElement {
       amountCents: Number.isFinite(amount)
         ? Math.round(amount * 100)
         : undefined,
+      expectedCloseDate: form.expectedCloseDate || undefined,
     });
     setOpen(false);
     setForm(EMPTY);
-    await reload();
-  };
-
-  const submitEdit = async (): Promise<void> => {
-    if (!editing) {
-      return;
-    }
-    const amount = Number.parseFloat(editForm.amount);
-    await updateCrmRecord(api, 'crmOpportunities', editing.id, {
-      title: editForm.title,
-      currency: editForm.currency || undefined,
-      amountCents: Number.isFinite(amount)
-        ? Math.round(amount * 100)
-        : undefined,
-    });
-    setEditing(null);
     await reload();
   };
 
@@ -246,6 +218,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
     <PageContainer>
       <PageHeader
         title={t('crm.opportunities.title')}
+        description={t('crm.opportunities.description')}
         actions={
           <Button onClick={() => setOpen(true)}>
             {t('crm.opportunities.new')}
@@ -281,11 +254,44 @@ export default function CrmOpportunitiesPage(): ReactElement {
           onMove={(opportunity, targetStage) =>
             void moveToStage(opportunity, targetStage)
           }
-          onView={setViewing}
-          onEdit={startEdit}
+          onView={openPreview}
         />
       ) : (
-        <DataTable columns={columns} data={rows} loading={loading} />
+        <DataTable
+          columns={columns}
+          data={rows}
+          loading={loading}
+          renderCard={(row, card) => (
+            <div className='flex min-w-0 items-start gap-3'>
+              <div className='min-w-0 flex-1 space-y-2'>
+                <RecordLink
+                  to={{
+                    pathname: `${encodeURIComponent(row.original.id)}/drawer`,
+                    search: location.search,
+                  }}
+                  className='block break-words font-medium'
+                >
+                  {row.original.title}
+                </RecordLink>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <StatusBadge
+                    tone={STAGE_TONES[row.original.stage] ?? 'neutral'}
+                  >
+                    {t(`crm.stage.${row.original.stage}`)}
+                  </StatusBadge>
+                  <span className='text-sm tabular-nums'>
+                    {((row.original.amountCents ?? 0) / 100).toFixed(2)}{' '}
+                    {row.original.currency ?? ''}
+                  </span>
+                </div>
+                <p className='break-words text-sm text-muted-foreground'>
+                  {companyNames.get(row.original.companyId) ?? '—'}
+                </p>
+              </div>
+              {card.actions}
+            </div>
+          )}
+        />
       )}
       <CrmFormDialog
         open={open}
@@ -313,6 +319,19 @@ export default function CrmOpportunitiesPage(): ReactElement {
           value={form.currency}
           onChange={set('currency')}
         />
+        <div className='space-y-2'>
+          <Label htmlFor='expected-close-date'>
+            {t('crm.opportunities.expectedCloseDate')}
+          </Label>
+          <DatePicker
+            id='expected-close-date'
+            value={parseDateOnly(form.expectedCloseDate)}
+            onChange={(date) => set('expectedCloseDate')(dateToDateOnly(date))}
+            placeholder={t('crm.opportunities.chooseExpectedCloseDate')}
+            clearLabel={t('crm.opportunities.clearExpectedCloseDate')}
+            clearable
+          />
+        </div>
         <CrmSelectField
           label={t('crm.opportunities.company')}
           name='companyId'
@@ -329,71 +348,11 @@ export default function CrmOpportunitiesPage(): ReactElement {
           options={contactOptions}
         />
       </CrmFormDialog>
-      <CrmDetailDialog
-        open={viewing !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            setViewing(null);
-          }
+      <Outlet
+        context={{
+          onOpportunityChanged: reload,
         }}
-        title={viewing?.title ?? ''}
-        fields={
-          viewing
-            ? [
-                {
-                  label: t('crm.opportunities.stage'),
-                  value: t(`crm.stage.${viewing.stage}`),
-                },
-                {
-                  label: t('crm.opportunities.amount'),
-                  value: `${((viewing.amountCents ?? 0) / 100).toFixed(2)} ${viewing.currency ?? ''}`,
-                },
-                {
-                  label: t('crm.opportunities.company'),
-                  value: companyNames.get(viewing.companyId) ?? '',
-                },
-                {
-                  label: t('crm.opportunities.contact'),
-                  value: viewing.contactId
-                    ? (contactNames.get(viewing.contactId) ?? '')
-                    : '',
-                },
-              ]
-            : []
-        }
       />
-      <CrmFormDialog
-        open={editing !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            setEditing(null);
-          }
-        }}
-        title={t('crm.edit')}
-        submitLabel={t('crm.save')}
-        onSubmit={submitEdit}
-      >
-        <CrmTextField
-          label={t('crm.opportunities.dealTitle')}
-          name='edit-title'
-          required
-          value={editForm.title}
-          onChange={setEdit('title')}
-        />
-        <CrmTextField
-          label={t('crm.opportunities.amount')}
-          name='edit-amount'
-          type='number'
-          value={editForm.amount}
-          onChange={setEdit('amount')}
-        />
-        <CrmTextField
-          label={t('crm.opportunities.currency')}
-          name='edit-currency'
-          value={editForm.currency}
-          onChange={setEdit('currency')}
-        />
-      </CrmFormDialog>
     </PageContainer>
   );
 }

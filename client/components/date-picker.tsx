@@ -29,6 +29,8 @@ export interface DatePickerProps {
   readonly disabled?: boolean;
   /** Shows a Clear action in the calendar while a date is selected. */
   readonly clearable?: boolean;
+  readonly clearLabel?: string;
+  readonly invalid?: boolean;
   readonly placeholder?: string;
   /** A `date-fns` locale for the trigger and the calendar; defaults to the interface language. */
   readonly locale?: Locale;
@@ -69,6 +71,8 @@ export function DatePicker({
   onChange,
   disabled = false,
   clearable = false,
+  clearLabel,
+  invalid = false,
   placeholder,
   locale,
   className,
@@ -97,6 +101,7 @@ export function DatePicker({
             type='button'
             variant='outline'
             disabled={disabled}
+            aria-invalid={invalid}
             data-empty={!value}
             className={cn(
               'w-full justify-start px-2.5 text-left font-normal data-[empty=true]:text-muted-foreground',
@@ -142,7 +147,7 @@ export function DatePicker({
               className='w-full'
               onClick={() => select(undefined)}
             >
-              {t('datePicker.clear')}
+              {clearLabel ?? t('datePicker.clear')}
             </Button>
           </div>
         ) : null}
