@@ -1,0 +1,159 @@
+import { useApiClient, useToaster } from '@nocobase/app-client';
+import { useCan } from '@nocobase/app-plugin-authorization/client';
+import {
+  MAIL_VIRTUAL_FOLDER_IDS,
+  useMailClient,
+  type MailMessageSummary,
+} from '@nocobase/app-plugin-mail/client';
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { Link } from 'react-router';
+import { Button } from '#components/ui/button';
+import type { CrmLead } from './model.js';
+
+interface Props {
+  readonly leads: readonly CrmLead[];
+  readonly onCaptured: () => Promise<void>;
+}
+
+/**
+ * A view over native synchronized Mail, not an IMAP poller or duplicate message
+ * store. Only the human-reviewed message becomes a CRM lead.
+ */
+export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
+  const mail = useMailClient();
+  const api = useApiClient();
+  const toaster = useToaster();
+  const { can: canCreate } = useCan({
+    resource: { type: 'composite', id: 'crm.leads' },
+    action: 'create',
+  });
+  const [accounts, setAccounts] = useState(0);
+  const [messages, setMessages] = useState<readonly MailMessageSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [captured, setCaptured] = useState<ReadonlySet<string>>(new Set());
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [connected, page] = await Promise.all([
+        mail.listAccounts(),
+        mail.listMessages({
+          folderId: MAIL_VIRTUAL_FOLDER_IDS.inbox,
+          pageSize: 50,
+        }),
+      ]);
+      setAccounts(connected.length);
+      setMessages(page.items.filter((message) => !message.draft && Boolean(message.from?.address)));
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load synchronized inbox mail.');
+    } finally {
+      setLoading(false);
+    }
+  }, [mail]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const pending = useMemo(() => {
+    const linked = new Set(
+      leads
+        .filter((lead) => lead.sourceMailAccountId && lead.sourceMailMessageId)
+        .map((lead) => `${lead.sourceMailAccountId}:${lead.sourceMailMessageId}`),
+    );
+    return messages.filter((message) => {
+      const key = `${message.accountId}:${message.id}`;
+      return !linked.has(key) && !captured.has(key);
+    });
+  }, [captured, leads, messages]);
+
+  const capture = async (message: MailMessageSummary): Promise<void> => {
+    if (busy) return;
+    const key = `${message.accountId}:${message.id}`;
+    setBusy(key);
+    try {
+      await api.request({
+        path: '/crmLeads/captureMail',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': `${Date.now()}.${crypto.randomUUID()}`,
+        },
+        body: JSON.stringify({
+          accountId: message.accountId,
+          messageId: message.id,
+        }),
+      });
+      setCaptured((old) => new Set([...old, key]));
+      await onCaptured();
+      toaster.show({ type: 'success', title: 'Email captured as a lead. Review it before conversion.' });
+    } catch (cause) {
+      toaster.show({
+        type: 'error',
+        title: cause instanceof Error ? cause.message : 'Failed to capture message.',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <section className='space-y-3 rounded-lg border p-4' aria-label='Incoming email leads'>
+      <div className='flex flex-wrap items-center justify-between gap-3'>
+        <div>
+          <h3 className='font-semibold'>Incoming email</h3>
+          <p className='text-sm text-muted-foreground'>Synchronized through NocoBase Mail. Capture a message to qualify and convert it.</p>
+        </div>
+        <div className='flex flex-wrap gap-2'>
+          <Button type='button' variant='outline' size='sm' onClick={() => void refresh()}>Refresh</Button>
+          <Button type='button' variant='outline' size='sm' asChild>
+            <Link to='/mail'>Open Mail</Link>
+          </Button>
+        </div>
+      </div>
+      {loading ? <p role='status' className='text-sm text-muted-foreground'>Loading Mail inbox…</p> : null}
+      {error ? <p role='alert' className='text-sm text-destructive'>{error}</p> : null}
+      {!loading && !error && accounts === 0 ? (
+        <p className='text-sm'>
+          No Mail account connected. <Link className='underline' to='/me/mail'>Connect an account</Link> in personal settings to enable native synchronization.
+        </p>
+      ) : null}
+      {!loading && !error && accounts > 0 && pending.length === 0 ? (
+        <p className='text-sm text-muted-foreground'>No new incoming emails to qualify.</p>
+      ) : null}
+      {pending.length > 0 ? (
+        <ul className='divide-y' aria-label='Uncaptured incoming messages'>
+          {pending.map((message) => {
+            const key = `${message.accountId}:${message.id}`;
+            return (
+              <li key={key} className='flex flex-wrap items-start justify-between gap-3 py-3'>
+                <div className='min-w-0 flex-1'>
+                  <p className='break-words font-medium'>{message.subject || '(no subject)'}</p>
+                  <p className='break-words text-sm text-muted-foreground'>
+                    {message.from?.name ? `${message.from.name} · ` : ''}{message.from?.address}
+                  </p>
+                  {message.preview ? (
+                    <p className='line-clamp-2 text-sm text-muted-foreground'>{message.preview}</p>
+                  ) : null}
+                </div>
+                {canCreate ? (
+                  <Button
+                    type='button'
+                    size='sm'
+                    disabled={busy !== null}
+                    onClick={() => void capture(message)}
+                  >
+                    {busy === key ? 'Capturing…' : 'Capture lead'}
+                  </Button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
