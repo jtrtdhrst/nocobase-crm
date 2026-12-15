@@ -189,15 +189,24 @@ test('creates and edits leads, links tasks, converts once, and enforces access',
   );
   expect(updateResponse.status).toBe(200);
 
+  const createTaskKey = idempotencyKey();
   const createdTaskResponse = await admin.fetch(
     `/crmLeads/${leadId}/createTask`,
-    json({ subject: 'Call the analytics prospect' }),
+    json({ subject: 'Call the analytics prospect' }, createTaskKey),
   );
   expect(createdTaskResponse.status).toBe(200);
   const createdTask = (await createdTaskResponse.json()) as {
     data: { id: string };
   };
   const leadTaskId = createdTask.data.id;
+  const replayCreatedTask = await admin.fetch(
+    `/crmLeads/${leadId}/createTask`,
+    json({ subject: 'Call the analytics prospect' }, createTaskKey),
+  );
+  expect(replayCreatedTask.status).toBe(200);
+  expect(
+    ((await replayCreatedTask.json()) as { data: { id: string } }).data.id,
+  ).toBe(leadTaskId);
 
   const existingTaskId = await createTask(admin);
   const linkableTasksResponse = await admin.fetch(
@@ -211,11 +220,35 @@ test('creates and edits leads, links tasks, converts once, and enforces access',
   expect(
     linkableTasks.data.find((task) => task.id === existingTaskId)?.leadId,
   ).toBeNull();
+  const linkTaskKey = idempotencyKey();
   const linkedResponse = await admin.fetch(
     `/crmLeads/${leadId}/linkTask`,
-    json({ taskId: existingTaskId }),
+    json({ taskId: existingTaskId }, linkTaskKey),
   );
   expect(linkedResponse.status).toBe(200);
+  const replayLinkedTask = await admin.fetch(
+    `/crmLeads/${leadId}/linkTask`,
+    json({ taskId: existingTaskId }, linkTaskKey),
+  );
+  expect(replayLinkedTask.status).toBe(200);
+
+  const secondLeadResponse = await admin.fetch(
+    '/crmLeads/create',
+    json({
+      title: `Second analytics lead ${Date.now()}`,
+      companyId,
+      labels: [],
+    }),
+  );
+  expect(secondLeadResponse.status).toBe(200);
+  const secondLeadId = (
+    (await secondLeadResponse.json()) as { data: { id: string } }
+  ).data.id;
+  const relinkedTask = await admin.fetch(
+    `/crmLeads/${secondLeadId}/linkTask`,
+    json({ taskId: existingTaskId }),
+  );
+  expect(relinkedTask.status).toBe(409);
 
   const linkedTasksResponse = await admin.fetch(
     `/crmLeads/${leadId}/tasks`,
@@ -229,6 +262,17 @@ test('creates and edits leads, links tasks, converts once, and enforces access',
     expect.arrayContaining([leadTaskId, existingTaskId]),
   );
   expect(linkedTasks.data.every((task) => task.leadId === leadId)).toBe(true);
+  const secondLeadTasksResponse = await admin.fetch(
+    `/crmLeads/${secondLeadId}/tasks`,
+    get(),
+  );
+  expect(secondLeadTasksResponse.status).toBe(200);
+  const secondLeadTasks = (await secondLeadTasksResponse.json()) as {
+    data: Array<{ id: string }>;
+  };
+  expect(secondLeadTasks.data.map((task) => task.id)).not.toContain(
+    existingTaskId,
+  );
 
   const convertKey = idempotencyKey();
   const convertedResponse = await admin.fetch(`/crmLeads/${leadId}/convert`, {

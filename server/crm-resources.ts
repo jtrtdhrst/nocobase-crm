@@ -134,6 +134,7 @@ const taskData = defineDatabasePermission((p) =>
       'companyId',
       'opportunityId',
       'contactId',
+      'leadId',
     ])
     .create([
       'subject',
