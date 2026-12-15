@@ -156,6 +156,8 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   const opportunity = await createOpportunity(page, title, expectedCloseDate);
 
   await page.goto(appPath('/crm/opportunities'));
+  await expect(page.getByTestId('opportunities-kanban')).toBeVisible();
+  await page.getByRole('tab', { name: 'List' }).click();
   await expect(
     page.getByRole('button', { name: 'View', exact: true }),
   ).toHaveCount(0);
