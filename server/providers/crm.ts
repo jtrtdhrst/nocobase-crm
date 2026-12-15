@@ -1,4 +1,5 @@
 import type { Application } from '@nocobase/app-server/application';
+import { notificationTemplateRegistryToken } from '@nocobase/app-plugin-notification/server';
 import { authorizationToken } from '@nocobase/app-plugin-authorization';
 import { agentsToken } from '@nocobase/app-plugin-agents/server/tokens';
 import type { AgentActionOption } from '@nocobase/app-plugin-agents/shared/agents';
@@ -59,6 +60,7 @@ const AGENT_ACTIONS: readonly AgentActionOption[] = [
 export default class CrmProvider extends ServiceProvider<Application> {
   readonly name = 'app/crm';
   private releaseAgentActions?: () => void;
+  private releaseMailLeadTemplate?: () => void;
 
   override register(): void {
     this.app.container.singleton(crmLifecycleRuntimeToken, () => {
@@ -72,6 +74,28 @@ export default class CrmProvider extends ServiceProvider<Application> {
   }
 
   override async boot(): Promise<void> {
+    if (this.app.container.has(notificationTemplateRegistryToken)) {
+      this.releaseMailLeadTemplate = this.app.container
+        .resolve(notificationTemplateRegistryToken)
+        .register({
+          id: 'crm.mail-lead-captured',
+          contributor: 'nocobase-crm',
+          category: 'Leads',
+          name: 'Mail captured as lead',
+          trigger: 'A Mail message is captured as a CRM lead.',
+          recipients: 'The mailbox owner who captured the message.',
+          businessRule: 'A captured mail lead is ready for human qualification.',
+          locales: ['en-US'],
+          languagePolicy: 'English',
+          variables: [{ name: 'title', description: 'Lead subject' }],
+          channels: { 'in-app': 'required' },
+          content: ({ data }) => ({
+            title: 'Review new lead',
+            body: `Mail captured: ${String(data.title ?? 'Untitled')}`,
+          }),
+          sample: { title: 'Request for a quotation' },
+        });
+    }
     if (!this.app.container.has(authorizationToken)) return;
     const authz = this.app.container.resolve(authorizationToken);
 
@@ -99,6 +123,8 @@ export default class CrmProvider extends ServiceProvider<Application> {
   }
 
   override async shutdown(): Promise<void> {
+    this.releaseMailLeadTemplate?.();
+    this.releaseMailLeadTemplate = undefined;
     this.releaseAgentActions?.();
     this.releaseAgentActions = undefined;
   }
