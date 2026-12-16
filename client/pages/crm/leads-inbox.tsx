@@ -46,6 +46,7 @@ import type {
   OpportunitiesOutletContext,
 } from './leads-context.js';
 import { leadLabelTone, leadLabels } from './lead-utils.js';
+import { MailLeadIntake } from './mail-lead-intake.js';
 
 const SORT_COLUMNS = ['title', 'companyId', 'ownerId'] as const;
 const ALL_LABELS = '__all_labels__';
@@ -294,6 +295,7 @@ export default function CrmLeadsInboxPage(): ReactElement {
           {t('crm.leads.count', { count: rows.length })}
         </p>
       </div>
+      <MailLeadIntake leads={rows} onCaptured={reload} />
       {error ? (
         <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3'>
           <p className='text-sm text-destructive' role='alert'>

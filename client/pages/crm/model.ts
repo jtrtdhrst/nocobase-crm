@@ -43,6 +43,9 @@ export interface CrmLead {
   readonly ownerId: string;
   readonly convertedOpportunityId?: string | null;
   readonly convertedAt?: string | null;
+  readonly sourceMailAccountId?: string | null;
+  readonly sourceMailMessageId?: string | null;
+  readonly sourceMailSender?: string | null;
 }
 
 export interface CrmLeadOptions {

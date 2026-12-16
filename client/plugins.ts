@@ -26,6 +26,7 @@ import mail from '@nocobase/app-plugin-mail/client';
 import knowledge from '@nocobase/app-plugin-knowledge/client';
 import notificationWebPush from '@nocobase/app-plugin-notification-web-push/client';
 import tableViews from '@nocobase/app-plugin-table-views/client';
+import aiDataPrivacyGuard from '@nocobase/app-plugin-ai-data-privacy-guard/client';
 
 const auditLabels = defineClientPlugin({
   packageName: '@nocobase/audit',
@@ -54,13 +55,15 @@ const clientPlugins: AppClientPlugins = defineClientPlugins([
   notification(),
   file(),
   scheduler(),
-  mail({ routes: { mail: false, mailTeam: false } }),
+  // Use the native Mail workspace for synchronized messages; keep Team mail hidden.
+  mail({ routes: { mail: {}, mailTeam: false } }),
   // The Agent panel and ✦ in the header, the conversation page, System settings › AI and Personal settings › Agent.
   agents(),
   foundation(),
   knowledge(),
   notificationWebPush(),
   tableViews(),
+  aiDataPrivacyGuard(),
 ]);
 
 export default clientPlugins;

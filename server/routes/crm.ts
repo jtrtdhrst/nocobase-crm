@@ -32,6 +32,8 @@ import {
   type LifecycleRuntime,
 } from '@nocobase/lifecycle';
 import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/server';
+import { mailServiceToken } from '@nocobase/app-plugin-mail/server';
+import { notificationServiceToken } from '@nocobase/app-plugin-notification/server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { randomUUID } from 'node:crypto';
@@ -118,6 +120,9 @@ const leadFields = [
   'ownerId',
   'convertedOpportunityId',
   'convertedAt',
+  'sourceMailAccountId',
+  'sourceMailMessageId',
+  'sourceMailSender',
 ];
 const taskPickerFields = [
   'id',
@@ -198,6 +203,10 @@ const leadUpdateSchema = z
     labels: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
   })
   .refine((value) => Object.keys(value).length > 0);
+const mailLeadCaptureSchema = z.strictObject({
+  accountId: z.string().min(1).max(64),
+  messageId: z.string().min(1).max(128),
+});
 const leadTaskLinkSchema = z.strictObject({
   taskId: z.string().min(1).max(64),
 });
@@ -327,6 +336,8 @@ export default defineApiRoutes(async (app: Application) => {
   const connection = database.connection();
   const auth = app.container.resolve(authenticationToken);
   const authorization = app.container.resolve(authorizationToken);
+  const mailService = app.container.resolve(mailServiceToken);
+  const notificationService = app.container.resolve(notificationServiceToken);
   const runtime: LifecycleRuntime = app.container.resolve(
     crmLifecycleRuntimeToken,
   );
@@ -665,6 +676,109 @@ export default defineApiRoutes(async (app: Application) => {
             });
           return { id: databaseString(record.record.id, 'crmLeads.id') };
         },
+      });
+      c.header('Idempotency-Replayed', String(run.replayed));
+      return c.json({ data: run.data });
+    },
+  );
+
+  // Native Mail is the source of truth: only a message readable by the signed-in
+  // mailbox owner can be captured, and the same message yields one CRM lead.
+  router.post(
+    '/crmLeads/captureMail',
+    info('crmCaptureMailLead', 'Capture an incoming Mail message as a CRM lead'),
+    apiValidator('header', idempotencyHeaderSchema),
+    apiValidator('json', mailLeadCaptureSchema),
+    async (c) => {
+      const actorId = signedInId(c);
+      const input = c.req.valid('json');
+      const mailContext = { actorId };
+      const message = await mailService.getMessage(
+        mailContext,
+        input.accountId,
+        input.messageId,
+      );
+      if (!message || message.draft || !message.from?.address) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'CRM_INCOMING_MAIL_NOT_FOUND',
+          domain: 'crm',
+          message: 'No incoming mail message was found for this account.',
+        });
+      }
+      const folders = await mailService.listFolders(mailContext, input.accountId);
+      if (!folders.some((folder) =>
+        folder.type === 'inbox' && message.folderIds.includes(folder.providerFolderId)
+      )) {
+        throw new ApiError({
+          status: 'INVALID_ARGUMENT',
+          reason: 'CRM_MAIL_NOT_IN_INBOX',
+          domain: 'crm',
+          message: 'Only incoming inbox messages can be captured.',
+        });
+      }
+      const sender = message.from.address.toLowerCase().trim().slice(0, 255);
+      const title = (message.subject.trim() || `Email from ${sender}`).slice(0, 255);
+      const authorizeCreate = () => requirePolicies(
+        c.get('authz'), 'crm.leads', 'create', ['crmLeads', 'crmCompanies', 'crmContacts']
+      );
+      const run = await executeIdempotentMutation<{ id: string }>({
+        connection,
+        key: c.req.valid('header')['idempotency-key'],
+        principal: `${app.appName}:${actorId}`,
+        operation: 'crm/leads/captureMail',
+        input,
+        authorize: async () => { await authorizeCreate(); },
+        authorizeReplay: async (result) => {
+          await authorizeCreate();
+          const { decision, policies } = await requirePolicies(
+            c.get('authz'), 'crm.leads', 'view', ['crmLeads']
+          );
+          const lead = await connection.repository('crmLeads')
+            .withPolicy(policies.crmLeads)
+            .findOne({ filter: { id: result.id, ownerId: actorId } });
+          if (!lead) throw denied(decision);
+        },
+        execute: async (tx) => {
+          const { policies } = await authorizeCreate();
+          const repository = tx.repository('crmLeads').withPolicy(policies.crmLeads);
+          const existing = await repository.findOne({ filter: {
+            ownerId: actorId,
+            sourceMailAccountId: input.accountId,
+            sourceMailMessageId: input.messageId,
+          } });
+          if (existing) return { id: databaseString(existing.id, 'crmLeads.id') };
+          const created = await tx.repository('crmLeads')
+            .withPolicy(allowServerGeneratedCreateFields(policies.crmLeads, [
+              'id', 'ownerId', 'sourceMailAccountId',
+              'sourceMailMessageId', 'sourceMailSender',
+            ]) as never)
+            .createOne({
+              values: {
+                id: randomUUID(),
+                ownerId: actorId,
+                title,
+                labels: ['EMAIL'],
+                sourceMailAccountId: input.accountId,
+                sourceMailMessageId: input.messageId,
+                sourceMailSender: sender,
+              },
+              select: (select) => select.fields('id'),
+            });
+          return { id: databaseString(created.record.id, 'crmLeads.id') };
+        },
+      });
+      // Delivery is native, durable and de-duplicated. Retrying this route
+      // after a transient delivery failure does not create another lead.
+      await notificationService.notify('crm.mail-lead-captured', {
+        to: [actorId],
+        data: { title },
+        source: { type: 'crmLeads', referenceId: run.data.id },
+        target: {
+          type: 'route',
+          path: `/crm/opportunities/leads/${encodeURIComponent(run.data.id)}`,
+        },
+        idempotencyKey: `crm-mail-lead:${run.data.id}`,
       });
       c.header('Idempotency-Replayed', String(run.replayed));
       return c.json({ data: run.data });
