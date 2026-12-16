@@ -1,4 +1,4 @@
-import { useSubmission, useToaster } from '@nocobase/app-client';
+import { createUuid, useSubmission, useToaster } from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { useTranslation } from '@nocobase/i18n/client';
@@ -143,7 +143,7 @@ export default function CrmLeadDetailPage(): ReactElement {
       await rejectCrmLead(
         context.api,
         lead.id,
-        `${Date.now()}.${crypto.randomUUID()}`,
+        `${Date.now()}.${createUuid()}`,
         new AbortController().signal,
       );
       announceDataChange({ scopes: ['crmLeads'] });

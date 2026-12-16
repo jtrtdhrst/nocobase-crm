@@ -7,6 +7,7 @@ import {
   type MailMessageSummary,
 } from '@nocobase/app-plugin-mail/client';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { createUuid } from '@nocobase/app-client';
 import { Link } from 'react-router';
 import { Button, buttonVariants } from '#components/ui/button';
 import type { CrmLead } from './model.js';
@@ -58,9 +59,11 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
     }
   }, [mail]);
 
+  /* oxlint-disable react/set-state-in-effect */
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  /* oxlint-enable react/set-state-in-effect */
 
   // Use Mail's own user-scoped synchronization events and reconnect recovery.
   // No application poller or duplicate message storage.
@@ -115,7 +118,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': `${Date.now()}.${crypto.randomUUID()}`,
+          'Idempotency-Key': `${Date.now()}.${createUuid()}`,
         },
         body: JSON.stringify({
           accountId: message.accountId,

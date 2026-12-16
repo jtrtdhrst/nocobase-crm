@@ -1,5 +1,4 @@
 import { useApiClient, useToaster } from '@nocobase/app-client';
-import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import {
@@ -7,17 +6,15 @@ import {
   fetchInbox,
   type InboxSource,
 } from '@nocobase/app-plugin-notification-in-app/client';
-import { useSubmission } from '@nocobase/app-client';
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useSubmission, createUuid } from '@nocobase/app-client';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '#components/ui/button';
 import { PendingButton } from '#components/pending-button';
-import { StatusBadge } from '#components/status-badge';
 import { Mail } from 'lucide-react';
 import { MAIL_REALTIME_TOPIC } from '@nocobase/app-plugin-mail/client';
 import {
   convertCrmLead,
-  getCrmLeadOptions,
   rejectCrmLead,
   type CrmLead,
 } from '../pages/crm/model.js';
@@ -43,15 +40,11 @@ async function fetchLeads(api: ReturnType<typeof useApiClient>): Promise<CrmLead
 export const crmLeadInboxSource: InboxSource = {
   id: 'crm-leads',
   notices: async (notificationIds, request) => {
-    const leads = await fetchLeads(request.api as ReturnType<typeof useApiClient>);
+    const leads = await fetchLeads(request.api);
     const byId = new Map(leads.map((lead) => [String(lead.id), lead]));
-    let items: Awaited<ReturnType<typeof fetchInbox>>['data'] = [];
-    try {
-      const page = await fetchInbox(request.api as any, { pageSize: 100 });
-      items = page.data;
-    } catch {
-      items = [];
-    }
+    const items = await fetchInbox(request.api, { pageSize: 100 })
+      .then((page) => page.data)
+      .catch(() => [] as Awaited<ReturnType<typeof fetchInbox>>['data']);
     const itemByNotification = new Map(items.map((item) => [item.notificationId, item]));
     return notificationIds.map((notificationId) => {
       const item = itemByNotification.get(notificationId);
@@ -76,7 +69,7 @@ export const crmLeadInboxSource: InboxSource = {
     });
   },
   pending: async (request) => {
-    const leads = await fetchLeads(request.api as ReturnType<typeof useApiClient>);
+    const leads = await fetchLeads(request.api);
     const count = leads.filter(
       (lead) => !lead.convertedOpportunityId && !lead.rejectedAt && lead.sourceMailAccountId,
     ).length;
@@ -150,7 +143,7 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
       if (!leadId) return;
       setRejecting(true);
       try {
-        await rejectCrmLead(api, leadId, `${Date.now()}.${crypto.randomUUID()}`, new AbortController().signal);
+        await rejectCrmLead(api, leadId, `${Date.now()}.${createUuid()}`, new AbortController().signal);
         onDecided();
         toaster.show({ type: 'success', title: t('crm.leads.rejected') });
       } catch {
@@ -166,7 +159,7 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
           type='button'
           size='sm'
           variant='outline'
-          onClick={() => navigate(`/crm/opportunities/leads/${encodeURIComponent(leadId)}`)}
+          onClick={() => { void navigate(`/crm/opportunities/leads/${encodeURIComponent(leadId)}`); }}
         >
           {t('crm.leads.editDetails')}
         </Button>
