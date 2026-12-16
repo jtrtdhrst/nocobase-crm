@@ -125,7 +125,9 @@ export function OpportunitiesKanban({
                 className='min-h-4 text-xs leading-5 tabular-nums text-muted-foreground'
                 data-testid={`stage-total-${stage}`}
               >
-                {totals.length ? totals.join(' · ') : t('crm.opportunities.noStageValue')}
+                {totals.length
+                  ? totals.join(' · ')
+                  : t('crm.opportunities.noStageValue')}
               </div>
             </header>
             <div className='flex min-h-16 flex-col gap-2.5'>
@@ -137,12 +139,17 @@ export function OpportunitiesKanban({
               {cards.map((opportunity) => {
                 const dueDate = parseDateOnly(opportunity.expectedCloseDate);
                 const isOverdue = Boolean(
-                  dueDate && opportunity.expectedCloseDate && opportunity.expectedCloseDate < today &&
-                  stage !== 'won' && stage !== 'lost',
+                  dueDate &&
+                  opportunity.expectedCloseDate &&
+                  opportunity.expectedCloseDate < today &&
+                  stage !== 'won' &&
+                  stage !== 'lost',
                 );
                 const isToday = Boolean(
-                  dueDate && opportunity.expectedCloseDate === today &&
-                  stage !== 'won' && stage !== 'lost',
+                  dueDate &&
+                  opportunity.expectedCloseDate === today &&
+                  stage !== 'won' &&
+                  stage !== 'lost',
                 );
                 const dateLabel = dueDate
                   ? new Intl.DateTimeFormat(i18n.language, {
@@ -198,7 +205,7 @@ export function OpportunitiesKanban({
                         </span>
                         {dateLabel ? (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${isOverdue ? 'bg-destructive/10 text-destructive' : isToday ? 'bg-[var(--status-warning-background)] text-[var(--status-warning)]' : 'bg-muted text-muted-foreground'}`}
+                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${isOverdue ? 'bg-destructive/10 text-destructive' : isToday ? 'bg-[var(--status-warning-background)] text-[var(--status-warning)]' : 'bg-muted text-muted-foreground'}`}
                             title={
                               isOverdue
                                 ? t('crm.opportunities.closeOverdue')
@@ -208,7 +215,10 @@ export function OpportunitiesKanban({
                             {isOverdue ? (
                               <Clock3 className='size-3' aria-hidden='true' />
                             ) : (
-                              <CalendarDays className='size-3' aria-hidden='true' />
+                              <CalendarDays
+                                className='size-3'
+                                aria-hidden='true'
+                              />
                             )}
                             {dateLabel}
                           </span>
