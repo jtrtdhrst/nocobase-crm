@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   sortOpportunitiesByCloseDate,
   stageCurrencyTotals,
-} from '../../client/pages/crm/opportunities-kanban.js';
+} from '../../client/pages/crm/opportunity-board-utils.js';
 import type { CrmOpportunity } from '../../client/pages/crm/model.js';
 
 function deal(
