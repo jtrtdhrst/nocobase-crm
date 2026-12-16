@@ -14,11 +14,13 @@ import { RouteDrawer } from '#components/route-drawer';
 import { useRouteOverlay } from '#components/use-route-overlay';
 import { PendingButton } from '#components/pending-button';
 import { Button } from '#components/ui/button';
+import { Link } from 'react-router';
 import { StatusBadge } from '#components/status-badge';
 import { announceDataChange } from '#hooks/use-data-changes';
 import {
   getCrmLeadTasks,
   convertCrmLead,
+  rejectCrmLead,
   type CrmLead,
   type CrmTask,
 } from './model.js';
@@ -40,6 +42,7 @@ export default function CrmLeadDetailPage(): ReactElement {
   const [tasks, setTasks] = useState<readonly CrmTask[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [tasksError, setTasksError] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const viewRelatedPermission = useCan({
     resource: { type: 'composite', id: 'crm.leads' },
     action: 'viewRelated',
@@ -133,6 +136,26 @@ export default function CrmLeadDetailPage(): ReactElement {
     }
   };
 
+  const reject = async (): Promise<void> => {
+    if (!lead) return;
+    setRejecting(true);
+    try {
+      await rejectCrmLead(
+        context.api,
+        lead.id,
+        `${Date.now()}.${crypto.randomUUID()}`,
+        new AbortController().signal,
+      );
+      announceDataChange({ scopes: ['crmLeads'] });
+      await context.refreshLeads();
+      toaster.show({ type: 'success', title: t('crm.leads.rejected') });
+    } catch {
+      toaster.show({ type: 'error', title: t('crm.leads.rejectionFailed') });
+    } finally {
+      setRejecting(false);
+    }
+  };
+
   const companyName = lead?.companyId
     ? context.companies.find((company) => company.id === lead.companyId)?.name
     : undefined;
@@ -171,8 +194,11 @@ export default function CrmLeadDetailPage(): ReactElement {
           <LeadDetailFooter
             lead={lead}
             mayConvert={canConvertLead && canCreateOpportunity}
+            canRejectLead={canEditLead}
+            rejecting={rejecting}
             busy={conversion.submitting}
             onConvert={() => void convert()}
+            onReject={() => void reject()}
           />
         ) : null
       }
@@ -202,6 +228,30 @@ export default function CrmLeadDetailPage(): ReactElement {
               label={t('crm.leads.company')}
               value={companyName}
             />
+            {lead?.sourceMailSender ? (
+              <LeadDetailValue
+                label={t('crm.leads.sourceSender')}
+                value={lead.sourceMailSender}
+              />
+            ) : null}
+            {lead?.sourceMailReceivedAt ? (
+              <LeadDetailValue
+                label={t('crm.leads.sourceReceivedAt')}
+                value={new Date(lead.sourceMailReceivedAt).toLocaleString()}
+              />
+            ) : null}
+            {lead?.sourceMailMessageId ? (
+              <div className='grid grid-cols-[8rem_minmax(0,1fr)] gap-2'>
+                <dt className='text-sm text-muted-foreground'>
+                  {t('crm.leads.sourceMessage')}
+                </dt>
+                <dd>
+                  <Link to='/mail' className='underline'>
+                    {t('crm.leads.openOriginalMail')}
+                  </Link>
+                </dd>
+              </div>
+            ) : null}
             <div className='grid gap-2'>
               <dt className='text-sm text-muted-foreground'>
                 {t('crm.leads.labels')}
@@ -237,7 +287,18 @@ export default function CrmLeadDetailPage(): ReactElement {
                 ) : null}
               </dd>
             </div>
-            {lead.convertedOpportunityId ? (
+            {lead.rejectedAt ? (
+              <div className='grid gap-2'>
+                <dt className='text-sm text-muted-foreground'>
+                  {t('crm.leads.status')}
+                </dt>
+                <dd>
+                  <StatusBadge tone='warning'>
+                    {t('crm.leads.rejectedState')}
+                  </StatusBadge>
+                </dd>
+              </div>
+            ) : lead.convertedOpportunityId ? (
               <div className='grid gap-2'>
                 <dt className='text-sm text-muted-foreground'>
                   {t('crm.leads.status')}
@@ -382,13 +443,19 @@ export default function CrmLeadDetailPage(): ReactElement {
 function LeadDetailFooter({
   lead,
   mayConvert,
+  canRejectLead,
+  rejecting,
   busy,
   onConvert,
+  onReject,
 }: {
   readonly lead: CrmLead;
   readonly mayConvert: boolean;
+  readonly canRejectLead: boolean;
+  readonly rejecting: boolean;
   readonly busy: boolean;
   readonly onConvert: () => void;
+  readonly onReject: () => void;
 }): ReactElement {
   const { t } = useTranslation();
   const { close, isClosing } = useRouteOverlay();
@@ -402,7 +469,7 @@ function LeadDetailFooter({
       >
         {t('crm.leads.close')}
       </Button>
-      {mayConvert && !lead.convertedOpportunityId ? (
+      {mayConvert && !lead.convertedOpportunityId && !lead.rejectedAt ? (
         <PendingButton
           type='button'
           busy={busy}
@@ -411,6 +478,16 @@ function LeadDetailFooter({
         >
           {t('crm.leads.convert')}
         </PendingButton>
+      ) : null}
+      {canRejectLead && !lead.convertedOpportunityId && !lead.rejectedAt ? (
+        <Button
+          type='button'
+          variant='outline'
+          disabled={rejecting}
+          onClick={() => void onReject()}
+        >
+          {rejecting ? t('crm.leads.rejecting') : t('crm.leads.reject')}
+        </Button>
       ) : null}
     </>
   );

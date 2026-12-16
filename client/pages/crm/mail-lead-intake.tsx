@@ -6,7 +6,7 @@ import {
   useMailClient,
   type MailMessageSummary,
 } from '@nocobase/app-plugin-mail/client';
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonVariants } from '#components/ui/button';
 import type { CrmLead } from './model.js';
@@ -48,7 +48,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         }),
       ]);
       setAccounts(connected.length);
-      setMessages(page.items.filter((message) => !message.draft && Boolean(message.from?.address)));
+      setMessages(page.items.filter((message) => !message.draft && Boolean(message.from?.address) && !message.folderIds.includes(MAIL_VIRTUAL_FOLDER_IDS.junk)));
       setNextCursor(page.nextCursor);
       setError(null);
     } catch (cause) {
@@ -81,7 +81,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
           ...old,
           ...page.items.filter((message) => {
             const key = `${message.accountId}:${message.id}`;
-            return !message.draft && Boolean(message.from?.address) && !seen.has(key);
+            return !message.draft && Boolean(message.from?.address) && !message.folderIds.includes(MAIL_VIRTUAL_FOLDER_IDS.junk) && !seen.has(key);
           }),
         ];
       });
@@ -105,7 +105,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
     });
   }, [captured, leads, messages]);
 
-  const capture = async (message: MailMessageSummary): Promise<void> => {
+  const capture = useCallback(async (message: MailMessageSummary): Promise<void> => {
     if (busy) return;
     const key = `${message.accountId}:${message.id}`;
     setBusy(key);
@@ -133,7 +133,30 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
     } finally {
       setBusy(null);
     }
-  };
+  }, [api, busy, onCaptured, toaster]);
+
+  const autoCapturedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!canCreate || loading || error || pending.length === 0) return;
+    const candidates = pending.filter((message) => {
+      const key = `${message.accountId}:${message.id}`;
+      return !autoCapturedRef.current.has(key);
+    });
+    if (candidates.length === 0) return;
+    candidates.forEach((message) => {
+      autoCapturedRef.current.add(`${message.accountId}:${message.id}`);
+    });
+    let cancelled = false;
+    void (async () => {
+      for (const message of candidates) {
+        if (cancelled) break;
+        await capture(message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [canCreate, capture, error, loading, pending]);
 
   return (
     <section className='space-y-3 rounded-lg border p-4' aria-label='Incoming email leads'>

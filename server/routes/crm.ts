@@ -123,6 +123,7 @@ const leadFields = [
   'sourceMailAccountId',
   'sourceMailMessageId',
   'sourceMailSender',
+  'sourceMailReceivedAt',
   'rejectedAt',
 ];
 const taskPickerFields = [
@@ -752,7 +753,7 @@ export default defineApiRoutes(async (app: Application) => {
           const created = await tx.repository('crmLeads')
             .withPolicy(allowServerGeneratedCreateFields(policies.crmLeads, [
               'id', 'ownerId', 'sourceMailAccountId',
-              'sourceMailMessageId', 'sourceMailSender',
+              'sourceMailMessageId', 'sourceMailSender', 'sourceMailReceivedAt',
             ]) as never)
             .createOne({
               values: {
@@ -763,6 +764,7 @@ export default defineApiRoutes(async (app: Application) => {
                 sourceMailAccountId: input.accountId,
                 sourceMailMessageId: input.messageId,
                 sourceMailSender: sender,
+                ...(message.receivedAt ? { sourceMailReceivedAt: new Date(message.receivedAt) } : {}),
               },
               select: (select) => select.fields('id'),
             });
@@ -1233,6 +1235,18 @@ export default defineApiRoutes(async (app: Application) => {
                 convertedAt: new Date(),
               },
             });
+          const convertedLead = await tx
+            .repository('crmLeads')
+            .withPolicy(leadPolicies.crmLeads)
+            .findOne({ filter: { id: leadId } });
+          if (convertedLead?.convertedOpportunityId !== opportunityId) {
+            throw new ApiError({
+              status: 'ALREADY_EXISTS',
+              reason: 'CRM_LEAD_ALREADY_CONVERTED',
+              domain: 'crm',
+              message: 'This lead has already been converted.',
+            });
+          }
           return { leadId, opportunityId };
         },
       });

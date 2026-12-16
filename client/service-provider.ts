@@ -1,6 +1,14 @@
 import { ClientApplication, toasterToken } from '@nocobase/app-client';
 import type { ClientServiceProviderConstructor } from '@nocobase/app-client/plugins';
 import { ServiceProvider } from '@nocobase/service-provider';
+import {
+  inboxRenderersToken,
+  inboxSourcesToken,
+} from '@nocobase/app-plugin-notification-in-app/client';
+import {
+  crmLeadInboxRenderer,
+  crmLeadInboxSource,
+} from './inbox/crm-lead.js';
 
 import { createToaster } from './lib/toaster.js';
 
@@ -14,6 +22,12 @@ export class DefaultClientServiceProvider extends ServiceProvider<ClientApplicat
   }
 
   public override boot(): Promise<void> {
+    if (this.app.container.has(inboxRenderersToken)) {
+      this.app.container.resolve(inboxRenderersToken).register(crmLeadInboxRenderer);
+    }
+    if (this.app.container.has(inboxSourcesToken)) {
+      this.app.container.resolve(inboxSourcesToken).register(crmLeadInboxSource);
+    }
     const configuredTitle = this.app.config.get<unknown>('app.title');
     const title =
       typeof configuredTitle === 'string' && configuredTitle.trim()

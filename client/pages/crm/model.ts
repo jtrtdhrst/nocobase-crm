@@ -46,6 +46,8 @@ export interface CrmLead {
   readonly sourceMailAccountId?: string | null;
   readonly sourceMailMessageId?: string | null;
   readonly sourceMailSender?: string | null;
+  readonly sourceMailReceivedAt?: string | null;
+  readonly rejectedAt?: string | null;
 }
 
 export interface CrmLeadOptions {
@@ -322,6 +324,20 @@ export async function convertCrmLead(
     throw new Error('The lead conversion response was incomplete.');
   }
   return { leadId: data.leadId, opportunityId: data.opportunityId };
+}
+
+export async function rejectCrmLead(
+  api: ApiClient,
+  leadId: string,
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<void> {
+  await api.request({
+    path: `/crmLeads/${encodeURIComponent(leadId)}/reject`,
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    signal,
+  });
 }
 
 /** Creates one record through the application's own create endpoint. Empty optional fields are omitted. */
