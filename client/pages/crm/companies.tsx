@@ -1,7 +1,7 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
-import { useState, type ReactElement } from 'react';
-import { useApiClient } from '@nocobase/app-client';
+import { useRef, useState, type ReactElement } from 'react';
+import { createUuid, useApiClient } from '@nocobase/app-client';
 import { DataTable } from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
@@ -36,6 +36,7 @@ export default function CrmCompaniesPage(): ReactElement {
   const { rows, loading, error, reload } =
     useCrmRows<CrmCompany>('crmCompanies');
   const [fetching, setFetching] = useState(false);
+  const lookupSeq = useRef(0);
   const [lookupStatus, setLookupStatus] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
@@ -104,6 +105,11 @@ export default function CrmCompaniesPage(): ReactElement {
                 label: t('crm.edit'),
                 onClick: () => startEdit(company),
               },
+              {
+                key: 'refreshVat',
+                label: t('crm.companies.refreshVat'),
+                onClick: () => void refreshVat(company),
+              },
             ]}
           />
         );
@@ -117,6 +123,7 @@ export default function CrmCompaniesPage(): ReactElement {
       setLookupStatus(t('crm.companies.vatInvalidNip'));
       return;
     }
+    const seq = ++lookupSeq.current;
     setFetching(true);
     setLookupStatus(t('crm.companies.vatFetching'));
     try {
@@ -127,6 +134,7 @@ export default function CrmCompaniesPage(): ReactElement {
         body: JSON.stringify({ nip: normalized }),
       });
       const data = (body)?.data ?? {};
+      if (seq !== lookupSeq.current) return;
       setter({
         name: (data.name as string) ?? '',
         regon: (data.regon as string) ?? '',
@@ -138,9 +146,10 @@ export default function CrmCompaniesPage(): ReactElement {
       });
       setLookupStatus(t('crm.companies.vatEnriched'));
     } catch {
+      if (seq !== lookupSeq.current) return;
       setLookupStatus(t('crm.companies.vatFailed'));
     } finally {
-      setFetching(false);
+      if (seq === lookupSeq.current) setFetching(false);
     }
   };
 
@@ -150,6 +159,20 @@ export default function CrmCompaniesPage(): ReactElement {
     setForm(EMPTY);
     setLookupStatus(null);
     await reload();
+  };
+
+  const refreshVat = async (company: CrmCompany): Promise<void> => {
+    const key = `${Date.now()}.${createUuid()}`;
+    try {
+      await api.request({
+        path: `/crmCompanies/${company.id}/refreshVat`,
+        method: 'POST',
+        headers: { 'Idempotency-Key': key },
+      });
+      await reload();
+    } catch {
+      // ignore
+    }
   };
 
   const submitEdit = async (): Promise<void> => {
@@ -292,6 +315,37 @@ export default function CrmCompaniesPage(): ReactElement {
                 {
                   label: t('crm.companies.address'),
                   value: viewing.address ?? '',
+                },
+                { label: t('crm.companies.nip'), value: viewing.nip ?? '' },
+                { label: t('crm.companies.regon'), value: viewing.regon ?? '' },
+                { label: t('crm.companies.krs'), value: viewing.krs ?? '' },
+                {
+                  label: t('crm.companies.vatStatus'),
+                  value: viewing.vatStatus ?? '',
+                },
+                {
+                  label: t('crm.companies.workingAddress'),
+                  value: viewing.workingAddress ?? '',
+                },
+                {
+                  label: t('crm.companies.residenceAddress'),
+                  value: viewing.residenceAddress ?? '',
+                },
+                {
+                  label: t('crm.companies.vatLookupStatus'),
+                  value: viewing.vatLookupStatus ?? '',
+                },
+                {
+                  label: t('crm.companies.vatLookupDate'),
+                  value: viewing.vatLookupDate ?? '',
+                },
+                {
+                  label: t('crm.companies.vatLookupCompletedAt'),
+                  value: viewing.vatLookupCompletedAt ?? '',
+                },
+                {
+                  label: t('crm.companies.vatRequestId'),
+                  value: viewing.vatRequestId ?? '',
                 },
               ]
             : []

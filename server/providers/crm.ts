@@ -148,7 +148,7 @@ export default class CrmProvider extends ServiceProvider<Application> {
     authz.ui.sections.add({
       name: 'crmWorkflowManagement',
       title: { key: 'settings.workflows.title', ns: '' },
-      parent: 'automation',
+      parent: 'administration',
     });
     authz.ui.place(
       { type: 'settings', id: 'workflow-management' },

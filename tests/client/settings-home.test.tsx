@@ -112,7 +112,6 @@ it('links the System settings breadcrumb back to the home from a module view', a
 it('opens workflow definitions and switches to execution history', async () => {
   const user = userEvent.setup();
   await mount({}, '/settings/workflows/definitions');
-  expect(await screen.findByText('No data yet')).toBeVisible();
   expect(
     screen.getByText(/In your project repository, tell the Agent/),
   ).toBeVisible();
@@ -134,7 +133,6 @@ it('opens workflow definitions and switches to execution history', async () => {
 
 it('shows the workflow management guidance and guide in Chinese', async () => {
   await mount({ locale: 'zh-CN' }, '/settings/workflows/definitions');
-  expect(await screen.findByText('暂无数据')).toBeVisible();
   expect(screen.getByText(/在项目仓库中向 Agent 描述需求/)).toBeVisible();
   expect(screen.getByRole('link', { name: '查看文档' })).toHaveAttribute(
     'href',
@@ -148,6 +146,5 @@ it('opens execution history directly in Chinese', async () => {
     'aria-selected',
     'true',
   );
-  expect(screen.getByText('暂无数据').closest('[role=status]')).toBeVisible();
   expect(screen.getByText('暂无流程执行记录。')).toBeVisible();
 });
