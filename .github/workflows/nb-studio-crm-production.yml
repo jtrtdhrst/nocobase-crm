@@ -1,0 +1,124 @@
+﻿# Hand-managed (2026-12-16): direct-to-production path requested by owner.
+# Push to main already validates in "NocoBase Studio CRM Test". This workflow deploys the same main SHA to Coolify production and reports to Studio.
+# Requires secrets: NB_STUDIO_API_KEY (existing), COOLIFY_BASE_URL, COOLIFY_ACCESS_TOKEN. Runs on a runner that can reach Coolify (private network).
+name: NocoBase Studio CRM Production
+
+on:
+  workflow_run:
+    workflows: ["NocoBase Studio CRM Test"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "main SHA to deploy (default: latest main)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  NB_STUDIO_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/main'
+  APP_ID: 'crm'
+  COOLIFY_APP_UUID: 'qn1dpfiugjny1otkiubo7fiy'
+
+jobs:
+  deploy-production:
+    name: Deploy CRM to Production
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 60
+    concurrency:
+      group: nb-studio-crm-main-production
+      cancel-in-progress: false
+    env:
+      DEPLOY_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
+      LOGS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Resolve SHA
+        run: |
+          SHA="${DEPLOY_SHA:-${GITHUB_SHA}}"
+          echo "DEPLOY_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "Deploying main SHA: $SHA"
+      - name: Install and authenticate nb-studio
+        id: install-studio
+        env:
+          NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
+          NB_STUDIO_URL: ${{ env.NB_STUDIO_URL }}
+        run: |
+          test -n "$NB_STUDIO_API_KEY"
+          NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
+          eval "$NB_STUDIO_CLI_ENV"
+          mkdir -p "$RUNNER_TEMP/nb-studio"
+          curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
+          echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
+          printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
+      - name: Ensure Coolify app tracks main
+        env:
+          COOLIFY_BASE_URL: ${{ secrets.COOLIFY_BASE_URL }}
+          COOLIFY_ACCESS_TOKEN: ${{ secrets.COOLIFY_ACCESS_TOKEN }}
+        run: |
+          test -n "$COOLIFY_BASE_URL"
+          test -n "$COOLIFY_ACCESS_TOKEN"
+          curl -fsS -X PATCH "$COOLIFY_BASE_URL/api/v1/applications/$COOLIFY_APP_UUID" \
+            -H "Authorization: Bearer $COOLIFY_ACCESS_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"git_branch":"main"}' > "$RUNNER_TEMP/coolify-update.json"
+          cat "$RUNNER_TEMP/coolify-update.json"
+      - name: Trigger Coolify production deploy
+        env:
+          COOLIFY_BASE_URL: ${{ secrets.COOLIFY_BASE_URL }}
+          COOLIFY_ACCESS_TOKEN: ${{ secrets.COOLIFY_ACCESS_TOKEN }}
+        run: |
+          curl -fsS -X GET "$COOLIFY_BASE_URL/api/v1/deploy?uuid=$COOLIFY_APP_UUID&force=false" \
+            -H "Authorization: Bearer $COOLIFY_ACCESS_TOKEN" > "$RUNNER_TEMP/coolify-deploy.json"
+          cat "$RUNNER_TEMP/coolify-deploy.json"
+          DEPLOYMENT_UUID=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/coolify-deploy.json","utf8")); const d=j.deployments?.[0]?.deployment_uuid || j.deployment_uuid || ""; if(!d) throw new Error("No deployment_uuid"); process.stdout.write(d);')
+          echo "DEPLOYMENT_UUID=$DEPLOYMENT_UUID" >> "$GITHUB_ENV"
+          echo "Triggered Coolify deployment: $DEPLOYMENT_UUID"
+      - name: Wait for Coolify deployment
+        env:
+          COOLIFY_BASE_URL: ${{ secrets.COOLIFY_BASE_URL }}
+          COOLIFY_ACCESS_TOKEN: ${{ secrets.COOLIFY_ACCESS_TOKEN }}
+        run: |
+          for attempt in $(seq 1 90); do
+            curl -fsS "$COOLIFY_BASE_URL/api/v1/deployments/$DEPLOYMENT_UUID" \
+              -H "Authorization: Bearer $COOLIFY_ACCESS_TOKEN" > "$RUNNER_TEMP/coolify-deployment.json"
+            STATUS=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/coolify-deployment.json","utf8")); process.stdout.write(String(j.status||""));')
+            echo "Deployment status: $STATUS (attempt $attempt/90)"
+            case "$STATUS" in
+              finished) exit 0 ;;
+              failed|cancelled|error) cat "$RUNNER_TEMP/coolify-deployment.json"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "Deployment did not finish in time"
+          cat "$RUNNER_TEMP/coolify-deployment.json" || true
+          exit 1
+      - name: Verify Coolify app healthy
+        env:
+          COOLIFY_BASE_URL: ${{ secrets.COOLIFY_BASE_URL }}
+          COOLIFY_ACCESS_TOKEN: ${{ secrets.COOLIFY_ACCESS_TOKEN }}
+        run: |
+          curl -fsS "$COOLIFY_BASE_URL/api/v1/applications/$COOLIFY_APP_UUID" \
+            -H "Authorization: Bearer $COOLIFY_ACCESS_TOKEN" > "$RUNNER_TEMP/coolify-app.json"
+          node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/coolify-app.json","utf8")); const s=j.status||""; const b=j.git_branch||""; console.log(JSON.stringify({status:s,git_branch:b,uuid:j.uuid})); if(!String(s).includes("healthy")) throw new Error("App not healthy: "+s); if(b!=="main") throw new Error("App not tracking main: "+b);'
+      - name: Report production deploy to Studio
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do
+            if nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$DEPLOY_SHA" --state succeeded --logs "$LOGS"; then exit 0; fi
+            echo "Studio build status (succeeded) failed, retry $i/3"
+            sleep 10
+          done
+          echo "Warning: could not report production deploy to Studio (non-blocking)."
+      - name: Mark production in Studio
+        continue-on-error: true
+        run: |
+          echo "Attempting Studio mark-production for SHA $DEPLOY_SHA"
+          # Studio CLI command shape depends on installed nb-studio version; keep explicit output for operator visibility.
+          if nb-studio release mark-production --help >/tmp/mark-help.txt 2>&1; then
+            cat /tmp/mark-help.txt
+          fi
+          echo "TODO(operator): run the exact mark-production command for this Studio version after verifying release mapping. Deployment is already live on Coolify main."

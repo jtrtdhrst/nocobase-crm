@@ -14,8 +14,8 @@ The delivery pipeline is Issue → PR → CI → Review → Merge → Staging �
 | Staging deploy | Push to `main` runs `.github/workflows/nb-studio-crm-test.yml`: `Test and build CRM` (typecheck, test, build `--tar`), then `Deploy CRM to Test` deploys `storage/exports/dist.tar.gz` to app `crm`, environment `test`, only when runtime files changed | GitHub Actions + `nb-studio deploy` |
 | Lead Agent model routing | First-choice enabled agent, fallback after 120 s, delegation queue timeout 600 s | `nb-studio project-manager get/update` |
 | Runner diagnosis | `nocobase-runner status/logs --run <run-id>`; a stuck worker is stopped by server-side release, never by killing the worker process | WSL runner (`~/.local/bin/nocobase-runner`) |
-| Release | `v*` tag on a verified `main` commit and the artifact built from the same SHA (CI artifact `crm-test-<sha>`, retention 1 day, or local `pnpm build --target linux-x64 --node-version 24 --tar`) | git tags + GitHub Actions |
-| Production | Coolify app `nocobase-v3-beta` rebuilds from git source `https://github.com/jtrtdhrst/nocobase-crm` at the release tag (dockerfile build pack, port 13000, health check `/main/api/healthz`). After verification, record the deployed release with `nb-studio release mark-production`; recording marks the release as production in Studio and never deploys by itself | Coolify + `nb-studio release` |
+| Release / Production deploy | After `NocoBase Studio CRM Test` succeeds on `main`, workflow `NocoBase Studio CRM Production` (self-hosted runner with Coolify network access) sets Coolify `nocobase-v3-beta` to track `main`, triggers deploy, waits for healthy state, then reports to Studio. This removes the manual tag/switch step. | `.github/workflows/nb-studio-crm-production.yml` + Coolify API + `nb-studio` |
+| Production record | After verification, record the deployed release with `nb-studio release mark-production`; recording marks the release as production in Studio and never deploys by itself. Until mark-production is automated with the exact CLI shape for this Studio version, the UI pending-release state may lag behind the live runtime. | `nb-studio release` |
 
 ## Environments
 
