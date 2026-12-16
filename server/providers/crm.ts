@@ -117,10 +117,13 @@ export default class CrmProvider extends ServiceProvider<Application> {
           languagePolicy: 'English',
           variables: [{ name: 'title', description: 'Lead subject' }],
           channels: { 'in-app': 'required' },
-          content: ({ data }) => ({
-            title: 'Review new lead',
-            body: `Mail captured: ${String((data as { title?: string }).title ?? 'Untitled')}`,
-          }),
+          content: ({ data }) => {
+            const title = typeof data.title === 'string' ? data.title : 'Untitled';
+            return {
+              title: 'Review new lead',
+              body: `Mail captured: ${title}`,
+            };
+          },
           sample: { title: 'Request for a quotation' },
         });
     }
