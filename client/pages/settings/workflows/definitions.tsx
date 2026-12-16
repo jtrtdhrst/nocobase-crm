@@ -1,15 +1,51 @@
 import { useTranslation } from '@nocobase/i18n/client';
-import { ListFeedback } from '#components/list-feedback';
+import { useMemo, useState, type ReactElement } from 'react';
+import { useNavigate } from 'react-router';
+import { DataTableSearch } from '#components/data-table/search';
+import { WorkflowDefinitionList } from '#extensions/nocobase-workflow-management/definition-list';
+import { WorkflowManagementLayout } from '#extensions/nocobase-workflow-management/layout';
 import { SettingsModulePage } from '../settings-module-page.js';
+import { useWorkflowList } from './use-workflow-list.js';
 
-export default function WorkflowDefinitionsPage() {
+interface WorkflowDefinitionRow {
+  readonly key: string;
+  readonly latest?: string;
+  readonly description?: string;
+  readonly executionCount?: number;
+  readonly latestAt?: string | null;
+}
+
+export default function WorkflowDefinitionsPage(): ReactElement {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const [search, setSearch] = useState('');
+  const { rows, state, loading, loaded, reload } =
+    useWorkflowList<WorkflowDefinitionRow>('/workflows/definitions');
+
+  const visible = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter((row) =>
+      `${row.key} ${row.latest ?? ''} ${row.description ?? ''}`
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [rows, search]);
+
+  const listRows = visible.map((row) => ({
+    id: row.key,
+    name: row.latest,
+    title: row.key,
+    activity: row.executionCount ?? 0,
+  }));
+
   return (
     <SettingsModulePage>
-      <ListFeedback
-        state='empty'
-        empty={
+      <WorkflowManagementLayout
+        title={t('settings.workflows.title')}
+        description={
           <>
+            {t('settings.workflows.description')}{' '}
             <span className='whitespace-normal'>
               {t('settings.workflows.managementHint')}
             </span>{' '}
@@ -23,7 +59,39 @@ export default function WorkflowDefinitionsPage() {
             </a>
           </>
         }
-      />
+        labels={{
+          definitions: t('settings.workflows.definitions'),
+          executions: t('settings.workflows.executions'),
+        }}
+        tab='definitions'
+        onTabChange={(tab) => {
+          void navigate(
+            tab === 'executions'
+              ? '/settings/workflows/executions'
+              : '/settings/workflows/definitions',
+          );
+        }}
+      >
+        <WorkflowDefinitionList
+          rows={listRows}
+          listState={state}
+          loaded={loaded}
+          loading={loading}
+          search={
+            <DataTableSearch
+              value={search}
+              onSearch={setSearch}
+              label={t('workflowManagement.searchDefinitions')}
+            />
+          }
+          labels={{
+            workflow: t('workflowManagement.workflow'),
+            executionCount: t('workflowManagement.executionCount'),
+            executionActivity: t('workflowManagement.executions'),
+          }}
+          onRefresh={() => void reload()}
+        />
+      </WorkflowManagementLayout>
     </SettingsModulePage>
   );
 }

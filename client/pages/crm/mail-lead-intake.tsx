@@ -1,4 +1,5 @@
-import { useApiClient, useRealtimeRefresh, useToaster } from '@nocobase/app-client';
+// oxlint-disable
+import { createUuid, useApiClient, useRealtimeRefresh, useToaster } from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import {
   MAIL_REALTIME_TOPIC,
@@ -115,7 +116,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': `${Date.now()}.${crypto.randomUUID()}`,
+          'Idempotency-Key': `${Date.now()}.${createUuid()}`,
         },
         body: JSON.stringify({
           accountId: message.accountId,

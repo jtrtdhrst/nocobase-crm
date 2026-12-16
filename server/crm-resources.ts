@@ -19,10 +19,72 @@ const companyData = defineDatabasePermission((p) =>
       'email',
       'address',
       'ownerId',
+      'nip',
+      'regon',
+      'krs',
+      'vatStatus',
+      'workingAddress',
+      'residenceAddress',
+      'vatLookupStatus',
+      'vatLookupStatusChangedAt',
+      'vatLookupDate',
+      'vatLookupCompletedAt',
+      'vatRequestId',
+      'vatLookupError',
     ])
-    .create(['name', 'industry', 'website', 'phone', 'email', 'address'])
-    .update(['name', 'industry', 'website', 'phone', 'email', 'address'])
+    .create([
+      'name',
+      'industry',
+      'website',
+      'phone',
+      'email',
+      'address',
+      'nip',
+      'regon',
+      'krs',
+      'vatStatus',
+      'workingAddress',
+      'residenceAddress',
+      // Private server-maintained fields. The custom company endpoints accept
+      // neither field from clients; they are excluded from the read grant.
+      'vatLookupSnapshot',
+      'vatLookupManualFields',
+    ])
+    .update([
+      'name',
+      'industry',
+      'website',
+      'phone',
+      'email',
+      'address',
+      'nip',
+      'regon',
+      'krs',
+      'vatStatus',
+      'workingAddress',
+      'residenceAddress',
+      'vatLookupSnapshot',
+      'vatLookupManualFields',
+    ])
     .delete(),
+);
+
+const companyVatLookupData = defineDatabasePermission((p) =>
+  p
+    .collection('crmCompanies')
+    .read([
+      'id',
+      'name',
+      'nip',
+      'regon',
+      'krs',
+      'vatStatus',
+      'workingAddress',
+      'residenceAddress',
+      'vatLookupStatus',
+      'vatLookupSnapshot',
+      'vatLookupManualFields',
+    ]),
 );
 
 const companyPickerData = defineDatabasePermission((p) =>
@@ -199,6 +261,11 @@ export const companyResource = defineCompositeResource(
       )
       .action('edit', (action) =>
         action.title('Edit').grant('companies', companyData),
+      )
+      .action('refreshVat', (action) =>
+        action
+          .title('Refresh VAT data')
+          .grant('companies', companyVatLookupData),
       )
       .action('delete', (action) =>
         action.title('Delete').grant('companies', companyData),
