@@ -24,6 +24,10 @@ import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/se
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import {
+  PrivacyGuardDeniedError,
+  aiDataPrivacyGuardServiceToken,
+} from '@nocobase/app-plugin-ai-data-privacy-guard/server/tokens';
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
 
 const Key = z.string().min(50).max(50).meta({ 'x-idempotency': true });
@@ -170,6 +174,53 @@ function allowServerGeneratedCreateFields(
   };
 }
 
+/**
+ * Agent-facing reads pass through the AI Data Privacy Guard before any value
+ * reaches a model. The guard narrows the caller's own authorization policy;
+ * it never widens it. If the guard is not registered, agent reads fail closed
+ * instead of returning raw rows. Human CRUD under `/crm*` is unchanged.
+ */
+async function guardForAgentRead(
+  container: Application['container'],
+  collection: string,
+  rows: readonly Record<string, unknown>[],
+  actorUserId: string,
+  toolId: string,
+): Promise<Record<string, unknown>[]> {
+  if (!container.has(aiDataPrivacyGuardServiceToken)) {
+    throw new ApiError({
+      status: 'PERMISSION_DENIED',
+      reason: 'AI_PRIVACY_DENIED',
+      domain: 'aiPrivacyGuard',
+      message: 'AI privacy guard denied this request.',
+    });
+  }
+  try {
+    const result = await container
+      .resolve(aiDataPrivacyGuardServiceToken)
+      .sanitizeRecords({
+        collection,
+        records: rows,
+        context: {
+          actorUserId,
+          toolId,
+          correlationId: crypto.randomUUID(),
+        },
+      });
+    return [...result.records];
+  } catch (error) {
+    if (error instanceof PrivacyGuardDeniedError) {
+      throw new ApiError({
+        status: 'PERMISSION_DENIED',
+        reason: 'AI_PRIVACY_DENIED',
+        domain: 'aiPrivacyGuard',
+        message: 'AI privacy guard denied this request.',
+      });
+    }
+    throw error;
+  }
+}
+
 function denied(): never {
   throw new ApiError({
     status: 'NOT_FOUND',
@@ -249,7 +300,14 @@ export default defineApiRoutes(async (app: Application) => {
           limit,
           offset,
         });
-        return c.json({ data: rows });
+        const guarded = await guardForAgentRead(
+          app.container,
+          table,
+          rows as Record<string, unknown>[],
+          String(c.get('auth')!.user.id),
+          `crmAgent.${entity.path}.list`,
+        );
+        return c.json({ data: guarded });
       },
     );
 
@@ -266,7 +324,14 @@ export default defineApiRoutes(async (app: Application) => {
           filter: { id },
         });
         if (!row) denied();
-        return c.json({ data: row });
+        const guarded = await guardForAgentRead(
+          app.container,
+          table,
+          [row as Record<string, unknown>],
+          String(c.get('auth')!.user.id),
+          `crmAgent.${entity.path}.get`,
+        );
+        return c.json({ data: guarded[0] });
       },
     );
 

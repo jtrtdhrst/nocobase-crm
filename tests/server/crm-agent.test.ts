@@ -103,9 +103,12 @@ test('Action CRM company commands create, read, edit and delete scoped records',
 
   const detail = await editor.fetch(`/crmAgent/companies/${created.data.id}`);
   expect(detail.status).toBe(200);
+  // Agent-facing reads are redacted by the AI Data Privacy Guard: the
+  // company name is classified REDACT for AI, so the updated raw name must
+  // not cross to the agent (the human `/crmCompanies` read still shows it).
   expect(
     ((await detail.json()) as { data: { name: string } }).data.name,
-  ).toBe('Action updated company');
+  ).toBe('[REDACTED]');
 
   const entityScenarios = [
     {

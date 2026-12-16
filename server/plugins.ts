@@ -26,6 +26,7 @@ import knowledge from '@nocobase/app-plugin-knowledge/server';
 import notificationWebPush from '@nocobase/app-plugin-notification-web-push/server';
 import tableViews from '@nocobase/app-plugin-table-views/server';
 import verification from '@nocobase/app-plugin-verification/server';
+import aiDataPrivacyGuard from '@nocobase/app-plugin-ai-data-privacy-guard/server';
 
 const serverPlugins: AppServerPlugins = defineServerPlugins([
   concurrency,
@@ -52,6 +53,7 @@ const serverPlugins: AppServerPlugins = defineServerPlugins([
   notificationWebPush,
   tableViews,
   verification,
+  aiDataPrivacyGuard,
 ]);
 
 export default serverPlugins;
