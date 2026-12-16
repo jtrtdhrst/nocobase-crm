@@ -7,6 +7,7 @@ This document describes the application-owned server boundaries. It is intention
 - `server/routes/index.ts` mounts the application's HTTP route modules.
 - `server/routes/crm.ts` is the CRM composition root: it mounts authentication middleware, declares repository route policies, registers domain route modules, and installs the API error boundary.
 - `server/routes/crm/leads.ts` owns lead creation/editing, Mail inbox capture, task linking, and lead decisions.
+- `server/routes/crm/task-time.ts` owns task time totals and the private time-entry API, including its `trackTime` authorization boundary.
 - `server/routes/crm/company-vat.ts` owns company creation, updates, VAT registry preview/refresh, and the associated VAT lifecycle orchestration.
 - `server/routes/crm/shared.ts` contains shared authorization and repository-policy helpers, the common idempotency-header schema, and CRM OpenAPI response metadata.
 - `server/routes/crm-agent.ts` is the separate API surface for agent callers; it must not be treated as an alternate path around CRM authorization or AI privacy policies.
@@ -22,6 +23,12 @@ Keep domain-specific schemas and external-service translation close to the route
 4. Keep multi-record business changes in one database transaction. A related-record visibility check must use the same transaction when it protects a write.
 5. Server-generated fields may be added to a repository policy only for the specific write that owns them. Never expose internal lifecycle snapshots or VAT lookup bookkeeping in ordinary company reads.
 6. Lifecycle state changes go through the lifecycle runtime. Do not write lifecycle-managed state or version columns directly from a route.
+
+## Task time boundary
+
+Task time entries are private user records. Their API requires the `trackTime` permission for both the task and time-entry repositories; list responses are scoped to a visible task, and the endpoints are explicitly opted out of agent reads. The totals endpoint first enumerates tasks visible under the caller's task policy and aggregates time only for those task IDs.
+
+A new entry derives its duration on the server from the submitted timestamps and rejects intervals shorter than one second. The idempotency key is bound to the authenticated application user and task operation. Replay authorization checks that the original task remains visible. Keep the task visibility check and entry creation in the same transaction.
 
 ## Lead workflow boundary
 
@@ -45,7 +52,7 @@ Run the repository checks from the project root:
 
 ```sh
 pnpm typecheck
-pnpm test -- tests/server/crm-leads.test.ts tests/server/crm-mail-intake.test.ts tests/server/company-vat.test.ts tests/server/company-vat-lifecycle.test.ts tests/server/vat-registry.test.ts
+pnpm test -- tests/server/crm-leads.test.ts tests/server/crm-mail-intake.test.ts tests/server/crm-task-time-entries.test.ts tests/server/company-vat.test.ts tests/server/company-vat-lifecycle.test.ts tests/server/vat-registry.test.ts
 pnpm lint
 pnpm format:check
 ```
