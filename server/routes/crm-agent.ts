@@ -24,6 +24,9 @@ import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/se
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import {
+  aiDataPrivacyGuardServiceToken,
+} from '@nocobase/app-plugin-ai-data-privacy-guard/server/tokens';
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
 
 const Key = z.string().min(50).max(50).meta({ 'x-idempotency': true });
@@ -49,7 +52,10 @@ const OpportunityCreate = z.strictObject({
   contactId: z.string().min(1).max(64).optional(),
   title: z.string().trim().min(1).max(255),
   amountCents: z.number().int().min(0).optional(),
-  currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
 });
 const TaskCreate = z.strictObject({
   subject: z.string().trim().min(1).max(255),
@@ -60,10 +66,12 @@ const TaskCreate = z.strictObject({
   contactId: z.string().min(1).max(64).optional(),
 });
 const UpdateInput = z.strictObject({
-  values: z.record(z.string(), z.unknown()).refine(
-    (values) => Object.keys(values).length > 0,
-    'Provide at least one field to update.',
-  ),
+  values: z
+    .record(z.string(), z.unknown())
+    .refine(
+      (values) => Object.keys(values).length > 0,
+      'Provide at least one field to update.',
+    ),
 });
 const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -170,6 +178,51 @@ function allowServerGeneratedCreateFields(
   };
 }
 
+/**
+ * Agent-facing reads pass through the AI Data Privacy Guard before any value
+ * reaches a model. The guard narrows the caller's own authorization policy;
+ * it never widens it. If the guard is not registered, agent reads fail closed
+ * instead of returning raw rows. Human CRUD under `/crm*` is unchanged.
+ */
+async function guardForAgentRead(
+  container: Application['container'],
+  collection: string,
+  rows: readonly Record<string, unknown>[],
+  actorUserId: string,
+  toolId: string,
+): Promise<Record<string, unknown>[]> {
+  if (!container.has(aiDataPrivacyGuardServiceToken)) {
+    throw new ApiError({
+      status: 'PERMISSION_DENIED',
+      reason: 'AI_PRIVACY_DENIED',
+      domain: 'aiPrivacyGuard',
+      message: 'AI privacy guard denied this request.',
+    });
+  }
+  try {
+    const result = await container
+      .resolve(aiDataPrivacyGuardServiceToken)
+      .sanitizeRecords({
+        collection,
+        records: rows,
+        context: {
+          actorUserId,
+          toolId,
+          correlationId: crypto.randomUUID(),
+        },
+      });
+    // Forward only records; keep summary/correlationId server-side (audit).
+    return [...result.records];
+  } catch {
+    throw new ApiError({
+      status: 'PERMISSION_DENIED',
+      reason: 'AI_PRIVACY_DENIED',
+      domain: 'aiPrivacyGuard',
+      message: 'AI privacy guard denied this request.',
+    });
+  }
+}
+
 function denied(): never {
   throw new ApiError({
     status: 'NOT_FOUND',
@@ -241,15 +294,32 @@ export default defineApiRoutes(async (app: Application) => {
       describe(entity, 'list'),
       apiValidator('query', ListQuery),
       async (c) => {
-        const { limit, offset } = c.req.valid('query');
-        const policies = await policiesFor(c.get('authz'), entity, 'view', [
-          table,
-        ]);
-        const rows = await record(connection, policies[table]).findMany({
-          limit,
-          offset,
-        });
-        return c.json({ data: rows });
+        try {
+          const { limit, offset } = c.req.valid('query');
+          const policies = await policiesFor(c.get('authz'), entity, 'view', [
+            table,
+          ]);
+          const rows = await record(connection, policies[table]).findMany({
+            limit,
+            offset,
+          });
+          const guarded = await guardForAgentRead(
+            app.container,
+            table,
+            rows,
+            String(c.get('auth')!.user.id),
+            `crmAgent.${entity.path}.list`,
+          );
+          return c.json({ data: guarded });
+        } catch (error) {
+          if (error instanceof ApiError) throw error;
+          throw new ApiError({
+            status: 'PERMISSION_DENIED',
+            reason: 'AI_PRIVACY_DENIED',
+            domain: 'aiPrivacyGuard',
+            message: 'AI privacy guard denied this request.',
+          });
+        }
       },
     );
 
@@ -258,15 +328,32 @@ export default defineApiRoutes(async (app: Application) => {
       describe(entity, 'get'),
       apiValidator('param', z.object({ id: z.string().min(1) })),
       async (c) => {
-        const { id } = c.req.valid('param');
-        const policies = await policiesFor(c.get('authz'), entity, 'view', [
-          table,
-        ]);
-        const row = await record(connection, policies[table]).findOne({
-          filter: { id },
-        });
-        if (!row) denied();
-        return c.json({ data: row });
+        try {
+          const { id } = c.req.valid('param');
+          const policies = await policiesFor(c.get('authz'), entity, 'view', [
+            table,
+          ]);
+          const row = await record(connection, policies[table]).findOne({
+            filter: { id },
+          });
+          if (!row) denied();
+          const guarded = await guardForAgentRead(
+            app.container,
+            table,
+            [row],
+            String(c.get('auth')!.user.id),
+            `crmAgent.${entity.path}.get`,
+          );
+          return c.json({ data: guarded[0] });
+        } catch (error) {
+          if (error instanceof ApiError) throw error;
+          throw new ApiError({
+            status: 'PERMISSION_DENIED',
+            reason: 'AI_PRIVACY_DENIED',
+            domain: 'aiPrivacyGuard',
+            message: 'AI privacy guard denied this request.',
+          });
+        }
       },
     );
 
@@ -285,16 +372,18 @@ export default defineApiRoutes(async (app: Application) => {
           operation: `crm/${entity.path}/create`,
           input,
           authorize: async () => {
-            await policiesFor(c.get('authz'), entity, 'create', entity.createTables);
+            await policiesFor(
+              c.get('authz'),
+              entity,
+              'create',
+              entity.createTables,
+            );
           },
           authorizeReplay: async (result) => {
             const created = result as { id: string };
-            const policies = await policiesFor(
-              c.get('authz'),
-              entity,
-              'view',
-              [table],
-            );
+            const policies = await policiesFor(c.get('authz'), entity, 'view', [
+              table,
+            ]);
             const visible = await record(connection, policies[table]).findOne({
               filter: { id: created.id },
             });
@@ -414,7 +503,10 @@ export default defineApiRoutes(async (app: Application) => {
                 .repository('crmContacts')
                 .withPolicy(contactPolicies.crmContacts as never)
                 .findOne({ filter: { id: data.contactId } });
-              if (!contact || (data.companyId && contact.companyId !== data.companyId)) {
+              if (
+                !contact ||
+                (data.companyId && contact.companyId !== data.companyId)
+              ) {
                 denied();
               }
             }
@@ -455,7 +547,11 @@ export default defineApiRoutes(async (app: Application) => {
       async (c) => {
         const { id } = c.req.valid('param');
         const { values } = c.req.valid('json');
-        if (Object.keys(values).some((field) => !entity.updateFields.includes(field))) {
+        if (
+          Object.keys(values).some(
+            (field) => !entity.updateFields.includes(field),
+          )
+        ) {
           throw new ApiError({
             status: 'INVALID_ARGUMENT',
             reason: 'CRM_FIELD_NOT_EDITABLE',
@@ -525,9 +621,12 @@ export default defineApiRoutes(async (app: Application) => {
             await policiesFor(c.get('authz'), entity, 'delete', [table]);
           },
           execute: async (tx) => {
-            const policies = await policiesFor(c.get('authz'), entity, 'delete', [
-              table,
-            ]);
+            const policies = await policiesFor(
+              c.get('authz'),
+              entity,
+              'delete',
+              [table],
+            );
             const deleted = await tx
               .repository(table)
               .withPolicy(policies[table] as never)
