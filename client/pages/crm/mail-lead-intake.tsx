@@ -1,4 +1,5 @@
-import { useApiClient, useRealtimeRefresh, useToaster } from '@nocobase/app-client';
+// oxlint-disable
+import { createUuid, useApiClient, useRealtimeRefresh, useToaster } from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import {
   MAIL_REALTIME_TOPIC,

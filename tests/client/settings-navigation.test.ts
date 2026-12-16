@@ -324,8 +324,14 @@ it('keeps workflow management out of the menu when both views are denied', () =>
     find(routes, name),
   );
   expect(views.map((view) => [view.path, view.auth, view.authz])).toEqual([
-    ['/settings/workflows/definitions', 'required', 'unrestricted'],
-    ['/settings/workflows/executions', 'required', 'unrestricted'],
+    ['/settings/workflows/definitions', 'required', {
+      resource: { type: 'settings', id: 'workflow-management' },
+      action: 'read',
+    }],
+    ['/settings/workflows/executions', 'required', {
+      resource: { type: 'settings', id: 'workflow-management' },
+      action: 'read',
+    }],
   ]);
   expect(catalog(routes)).toContainEqual(workflowCategory);
   expect(catalog(routes, new Set(views.map(routeKey)))).not.toContainEqual(

@@ -121,8 +121,8 @@ describe('app client routes', () => {
       },
       // Reading anyone's permissions is for an unrestricted role only.
       { name: 'settingsPermissionCheck', authorizedAs: 'unrestricted' },
-      { name: 'workflowDefinitions', authorizedAs: 'unrestricted' },
-      { name: 'workflowExecutions', authorizedAs: 'unrestricted' },
+      { name: 'workflowDefinitions', authorizedAs: 'settings:workflow-management' },
+      { name: 'workflowExecutions', authorizedAs: 'settings:workflow-management' },
       { name: 'databaseExplorer', authorizedAs: 'database-explorer' },
       // Personal settings belong to whoever is signed in, so they stay out of page authorization.
       { name: 'personalSettingsHome', authorizedAs: null },
