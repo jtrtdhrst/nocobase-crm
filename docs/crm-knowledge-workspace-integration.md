@@ -6,7 +6,7 @@ This file is the documentation to add to the CRM Knowledge tab (`/crm/knowledge`
 
 ### Przestrzeń robocza CRM
 
-- Menu boczne prowadzi do modułów: Firmy, Kontakty, Szanse sprzedaży (lista, tablica kanban i skrzynka leadów) oraz Zadania. Strony CRM zajmują pełną szerokość i korzystają z tych samych komponentów shadcn/ui oraz motywu co reszta aplikacji.
+- Menu boczne prowadzi do modułów: Firmy, Kontakty, Szanse sprzedaży (lista, tablica kanban i skrzynka leadów), Zadania, Mail i Knowledge. Widok szans korzysta z pełnej szerokości okna, a wszystkie strony CRM używają tych samych komponentów shadcn/ui i motywu co reszta aplikacji.
 - Szanse sprzedaży otwierają się domyślnie jako tablica kanban: kolumna na etap, liczba szans i suma wartości na etapie (każda waluta osobno), wyszukiwanie, filtr „Moje szanse” i planowana data zamknięcia (data przeterminowana jest wyróżniona). Można przełączyć na listę, przeciągać karty między etapami, zmienić etap z karty i otworzyć podgląd szansy.
 - Skrzynka leadów: zsynchronizowane wiadomości z natywnego modułu Mail są widoczne w aplikacji, a lead powstaje dopiero po zatwierdzeniu przez człowieka. Lead przechowuje nadawcę i datę wiadomości oraz link do oryginalnego maila. Można dodać lub zmienić etykiety, utworzyć albo podlinkować zadanie, odrzucić leada i przekonwertować go do szansy sprzedaży (konwersja wymaga przypisanej firmy).
 - Wspólny kontekst klienta: firma i kontakt są wybierane przy leadzie, szansie i zadaniu, a te same rekordy są widoczne w widokach firm, kontaktów, leadów, szans i zadań. Każdy odczyt i zapis sprawdza uprawnienia osoby, łącznie z scope uprawnień i dostępem do powiązanych obiektów.
@@ -17,7 +17,7 @@ This file is the documentation to add to the CRM Knowledge tab (`/crm/knowledge`
 
 ## PRD delta (append to the PRD file in the Knowledge tab)
 
-- Przestrzeń robocza: jeden spójny interfejs CRM (menu boczne, pełna szerokość, wspólne komponenty) z modułami Firmy, Kontakty, Szanse sprzedaży z listą/kanbanem/skrzynką leadów i Zadania.
+- Przestrzeń robocza: jeden spójny interfejs CRM (menu boczne, wspólne komponenty) z modułami Firmy, Kontakty, Szanse sprzedaży z listą/kanbanem/skrzynką leadów i Zadania; widok szans zajmuje pełną szerokość.
 - Pipeline: domyślny widok kanban, liczba i suma wartości na etapie osobno dla każdej waluty, wyszukiwanie, filtr moich szans, priorytet planowanej daty zamknięcia, przejścia etapów i podgląd szansy.
 - Skrzynka: mail → lead po zatwierdzeniu przez człowieka → przegląd (nadawca, data, link do maila, etykiety) → zatwierdzenie (konwersja) albo odrzucenie → zadania powiązane z leadem.
 - Kontekst klienta: firma i kontakt są wspólne dla leada, szansy i zadania; widoczność zależy od uprawnień.
