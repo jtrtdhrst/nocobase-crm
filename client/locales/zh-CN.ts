@@ -176,6 +176,15 @@ const zhCN: AppResource = {
       convert: '转换为商机',
       convertDisabled: '请先选择组织再转换。',
       conversionCreated: '已根据线索创建商机。',
+      reject: '拒绝线索',
+      rejecting: '正在拒绝…',
+      rejected: '线索已拒绝。',
+      rejectionFailed: '无法拒绝该线索。',
+      rejectedState: '已拒绝',
+      sourceSender: '发件人',
+      sourceReceivedAt: '接收时间',
+      sourceMessage: '来源邮件',
+      openOriginalMail: '打开原始邮件',
       conversionFailed: '无法转换此线索。',
       notFound: '找不到此线索。',
       relatedUnavailable: '您的角色无法查看关联任务。',
@@ -205,6 +214,12 @@ const zhCN: AppResource = {
       saveUncertain: '保存结果尚未确定。请重试以确认结果。',
       retry: '重试',
       close: '关闭',
+    },
+    inbox: {
+      leadReviewLabel: '线索审核',
+      leadOutcomeConverted: '已转机会',
+      leadOutcomeRejected: '已拒绝',
+      alreadyDecided: '已处理。',
     },
     permissions: {
       companies: {

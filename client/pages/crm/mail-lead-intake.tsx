@@ -7,7 +7,7 @@ import {
   useMailClient,
   type MailMessageSummary,
 } from '@nocobase/app-plugin-mail/client';
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonVariants } from '#components/ui/button';
 import type { CrmLead } from './model.js';
@@ -49,7 +49,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         }),
       ]);
       setAccounts(connected.length);
-      setMessages(page.items.filter((message) => !message.draft && Boolean(message.from?.address)));
+      setMessages(page.items.filter((message) => !message.draft && Boolean(message.from?.address) && !message.folderIds.includes(MAIL_VIRTUAL_FOLDER_IDS.junk)));
       setNextCursor(page.nextCursor);
       setError(null);
     } catch (cause) {
@@ -59,9 +59,11 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
     }
   }, [mail]);
 
+  /* oxlint-disable react/set-state-in-effect */
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  /* oxlint-enable react/set-state-in-effect */
 
   // Use Mail's own user-scoped synchronization events and reconnect recovery.
   // No application poller or duplicate message storage.
@@ -82,7 +84,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
           ...old,
           ...page.items.filter((message) => {
             const key = `${message.accountId}:${message.id}`;
-            return !message.draft && Boolean(message.from?.address) && !seen.has(key);
+            return !message.draft && Boolean(message.from?.address) && !message.folderIds.includes(MAIL_VIRTUAL_FOLDER_IDS.junk) && !seen.has(key);
           }),
         ];
       });
@@ -106,8 +108,8 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
     });
   }, [captured, leads, messages]);
 
-  const capture = async (message: MailMessageSummary): Promise<void> => {
-    if (busy) return;
+  const capture = useCallback(async (message: MailMessageSummary): Promise<boolean> => {
+    if (busy) return false;
     const key = `${message.accountId}:${message.id}`;
     setBusy(key);
     try {
@@ -126,15 +128,43 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
       setCaptured((old) => new Set([...old, key]));
       await onCaptured();
       toaster.show({ type: 'success', title: 'Email captured as a lead. Review it before conversion.' });
+      return true;
     } catch (cause) {
       toaster.show({
         type: 'error',
         title: cause instanceof Error ? cause.message : 'Failed to capture message.',
       });
+      return false;
     } finally {
       setBusy(null);
     }
-  };
+  }, [api, busy, onCaptured, toaster]);
+
+  const autoCapturedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!canCreate || loading || error || pending.length === 0) return;
+    const candidates = pending.filter((message) => {
+      const key = `${message.accountId}:${message.id}`;
+      return !autoCapturedRef.current.has(key);
+    });
+    if (candidates.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      for (const message of candidates) {
+        if (cancelled) break;
+        const capturedNow = await capture(message);
+        if (cancelled) break;
+        // A message is marked auto-captured only when its capture
+        // succeeded, so a transient failure is retried later.
+        if (capturedNow) {
+          autoCapturedRef.current.add(`${message.accountId}:${message.id}`);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [canCreate, capture, error, loading, pending]);
 
   return (
     <section className='space-y-3 rounded-lg border p-4' aria-label='Incoming email leads'>
