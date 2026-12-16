@@ -27,3 +27,8 @@ pnpm build --target linux-x64 --node-version 24 --tar
 
 The archive is written to `storage/exports/dist.tar.gz`. Upload it using the
 Studio deployment guide and a full commit SHA from this repository.
+
+## Architecture
+
+See [backend architecture](docs/backend-architecture.md) for server route boundaries,
+authorization rules, and mutation invariants.
