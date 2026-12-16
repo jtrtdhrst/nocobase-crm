@@ -67,6 +67,7 @@ export function AppLayout({
 
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const inCrm = pathname.startsWith('/crm/');
   // The router already gathers settings pages under the Settings group; a layout given the registered routes does too.
   const routes = useMemo(() => withSettingsShell(registered), [registered]);
   const { items, denied, loading } = useRouteNavigation(routes);
@@ -167,8 +168,12 @@ export function AppLayout({
               {/* The content row: the page, and beside it the asides plugins register (such as the Agent panel),
             which take the width they need while the page narrows. */}
               <div className='relative flex min-h-0 flex-1'>
-                <main className='app-brand-surface relative isolate min-h-0 min-w-0 flex-1 overflow-hidden'>
-                  <BrandWatermark className='-z-10' />
+                <main
+                  className={inCrm
+                    ? 'relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-background'
+                    : 'app-brand-surface relative isolate min-h-0 min-w-0 flex-1 overflow-hidden'}
+                >
+                  {!inCrm ? <BrandWatermark className='-z-10' /> : null}
                   {/* main only positions; the page scrolls in here, so a child page layer laid over main is neither
             moved by the page's scrolling nor stretched by its height. */}
                   <div className='h-full overflow-y-auto'>

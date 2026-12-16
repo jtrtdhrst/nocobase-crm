@@ -79,6 +79,7 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     authz: 'skip',
     componentLoader: () => import('./pages/crm/opportunities.js'),
     name: 'crmOpportunities',
+    layout: 'fullWidth',
     navigation: { title: 'navigation.crmOpportunities', icon: Target },
     path: '/crm/opportunities',
     children: [
