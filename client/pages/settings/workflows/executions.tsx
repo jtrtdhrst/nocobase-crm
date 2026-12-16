@@ -1,15 +1,12 @@
-// Reuse client/extensions/nocobase-workflow-management/* and client/components/lifecycle-diagram
-import { useApiClient } from '@nocobase/app-client';
 import { useTranslation } from '@nocobase/i18n/client';
-import { LifecycleDiagram } from '#components/lifecycle-diagram';
-import { ListFeedback } from '#components/list-feedback';
-import { SettingsModulePage } from '../settings-module-page.js';
-import { WorkflowManagementLayout } from '#extensions/nocobase-workflow-management/layout';
-import { WorkflowDefinitionList } from '#extensions/nocobase-workflow-management/definition-list';
+import { useState, type ReactElement } from 'react';
+import { useNavigate } from 'react-router';
 import { WorkflowExecutionList } from '#extensions/nocobase-workflow-management/execution-list';
-import { WorkflowExecutionDetail } from '#extensions/nocobase-workflow-management/execution-detail';
-import { WorkflowVersionSelect } from '#extensions/nocobase-workflow-management/version-select';
-import { useEffect, useState, type ReactElement } from 'react';
+import { WorkflowManagementLayout } from '#extensions/nocobase-workflow-management/layout';
+import { SettingsModulePage } from '../settings-module-page.js';
+import { useWorkflowList } from './use-workflow-list.js';
+
+const PAGE_SIZE = 20;
 
 interface WorkflowExecutionRow {
   readonly id: string;
@@ -24,35 +21,16 @@ interface WorkflowExecutionRow {
 
 export default function WorkflowExecutionsPage(): ReactElement {
   const { t } = useTranslation();
-  const api = useApiClient();
-  const [rows, setRows] = useState<WorkflowExecutionRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loaded, setLoaded] = useState(false);
+  const navigate = useNavigate();
+  const [page, setPage] = useState(1);
+  const [order, setOrder] = useState<'newest' | 'oldest'>('newest');
+  const { rows, meta, state, loading, loaded, reload } =
+    useWorkflowList<WorkflowExecutionRow>(
+      `/workflows/executions?page=${page}&pageSize=${PAGE_SIZE}&order=${order}`,
+    );
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      setLoading(true);
-      try {
-        const body = await api.request<{ data?: WorkflowExecutionRow[] }>({
-          path: '/workflows/executions',
-          method: 'GET',
-        });
-        if (!cancelled) {
-          setRows(Array.isArray(body?.data) ? body.data : []);
-          setLoaded(true);
-        }
-      } catch {
-        if (!cancelled) setRows([]);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [api]);
-
+  const total = meta.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / (meta.pageSize ?? PAGE_SIZE)));
   const listRows = rows.map((row) => ({
     id: row.id,
     record: row.recordLabel ?? row.recordId,
@@ -61,7 +39,6 @@ export default function WorkflowExecutionsPage(): ReactElement {
     createdAt: row.createdAt ?? '',
   }));
 
-  void [LifecycleDiagram, WorkflowDefinitionList, WorkflowExecutionList, WorkflowExecutionDetail, WorkflowVersionSelect];
   return (
     <SettingsModulePage>
       <WorkflowManagementLayout
@@ -72,37 +49,45 @@ export default function WorkflowExecutionsPage(): ReactElement {
           executions: t('settings.workflows.executions'),
         }}
         tab='executions'
-        onTabChange={() => {}}
+        onTabChange={(tab) => {
+          void navigate(
+            tab === 'definitions'
+              ? '/settings/workflows/definitions'
+              : '/settings/workflows/executions',
+          );
+        }}
       >
-        {rows.length === 0 && !loading ? (
-          <ListFeedback
-            state='empty'
-            empty={t('settings.workflows.emptyExecutions')}
-          />
-        ) : (
-          <WorkflowExecutionList
-            rows={listRows}
-            loaded={loaded}
-            loading={loading}
-            filters={<span />}
-            labels={{
-              record: t('settings.workflows.executions'),
-              workflow: t('settings.workflows.definitions'),
-              state: t('settings.workflows.executions'),
-              createdAt: t('settings.workflows.executions'),
-              previous: '',
-              next: '',
-            }}
-            order='newest'
-            onSort={() => {}}
-            onRefresh={() => {}}
-            pagination={<span />}
-            previousDisabled={true}
-            nextDisabled={true}
-            onPrevious={() => {}}
-            onNext={() => {}}
-          />
-        )}
+        <WorkflowExecutionList
+          rows={listRows}
+          listState={state}
+          loaded={loaded}
+          loading={loading}
+          filters={
+            <p className='text-sm text-muted-foreground'>
+              {t('workflowManagement.executionsTotal', { count: total })}
+            </p>
+          }
+          empty={t('settings.workflows.emptyExecutions')}
+          labels={{
+            record: t('workflowManagement.record'),
+            workflow: t('workflowManagement.workflow'),
+            state: t('workflowManagement.state'),
+            createdAt: t('workflowManagement.createdAt'),
+            previous: t('workflowManagement.previous'),
+            next: t('workflowManagement.next'),
+          }}
+          order={order}
+          onSort={() => {
+            setPage(1);
+            setOrder(order === 'newest' ? 'oldest' : 'newest');
+          }}
+          onRefresh={() => void reload()}
+          pagination={t('workflowManagement.pageOf', { page, pages })}
+          previousDisabled={page <= 1 || loading}
+          nextDisabled={page >= pages || loading}
+          onPrevious={() => setPage((current) => Math.max(1, current - 1))}
+          onNext={() => setPage((current) => Math.min(pages, current + 1))}
+        />
       </WorkflowManagementLayout>
     </SettingsModulePage>
   );

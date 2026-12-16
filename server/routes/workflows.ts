@@ -31,10 +31,13 @@ import { z } from 'zod';
 import { COMPANY_VAT_LIFECYCLE } from '../lifecycles/company-vat.js';
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
 
-
 function toStringValue(value: unknown): string {
   if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+  if (
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'bigint'
+  ) {
     return String(value);
   }
   if (value == null) return '';
@@ -51,6 +54,7 @@ const executionQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   lifecycle: z.string().min(1).max(128).optional(),
+  order: z.enum(['newest', 'oldest']).default('newest'),
 });
 const executionParams = z.object({
   lifecycle: z.string().min(1).max(128),
@@ -73,9 +77,7 @@ function denied(decision: { effect: string }): AuthorizationDeniedError {
 function lifecycleApiError(error: unknown): unknown {
   if (!(error instanceof LifecycleError)) return error;
   const fields = lifecycleErrorFields(error);
-  return fields
-    ? new ApiError({ ...fields, domain: 'workflows' })
-    : error;
+  return fields ? new ApiError({ ...fields, domain: 'workflows' }) : error;
 }
 
 function lifecycleRecordCollection(key: string): {
@@ -105,10 +107,7 @@ function lifecycleRecordCollection(key: string): {
   });
 }
 
-function recordLabel(
-  key: string,
-  record: Record<string, unknown>,
-): string {
+function recordLabel(key: string, record: Record<string, unknown>): string {
   if (key === COMPANY_VAT_LIFECYCLE) {
     const name = typeof record.name === 'string' ? record.name : '';
     const nip = typeof record.nip === 'string' ? record.nip : '';
@@ -144,9 +143,8 @@ export default defineApiRoutes((app: Application) => {
   const requireWorkflowRead = (authz: WorkflowContext['Variables']['authz']) =>
     requireSetting(authz, WORKFLOW_READ, 'read');
 
-  const requireWorkflowAdmin = (
-    authz: WorkflowContext['Variables']['authz'],
-  ) => requireSetting(authz, WORKFLOW_ADMIN, 'update');
+  const requireWorkflowAdmin = (authz: WorkflowContext['Variables']['authz']) =>
+    requireSetting(authz, WORKFLOW_ADMIN, 'update');
 
   const visibleRecords = async (
     authz: WorkflowContext['Variables']['authz'],
@@ -163,13 +161,7 @@ export default defineApiRoutes((app: Application) => {
       .repository(descriptor.collection)
       .withPolicy(policy as never)
       .findMany({
-        select: (select) =>
-          select.fields(
-            ...descriptor.fields,
-            ...(lifecycle === COMPANY_VAT_LIFECYCLE
-              ? ['id', 'name', 'nip']
-              : ['id', 'title']),
-          ),
+        select: (select) => select.fields(...descriptor.fields),
       });
     const result = new Map<string, Record<string, unknown>>();
     for await (const record of records) {
@@ -178,11 +170,7 @@ export default defineApiRoutes((app: Application) => {
     return result;
   };
 
-  const described = (
-    operationId: string,
-    summary: string,
-    schema: z.ZodType,
-  ) =>
+  const described = (operationId: string, summary: string, schema: z.ZodType) =>
     describeRoute({
       tags: ['Workflows'],
       summary,
@@ -218,10 +206,13 @@ export default defineApiRoutes((app: Application) => {
       );
       const visibleByGroup = new Map(
         await Promise.all(
-          groups.map(async (group) => [
-            group.key,
-            await visibleRecords(context.get('authz'), group.key),
-          ] as const),
+          groups.map(
+            async (group) =>
+              [
+                group.key,
+                await visibleRecords(context.get('authz'), group.key),
+              ] as const,
+          ),
         ),
       );
       const groupedRuns = lifecycleNames.length
@@ -240,14 +231,17 @@ export default defineApiRoutes((app: Application) => {
         : [];
       const rows = groups.map((group) => {
         const visible = visibleByGroup.get(group.key) ?? new Map();
-        const activity = groupedRuns.filter((run) =>
-          group.versions.some(
-            (version) => version.name === run.lifecycle,
-          ) && visible.has(String(run.recordId as string)),
+        const activity = groupedRuns.filter(
+          (run) =>
+            group.versions.some((version) => version.name === run.lifecycle) &&
+            visible.has(String(run.recordId as string)),
         );
         const latestAt = activity
           .map((run) => run.latestAt)
-          .filter((at): at is string | Date => typeof at === 'string' || at instanceof Date)
+          .filter(
+            (at): at is string | Date =>
+              typeof at === 'string' || at instanceof Date,
+          )
           .map((at) => new Date(at).toISOString())
           .sort()
           .at(-1);
@@ -321,17 +315,20 @@ export default defineApiRoutes((app: Application) => {
     apiValidator('query', executionQuery),
     async (context) => {
       await requireWorkflowRead(context.get('authz'));
-      const { page, pageSize, lifecycle } = context.req.valid('query');
-      const groups = runtime.groups().filter((group) =>
-        lifecycle ? group.key === lifecycle : true,
-      );
+      const { page, pageSize, lifecycle, order } = context.req.valid('query');
+      const groups = runtime
+        .groups()
+        .filter((group) => (lifecycle ? group.key === lifecycle : true));
       for (const group of groups) lifecycleRecordCollection(group.key);
       const visibleByGroup = new Map(
         await Promise.all(
-          groups.map(async (group) => [
-            group.key,
-            await visibleRecords(context.get('authz'), group.key),
-          ] as const),
+          groups.map(
+            async (group) =>
+              [
+                group.key,
+                await visibleRecords(context.get('authz'), group.key),
+              ] as const,
+          ),
         ),
       );
       const names = groups.flatMap((group) =>
@@ -367,10 +364,15 @@ export default defineApiRoutes((app: Application) => {
             visibleByGroup.get(run.group.key)?.has(toStringValue(run.recordId)),
         )
         .sort((left, right) => {
-          const byDate = toStringValue(right.latestAt).localeCompare(
-            toStringValue(left.latestAt),
+          const byDate = toStringValue(left.latestAt).localeCompare(
+            toStringValue(right.latestAt),
           );
-          return byDate || toStringValue(right.recordId).localeCompare(toStringValue(left.recordId));
+          const ascending =
+            byDate ||
+            toStringValue(left.recordId).localeCompare(
+              toStringValue(right.recordId),
+            );
+          return order === 'newest' ? -ascending : ascending;
         });
       const total = sorted.length;
       const selected = sorted.slice((page - 1) * pageSize, page * pageSize);
@@ -378,9 +380,7 @@ export default defineApiRoutes((app: Application) => {
       const latestEntries = latestIds.length
         ? await connection.repository('lifecycleTransitions').findMany({
             filter: (filter) =>
-              filter.or(
-                latestIds.map((id) => filter.number('id').eq(id)),
-              ),
+              filter.or(latestIds.map((id) => filter.number('id').eq(id))),
             select: (select) =>
               select.fields(
                 'id',

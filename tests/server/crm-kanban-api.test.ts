@@ -35,8 +35,10 @@ async function createCompany(session: Session): Promise<string> {
     json({ name: 'Acme Kanban Ltd' }),
   );
   expect(response.status).toBeLessThan(300);
-  const body = (await response.json()) as { data: { record: { id: string } } };
-  return body.data.record.id;
+  const body = (await response.json()) as {
+    data: { id: string; record?: { id: string } };
+  };
+  return body.data.record?.id ?? body.data.id;
 }
 
 async function createOpportunity(session: Session, companyId: string): Promise<Record<string, unknown>> {
