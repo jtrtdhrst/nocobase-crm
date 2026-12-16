@@ -186,6 +186,12 @@ const zhCN: AppResource = {
       retry: '重试',
       close: '关闭',
     },
+    inbox: {
+      leadReviewLabel: '线索审核',
+      leadOutcomeConverted: '已转机会',
+      leadOutcomeRejected: '已拒绝',
+      alreadyDecided: '已处理。',
+    },
     permissions: {
       companies: {
         view: '查看 CRM 任务可关联的公司。',

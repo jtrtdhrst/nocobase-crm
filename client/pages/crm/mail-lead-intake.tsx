@@ -108,8 +108,8 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
     });
   }, [captured, leads, messages]);
 
-  const capture = useCallback(async (message: MailMessageSummary): Promise<void> => {
-    if (busy) return;
+  const capture = useCallback(async (message: MailMessageSummary): Promise<boolean> => {
+    if (busy) return false;
     const key = `${message.accountId}:${message.id}`;
     setBusy(key);
     try {
@@ -128,11 +128,13 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
       setCaptured((old) => new Set([...old, key]));
       await onCaptured();
       toaster.show({ type: 'success', title: 'Email captured as a lead. Review it before conversion.' });
+      return true;
     } catch (cause) {
       toaster.show({
         type: 'error',
         title: cause instanceof Error ? cause.message : 'Failed to capture message.',
       });
+      return false;
     } finally {
       setBusy(null);
     }
@@ -146,14 +148,17 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
       return !autoCapturedRef.current.has(key);
     });
     if (candidates.length === 0) return;
-    candidates.forEach((message) => {
-      autoCapturedRef.current.add(`${message.accountId}:${message.id}`);
-    });
     let cancelled = false;
     void (async () => {
       for (const message of candidates) {
         if (cancelled) break;
-        await capture(message);
+        const capturedNow = await capture(message);
+        if (cancelled) break;
+        // A message is marked auto-captured only when its capture
+        // succeeded, so a transient failure is retried later.
+        if (capturedNow) {
+          autoCapturedRef.current.add(`${message.accountId}:${message.id}`);
+        }
       }
     })();
     return () => {

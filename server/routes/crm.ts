@@ -23,8 +23,10 @@ import {
 } from '@nocobase/app-server/router';
 import {
   databaseManagerToken,
+  isUniqueConstraintViolation,
   type DatabaseConnection,
   type DatabaseManager,
+  type FilterAst,
 } from '@nocobase/db';
 import {
   LifecycleError,
@@ -136,6 +138,25 @@ const taskPickerFields = [
 ];
 const idempotencyHeaderSchema = z.object({
   'idempotency-key': z.string().regex(/^\d{13}\.[0-9a-f-]{36}$/i),
+});
+/**
+ * Matches a lead that is still waiting for a human decision. Written as a
+ * Filter AST because the `{ field: value }` shorthand rejects datetime Fields
+ * such as `rejectedAt`.
+ */
+const undecidedLeadFilter = (leadId: string): FilterAst => ({
+  kind: 'filter',
+  version: 1,
+  collection: 'crmLeads',
+  root: {
+    kind: 'group',
+    logic: 'and',
+    items: [
+      { kind: 'condition', path: ['id'], operator: '$eq', value: leadId },
+      { kind: 'condition', path: ['convertedOpportunityId'], operator: '$empty' },
+      { kind: 'condition', path: ['rejectedAt'], operator: '$empty' },
+    ],
+  },
 });
 const taskTimeEntrySchema = z
   .strictObject({
@@ -724,53 +745,75 @@ export default defineApiRoutes(async (app: Application) => {
       const authorizeCreate = () => requirePolicies(
         c.get('authz'), 'crm.leads', 'create', ['crmLeads', 'crmCompanies', 'crmContacts']
       );
-      const run = await executeIdempotentMutation<{ id: string }>({
-        connection,
-        key: c.req.valid('header')['idempotency-key'],
-        principal: `${app.appName}:${actorId}`,
-        operation: 'crm/leads/captureMail',
-        input,
-        authorize: async () => { await authorizeCreate(); },
-        authorizeReplay: async (result) => {
-          await authorizeCreate();
-          const { decision, policies } = await requirePolicies(
-            c.get('authz'), 'crm.leads', 'view', ['crmLeads']
-          );
-          const lead = await connection.repository('crmLeads')
-            .withPolicy(policies.crmLeads)
-            .findOne({ filter: { id: result.id, ownerId: actorId } });
-          if (!lead) throw denied(decision);
-        },
-        execute: async (tx) => {
-          const { policies } = await authorizeCreate();
-          const repository = tx.repository('crmLeads').withPolicy(policies.crmLeads);
-          const existing = await repository.findOne({ filter: {
+      let run: { data: { id: string }; replayed: boolean };
+      try {
+        run = await executeIdempotentMutation<{ id: string }>({
+          connection,
+          key: c.req.valid('header')['idempotency-key'],
+          principal: `${app.appName}:${actorId}`,
+          operation: 'crm/leads/captureMail',
+          input,
+          authorize: async () => { await authorizeCreate(); },
+          authorizeReplay: async (result) => {
+            await authorizeCreate();
+            const { decision, policies } = await requirePolicies(
+              c.get('authz'), 'crm.leads', 'view', ['crmLeads']
+            );
+            const lead = await connection.repository('crmLeads')
+              .withPolicy(policies.crmLeads)
+              .findOne({ filter: { id: result.id, ownerId: actorId } });
+            if (!lead) throw denied(decision);
+          },
+          execute: async (tx) => {
+            const { policies } = await authorizeCreate();
+            const repository = tx.repository('crmLeads').withPolicy(policies.crmLeads);
+            const existing = await repository.findOne({ filter: {
+              ownerId: actorId,
+              sourceMailAccountId: input.accountId,
+              sourceMailMessageId: input.messageId,
+            } });
+            if (existing) return { id: databaseString(existing.id, 'crmLeads.id') };
+            const created = await tx.repository('crmLeads')
+              .withPolicy(allowServerGeneratedCreateFields(policies.crmLeads, [
+                'id', 'ownerId', 'sourceMailAccountId',
+                'sourceMailMessageId', 'sourceMailSender', 'sourceMailReceivedAt',
+              ]) as never)
+              .createOne({
+                values: {
+                  id: randomUUID(),
+                  ownerId: actorId,
+                  title,
+                  labels: ['EMAIL'],
+                  sourceMailAccountId: input.accountId,
+                  sourceMailMessageId: input.messageId,
+                  sourceMailSender: sender,
+                  ...(message.receivedAt ? { sourceMailReceivedAt: new Date(message.receivedAt) } : {}),
+                },
+                select: (select) => select.fields('id'),
+              });
+            return { id: databaseString(created.record.id, 'crmLeads.id') };
+          },
+        });
+      } catch (error) {
+        if (!isUniqueConstraintViolation(error)) throw error;
+        // A concurrent capture created the same Mail message first. The
+        // failed insert rolled back, so return the existing lead.
+        const { policies } = await requirePolicies(
+          c.get('authz'), 'crm.leads', 'view', ['crmLeads'],
+        );
+        const existing = await connection.repository('crmLeads')
+          .withPolicy(policies.crmLeads)
+          .findOne({ filter: {
             ownerId: actorId,
             sourceMailAccountId: input.accountId,
             sourceMailMessageId: input.messageId,
           } });
-          if (existing) return { id: databaseString(existing.id, 'crmLeads.id') };
-          const created = await tx.repository('crmLeads')
-            .withPolicy(allowServerGeneratedCreateFields(policies.crmLeads, [
-              'id', 'ownerId', 'sourceMailAccountId',
-              'sourceMailMessageId', 'sourceMailSender', 'sourceMailReceivedAt',
-            ]) as never)
-            .createOne({
-              values: {
-                id: randomUUID(),
-                ownerId: actorId,
-                title,
-                labels: ['EMAIL'],
-                sourceMailAccountId: input.accountId,
-                sourceMailMessageId: input.messageId,
-                sourceMailSender: sender,
-                ...(message.receivedAt ? { sourceMailReceivedAt: new Date(message.receivedAt) } : {}),
-              },
-              select: (select) => select.fields('id'),
-            });
-          return { id: databaseString(created.record.id, 'crmLeads.id') };
-        },
-      });
+        if (!existing) throw error;
+        run = {
+          data: { id: databaseString(existing.id, 'crmLeads.id') },
+          replayed: false,
+        };
+      }
       // Delivery is native, durable and de-duplicated. Retrying this route
       // after a transient delivery failure does not create another lead.
       await notificationService.notify('crm.mail-lead-captured', {
@@ -1126,9 +1169,25 @@ export default defineApiRoutes(async (app: Application) => {
           'crmCompanies',
           'crmContacts',
         ]);
+      // Authorization resolves policies through the database, so it runs
+      // before the business transaction opens; a second connection request
+      // from inside the transaction would exhaust a small pool.
+      let resolvedAuthorization:
+        | {
+            lead: Awaited<ReturnType<typeof authorizeConvert>>;
+            opportunity: Awaited<ReturnType<typeof authorizeOpportunityCreate>>;
+          }
+        | undefined;
       const authorize = async () => {
-        await authorizeConvert();
-        await authorizeOpportunityCreate();
+        const lead = await authorizeConvert();
+        const opportunity = await authorizeOpportunityCreate();
+        resolvedAuthorization = { lead, opportunity };
+      };
+      const authorization = async () => {
+        // executeIdempotentMutation authorizes before it opens the
+        // transaction, so the result is already resolved here.
+        if (!resolvedAuthorization) await authorize();
+        return resolvedAuthorization!;
       };
       const run = await executeIdempotentMutation<{
         leadId: string;
@@ -1161,13 +1220,13 @@ export default defineApiRoutes(async (app: Application) => {
           if (!opportunity) throw denied(opportunityDecision);
         },
         execute: async (tx) => {
-          await authorize();
-          const { decision: leadDecision, policies: leadPolicies } =
-            await authorizeConvert();
           const {
-            decision: opportunityDecision,
-            policies: opportunityPolicies,
-          } = await authorizeOpportunityCreate();
+            lead: { decision: leadDecision, policies: leadPolicies },
+            opportunity: {
+              decision: opportunityDecision,
+              policies: opportunityPolicies,
+            },
+          } = await authorization();
           const lead = await tx
             .repository('crmLeads')
             .withPolicy(leadPolicies.crmLeads)
@@ -1179,6 +1238,14 @@ export default defineApiRoutes(async (app: Application) => {
               reason: 'CRM_LEAD_ALREADY_CONVERTED',
               domain: 'crm',
               message: 'This lead has already been converted.',
+            });
+          }
+          if (lead.rejectedAt) {
+            throw new ApiError({
+              status: 'INVALID_ARGUMENT',
+              reason: 'CRM_LEAD_ALREADY_REJECTED',
+              domain: 'crm',
+              message: 'This lead has been rejected.',
             });
           }
           const companyId = lead.companyId as string | null;
@@ -1229,7 +1296,7 @@ export default defineApiRoutes(async (app: Application) => {
             .repository('crmLeads')
             .withPolicy(leadPolicies.crmLeads)
             .updateOne({
-              filter: { id: leadId, convertedOpportunityId: null },
+              filter: undecidedLeadFilter(leadId),
               values: {
                 convertedOpportunityId: opportunityId,
                 convertedAt: new Date(),
@@ -1239,7 +1306,15 @@ export default defineApiRoutes(async (app: Application) => {
             .repository('crmLeads')
             .withPolicy(leadPolicies.crmLeads)
             .findOne({ filter: { id: leadId } });
-          if (convertedLead?.convertedOpportunityId !== opportunityId) {
+          if (!convertedLead || convertedLead.rejectedAt || convertedLead.convertedOpportunityId !== opportunityId) {
+            if (convertedLead?.rejectedAt) {
+              throw new ApiError({
+                status: 'INVALID_ARGUMENT',
+                reason: 'CRM_LEAD_ALREADY_REJECTED',
+                domain: 'crm',
+                message: 'This lead has been rejected.',
+              });
+            }
             throw new ApiError({
               status: 'ALREADY_EXISTS',
               reason: 'CRM_LEAD_ALREADY_CONVERTED',
@@ -1262,28 +1337,52 @@ export default defineApiRoutes(async (app: Application) => {
     apiValidator('header', idempotencyHeaderSchema),
     async (c) => {
       const { id: leadId } = c.req.valid('param');
+      // Resolve the policies before the transaction: authorization reads the
+      // database and would otherwise wait for a second pooled connection.
       const { decision, policies } = await requirePolicies(
         c.get('authz'), 'crm.leads', 'edit', ['crmLeads']
       );
-      const lead = await connection.repository('crmLeads')
-        .withPolicy(policies.crmLeads)
-        .findOne({ filter: { id: leadId } });
-      if (!lead) throw denied(decision);
-      if (lead.convertedOpportunityId) {
-        throw new ApiError({
-          status: 'INVALID_ARGUMENT',
-          reason: 'CRM_LEAD_ALREADY_CONVERTED',
-          domain: 'crm',
-          message: 'This lead has already been converted.',
-        });
-      }
-      await connection.repository('crmLeads')
-        .withPolicy(policies.crmLeads)
-        .updateOne({
-          filter: { id: leadId, convertedOpportunityId: null },
+      const data = await database.transaction(async (tx) => {
+        const repository = tx
+          .repository('crmLeads')
+          .withPolicy(policies.crmLeads);
+        const lead = await repository.findOne({ filter: { id: leadId } });
+        if (!lead) throw denied(decision);
+        if (lead.convertedOpportunityId) {
+          throw new ApiError({
+            status: 'INVALID_ARGUMENT',
+            reason: 'CRM_LEAD_ALREADY_CONVERTED',
+            domain: 'crm',
+            message: 'This lead has already been converted.',
+          });
+        }
+        if (lead.rejectedAt) return { id: leadId };
+        // The update only applies while the lead is still undecided, so a
+        // concurrent convert or reject is the one that lands.
+        await repository.updateOne({
+          filter: undecidedLeadFilter(leadId),
           values: { rejectedAt: new Date() },
         });
-      return c.json({ data: { id: leadId } });
+        const updated = await repository.findOne({ filter: { id: leadId } });
+        if (!updated || !updated.rejectedAt) {
+          if (updated?.convertedOpportunityId) {
+            throw new ApiError({
+              status: 'INVALID_ARGUMENT',
+              reason: 'CRM_LEAD_ALREADY_CONVERTED',
+              domain: 'crm',
+              message: 'This lead has already been converted.',
+            });
+          }
+          throw new ApiError({
+            status: 'INVALID_ARGUMENT',
+            reason: 'CRM_LEAD_NOT_REJECTED',
+            domain: 'crm',
+            message: 'This lead is no longer waiting to be rejected.',
+          });
+        }
+        return { id: leadId };
+      });
+      return c.json({ data });
     },
   );
 

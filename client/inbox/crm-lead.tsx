@@ -1,9 +1,11 @@
 import { useApiClient, useToaster } from '@nocobase/app-client';
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
+import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import {
   defineInboxRenderer,
   fetchInbox,
+  type InboxItem,
   type InboxSource,
 } from '@nocobase/app-plugin-notification-in-app/client';
 import { useSubmission, createUuid } from '@nocobase/app-client';
@@ -37,14 +39,32 @@ async function fetchLeads(api: ReturnType<typeof useApiClient>): Promise<CrmLead
   return unwrapRows<CrmLead>(body);
 }
 
+async function fetchInboxItems(
+  api: ReturnType<typeof useApiClient>,
+): Promise<readonly InboxItem[]> {
+  // The inbox pages its items; a notice can be on any later page, so
+  // collect every page before matching notification ids.
+  const items: InboxItem[] = [];
+  let token: string | undefined;
+  do {
+    const page = await fetchInbox(api, {
+      pageSize: 100,
+      ...(token ? { pageToken: token } : {}),
+    });
+    items.push(...page.data);
+    token = page.nextPageToken;
+  } while (token);
+  return items;
+}
+
 export const crmLeadInboxSource: InboxSource = {
   id: 'crm-leads',
   notices: async (notificationIds, request) => {
     const leads = await fetchLeads(request.api);
     const byId = new Map(leads.map((lead) => [String(lead.id), lead]));
-    const items = await fetchInbox(request.api, { pageSize: 100 })
-      .then((page) => page.data)
-      .catch(() => [] as Awaited<ReturnType<typeof fetchInbox>>['data']);
+    const items = await fetchInboxItems(request.api).catch(
+      () => [] as readonly InboxItem[],
+    );
     const itemByNotification = new Map(items.map((item) => [item.notificationId, item]));
     return notificationIds.map((notificationId) => {
       const item = itemByNotification.get(notificationId);
@@ -82,14 +102,20 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
   kinds: ['crm.mail-lead-captured'],
   source: 'crm-leads',
   icon: () => Mail,
-  useWording: () => ({
-    label: () => 'Lead review',
-    text: (entry, model) => ({
-      title: model?.title ?? entry.item.title,
-      sentence: model?.sourceMailSender ?? entry.item.body,
-    }),
-    outcome: (outcome) => (outcome === 'converted' ? 'Converted' : 'Rejected'),
-  }),
+  useWording: () => {
+    const { t } = useTranslation();
+    return {
+      label: () => t('crm.inbox.leadReviewLabel'),
+      text: (entry, model) => ({
+        title: model?.title ?? entry.item.title,
+        sentence: model?.sourceMailSender ?? entry.item.body,
+      }),
+      outcome: (outcome) =>
+        outcome === 'converted'
+          ? t('crm.inbox.leadOutcomeConverted')
+          : t('crm.inbox.leadOutcomeRejected'),
+    };
+  },
   useModel: (entry) => {
     const api = useApiClient();
     const [lead, setLead] = useState<CrmLead | null>(null);
@@ -108,9 +134,10 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
     return lead;
   },
   useCanAct: (_entry, model) => {
+    const { t } = useTranslation();
     if (!model) return { state: 'loading' };
     if (model.convertedOpportunityId || model.rejectedAt) {
-      return { state: 'no', reason: 'Already decided.' };
+      return { state: 'no', reason: t('crm.inbox.alreadyDecided') };
     }
     return { state: 'yes' };
   },
@@ -120,6 +147,18 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
     const toaster = useToaster();
     const { session } = useAuthentication();
     const navigate = useNavigate();
+    const { can: canEditLead } = useCan({
+      resource: { type: 'composite', id: 'crm.leads' },
+      action: 'edit',
+    });
+    const { can: canConvertLead } = useCan({
+      resource: { type: 'composite', id: 'crm.leads' },
+      action: 'convert',
+    });
+    const { can: canCreateOpportunity } = useCan({
+      resource: { type: 'composite', id: 'crm.opportunities' },
+      action: 'create',
+    });
     const userId = session?.user.id ? String(session.user.id) : '';
     const conversion = useSubmission({
       scope: `${userId || 'signed-in-user'}:crm.leads:convert:${model?.id ?? 'missing'}`,
@@ -155,20 +194,26 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
     if (!leadId) return null;
     return (
       <div className='flex flex-wrap gap-2'>
-        <Button
-          type='button'
-          size='sm'
-          variant='outline'
-          onClick={() => { void navigate(`/crm/opportunities/leads/${encodeURIComponent(leadId)}`); }}
-        >
-          {t('crm.leads.editDetails')}
-        </Button>
-        <PendingButton type='button' size='sm' busy={conversion.submitting} disabled={!model?.companyId} onClick={() => void convert()}>
-          {t('crm.leads.convert')}
-        </PendingButton>
-        <Button type='button' size='sm' variant='outline' disabled={rejecting} onClick={() => void reject()}>
-          {rejecting ? t('crm.leads.rejecting') : t('crm.leads.reject')}
-        </Button>
+        {canEditLead ? (
+          <Button
+            type='button'
+            size='sm'
+            variant='outline'
+            onClick={() => { void navigate(`/crm/opportunities/leads/${encodeURIComponent(leadId)}`); }}
+          >
+            {t('crm.leads.editDetails')}
+          </Button>
+        ) : null}
+        {canConvertLead && canCreateOpportunity ? (
+          <PendingButton type='button' size='sm' busy={conversion.submitting} disabled={!model?.companyId} onClick={() => void convert()}>
+            {t('crm.leads.convert')}
+          </PendingButton>
+        ) : null}
+        {canEditLead ? (
+          <Button type='button' size='sm' variant='outline' disabled={rejecting} onClick={() => void reject()}>
+            {rejecting ? t('crm.leads.rejecting') : t('crm.leads.reject')}
+          </Button>
+        ) : null}
       </div>
     );
   },
@@ -176,11 +221,11 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
     const { t } = useTranslation();
     return (
       <div className='grid gap-2 text-sm'>
-        <div>{model?.sourceMailSender ?? '—'}</div>
+        <div>{model?.sourceMailSender ?? t('crm.leads.emptyValue')}</div>
         <div className='font-medium'>{model?.title ?? entry.item.title}</div>
         {model?.sourceMailReceivedAt ? (
           <div className='text-muted-foreground'>
-            {new Date(model.sourceMailReceivedAt).toLocaleString()}
+            {t('crm.leads.sourceReceivedAt')}: {new Date(model.sourceMailReceivedAt).toLocaleString()}
           </div>
         ) : null}
         <Link to='/mail' className='underline'>

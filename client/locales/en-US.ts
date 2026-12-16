@@ -200,6 +200,12 @@ const enUS = {
       retry: 'Try again',
       close: 'Close',
     },
+    inbox: {
+      leadReviewLabel: 'Lead review',
+      leadOutcomeConverted: 'Converted',
+      leadOutcomeRejected: 'Rejected',
+      alreadyDecided: 'Already decided.',
+    },
     permissions: {
       companies: {
         view: 'Read companies available to CRM tasks.',
