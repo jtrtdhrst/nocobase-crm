@@ -34,7 +34,11 @@ async function postApi(
 ) {
   return page.request.post(new URL(`api/${path}`, appRoot).toString(), {
     data,
-    headers: { origin: applicationOrigin, ...headers },
+    headers: {
+      origin: applicationOrigin,
+      'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
+      ...headers,
+    },
   });
 }
 
