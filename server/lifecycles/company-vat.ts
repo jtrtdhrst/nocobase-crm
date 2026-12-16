@@ -2,6 +2,7 @@ import {
   defineEffect,
   defineLifecycle,
   EffectFailure,
+  type JsonObject,
   type LifecycleRecord,
 } from '@nocobase/lifecycle';
 import {
@@ -114,7 +115,12 @@ function lookupInput(
 }
 
 function normalizedValue(value: unknown): string | null {
-  return value == null || value === '' ? null : String(value);
+  if (value == null || value === '') return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value);
+  }
+  return JSON.stringify(value);
 }
 
 function isSameValue(left: unknown, right: unknown): boolean {
@@ -431,7 +437,7 @@ export function vatLookupInput(
   nip: string,
   values: Record<string, unknown>,
   preserve: readonly string[] = [],
-): any {
+): JsonObject {
   const record = values as CompanyVatRecord;
   const cleanPreserve = preserve.filter((field): field is MappedField =>
     MAPPED_FIELDS.includes(field as MappedField),
@@ -439,7 +445,7 @@ export function vatLookupInput(
   return {
     requestedNip: normalizeNip(nip),
     baseline: mappedValues(values),
-    registryBaseline: record.vatLookupSnapshot ?? {},
+    registryBaseline: (record.vatLookupSnapshot ?? {}),
     preserve: [
       ...new Set([
         ...cleanPreserve,

@@ -1,6 +1,7 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useState, type ReactElement } from 'react';
+import { useApiClient } from '@nocobase/app-client';
 import { DataTable } from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
@@ -21,12 +22,21 @@ const EMPTY = {
   phone: '',
   website: '',
   address: '',
+  nip: '',
+  regon: '',
+  krs: '',
+  vatStatus: '',
+  workingAddress: '',
+  residenceAddress: '',
 };
 
 export default function CrmCompaniesPage(): ReactElement {
   const { t } = useTranslation();
-  const { api, rows, loading, error, reload } =
+  const api = useApiClient();
+  const { rows, loading, error, reload } =
     useCrmRows<CrmCompany>('crmCompanies');
+  const [fetching, setFetching] = useState(false);
+  const [lookupStatus, setLookupStatus] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const set =
@@ -48,6 +58,12 @@ export default function CrmCompaniesPage(): ReactElement {
       phone: company.phone ?? '',
       website: company.website ?? '',
       address: company.address ?? '',
+      nip: company.nip ?? '',
+      regon: company.regon ?? '',
+      krs: company.krs ?? '',
+      vatStatus: company.vatStatus ?? '',
+      workingAddress: company.workingAddress ?? '',
+      residenceAddress: company.residenceAddress ?? '',
     });
     setEditing(company);
   };
@@ -95,10 +111,44 @@ export default function CrmCompaniesPage(): ReactElement {
     },
   ];
 
+  const lookupVat = async (nip: string, setter: (patch: Partial<typeof EMPTY>) => void): Promise<void> => {
+    const normalized = nip.replace(/[\s-]/g, '');
+    if (!/^[0-9]{10}$/.test(normalized)) {
+      setLookupStatus(t('crm.companies.vatInvalidNip'));
+      return;
+    }
+    setFetching(true);
+    setLookupStatus(t('crm.companies.vatFetching'));
+    try {
+      const body = await api.request<{ data?: Record<string, unknown> }>({
+        path: '/crmCompanies/lookupVat',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nip: normalized }),
+      });
+      const data = (body)?.data ?? {};
+      setter({
+        name: (data.name as string) ?? '',
+        regon: (data.regon as string) ?? '',
+        krs: (data.krs as string) ?? '',
+        vatStatus: (data.vatStatus as string) ?? '',
+        workingAddress: (data.workingAddress as string) ?? '',
+        residenceAddress: (data.residenceAddress as string) ?? '',
+        address: (data.workingAddress as string) ?? '',
+      });
+      setLookupStatus(t('crm.companies.vatEnriched'));
+    } catch {
+      setLookupStatus(t('crm.companies.vatFailed'));
+    } finally {
+      setFetching(false);
+    }
+  };
+
   const submit = async (): Promise<void> => {
     await createCrmRecord(api, 'crmCompanies', { ...form });
     setOpen(false);
     setForm(EMPTY);
+    setLookupStatus(null);
     await reload();
   };
 
@@ -130,11 +180,61 @@ export default function CrmCompaniesPage(): ReactElement {
         onSubmit={submit}
       >
         <CrmTextField
+          label={t('crm.companies.nip')}
+          name='nip'
+          value={form.nip}
+          onChange={set('nip')}
+          onBlur={() => {
+            if (form.nip) {
+              void lookupVat(form.nip, (patch) =>
+                setForm((current) => ({ ...current, ...patch })),
+              );
+            }
+          }}
+        />
+        {fetching ? (
+          <p className='text-sm text-muted-foreground'>
+            {t('crm.companies.vatFetching')}
+          </p>
+        ) : null}
+        {lookupStatus ? (
+          <p className='text-sm text-muted-foreground'>{lookupStatus}</p>
+        ) : null}
+        <CrmTextField
           label={t('crm.companies.name')}
           name='name'
-          required
           value={form.name}
           onChange={set('name')}
+        />
+        <CrmTextField
+          label={t('crm.companies.regon')}
+          name='regon'
+          value={form.regon}
+          onChange={set('regon')}
+        />
+        <CrmTextField
+          label={t('crm.companies.krs')}
+          name='krs'
+          value={form.krs}
+          onChange={set('krs')}
+        />
+        <CrmTextField
+          label={t('crm.companies.vatStatus')}
+          name='vatStatus'
+          value={form.vatStatus}
+          onChange={set('vatStatus')}
+        />
+        <CrmTextField
+          label={t('crm.companies.workingAddress')}
+          name='workingAddress'
+          value={form.workingAddress}
+          onChange={set('workingAddress')}
+        />
+        <CrmTextField
+          label={t('crm.companies.residenceAddress')}
+          name='residenceAddress'
+          value={form.residenceAddress}
+          onChange={set('residenceAddress')}
         />
         <CrmTextField
           label={t('crm.companies.industry')}
@@ -209,11 +309,49 @@ export default function CrmCompaniesPage(): ReactElement {
         onSubmit={submitEdit}
       >
         <CrmTextField
+          label={t('crm.companies.nip')}
+          name='edit-nip'
+          value={editForm.nip}
+          onChange={setEdit('nip')}
+          onBlur={() => {
+            if (editForm.nip) {
+              void lookupVat(editForm.nip, (patch) =>
+                setEditForm((current) => ({ ...current, ...patch })),
+              );
+            }
+          }}
+        />
+        {fetching ? (
+          <p className='text-sm text-muted-foreground'>
+            {t('crm.companies.vatFetching')}
+          </p>
+        ) : null}
+        {lookupStatus ? (
+          <p className='text-sm text-muted-foreground'>{lookupStatus}</p>
+        ) : null}
+        <CrmTextField
           label={t('crm.companies.name')}
           name='edit-name'
-          required
           value={editForm.name}
           onChange={setEdit('name')}
+        />
+        <CrmTextField
+          label={t('crm.companies.regon')}
+          name='edit-regon'
+          value={editForm.regon}
+          onChange={setEdit('regon')}
+        />
+        <CrmTextField
+          label={t('crm.companies.krs')}
+          name='edit-krs'
+          value={editForm.krs}
+          onChange={setEdit('krs')}
+        />
+        <CrmTextField
+          label={t('crm.companies.vatStatus')}
+          name='edit-vatStatus'
+          value={editForm.vatStatus}
+          onChange={setEdit('vatStatus')}
         />
         <CrmTextField
           label={t('crm.companies.industry')}

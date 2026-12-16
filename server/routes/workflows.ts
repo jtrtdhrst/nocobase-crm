@@ -31,6 +31,15 @@ import { z } from 'zod';
 import { COMPANY_VAT_LIFECYCLE } from '../lifecycles/company-vat.js';
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
 
+
+function toStringValue(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return String(value);
+  }
+  if (value == null) return '';
+  return JSON.stringify(value);
+}
 const WORKFLOW_READ = 'workflow-management';
 const WORKFLOW_ADMIN = 'workflow-management-admin';
 
@@ -164,7 +173,7 @@ export default defineApiRoutes((app: Application) => {
       });
     const result = new Map<string, Record<string, unknown>>();
     for await (const record of records) {
-      result.set(String(record.id), record as Record<string, unknown>);
+      result.set(toStringValue((record as { id: unknown }).id), record);
     }
     return result;
   };
@@ -234,7 +243,7 @@ export default defineApiRoutes((app: Application) => {
         const activity = groupedRuns.filter((run) =>
           group.versions.some(
             (version) => version.name === run.lifecycle,
-          ) && visible.has(String(run.recordId)),
+          ) && visible.has(String(run.recordId as string)),
         );
         const latestAt = activity
           .map((run) => run.latestAt)
@@ -349,23 +358,23 @@ export default defineApiRoutes((app: Application) => {
       const sorted = groupedRuns
         .map((run) => ({
           ...run,
-          group: byVersion.get(String(run.lifecycle)),
+          group: byVersion.get(toStringValue(run.lifecycle)),
         }))
         .filter(
           (run) =>
             run.group &&
             run.latestId != null &&
-            visibleByGroup.get(run.group.key)?.has(String(run.recordId)),
+            visibleByGroup.get(run.group.key)?.has(toStringValue(run.recordId)),
         )
         .sort((left, right) => {
-          const byDate = String(right.latestAt).localeCompare(
-            String(left.latestAt),
+          const byDate = toStringValue(right.latestAt).localeCompare(
+            toStringValue(left.latestAt),
           );
-          return byDate || String(right.recordId).localeCompare(String(left.recordId));
+          return byDate || toStringValue(right.recordId).localeCompare(toStringValue(left.recordId));
         });
       const total = sorted.length;
       const selected = sorted.slice((page - 1) * pageSize, page * pageSize);
-      const latestIds = selected.map((run) => String(run.latestId));
+      const latestIds = selected.map((run) => toStringValue(run.latestId));
       const latestEntries = latestIds.length
         ? await connection.repository('lifecycleTransitions').findMany({
             filter: (filter) =>
@@ -385,28 +394,28 @@ export default defineApiRoutes((app: Application) => {
           })
         : [];
       const entryById = new Map(
-        latestEntries.map((entry) => [String(entry.id), entry]),
+        latestEntries.map((entry) => [String(entry.id as string), entry]),
       );
       const rows = selected.flatMap((run) => {
-        const entry = entryById.get(String(run.latestId));
+        const entry = entryById.get(toStringValue(run.latestId));
         if (!entry || !run.group) return [];
         const businessRecord = visibleByGroup
           .get(run.group.key)
-          ?.get(String(run.recordId));
+          ?.get(toStringValue(run.recordId));
         if (!businessRecord) return [];
         return [
           {
-            id: `${run.group.key}:${run.recordId}`,
+            id: `${run.group.key}:${run.recordId as string}`,
             lifecycle: run.group.key,
-            definition: String(run.lifecycle),
+            definition: toStringValue(run.lifecycle),
             definitionVersion:
               run.group.versions.find((item) => item.name === run.lifecycle)
                 ?.version ?? 1,
-            recordId: String(run.recordId),
+            recordId: toStringValue(run.recordId),
             recordLabel: recordLabel(run.group.key, businessRecord),
             state: entry.to,
             latestTransition: entry.transition,
-            createdAt: new Date(String(run.latestAt)).toISOString(),
+            createdAt: new Date(toStringValue(run.latestAt)).toISOString(),
           },
         ];
       });
@@ -534,7 +543,7 @@ export default defineApiRoutes((app: Application) => {
         recordId: id,
         limit: 100,
       });
-      if (!runs.some((run) => String(run.id) === runId)) {
+      if (!runs.some((run) => toStringValue(run.id) === runId)) {
         throw new ApiError({
           status: 'NOT_FOUND',
           reason: 'WORKFLOW_EFFECT_NOT_FOUND',

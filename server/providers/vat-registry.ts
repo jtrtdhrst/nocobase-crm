@@ -138,7 +138,7 @@ export function createVatRegistryService(
         const aborted = () => {
           clearTimeout(timer);
           signal?.removeEventListener('abort', aborted);
-          reject(signal?.reason ?? new Error('Request aborted.'));
+          reject(signal?.reason instanceof Error ? signal.reason : new Error('Request aborted.'));
         };
         function finish(): void {
           signal?.removeEventListener('abort', aborted);

@@ -33,6 +33,7 @@ export interface CrmTextFieldProps {
   readonly name: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
+  readonly onBlur?: () => void;
   readonly required?: boolean;
   readonly type?: string;
 }
@@ -42,6 +43,7 @@ export function CrmTextField({
   name,
   value,
   onChange,
+  onBlur,
   required,
   type = 'text',
 }: CrmTextFieldProps): ReactElement {
@@ -68,6 +70,7 @@ export function CrmTextField({
         aria-invalid={missingRequired || undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
       />
       {missingRequired ? (
         <p className='text-sm text-destructive' role='alert'>

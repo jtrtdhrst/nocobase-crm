@@ -397,7 +397,7 @@ function companyManualFields(
   for (const field of companyVatMappedFields()) {
     if (
       Object.hasOwn(values, field) &&
-      String(current[field] ?? '') !== String(values[field] ?? '')
+      String((current[field] as string) ?? '') !== String((values[field] as string) ?? '')
     ) {
       fields.add(field);
     }
@@ -816,7 +816,7 @@ export default defineApiRoutes(async (app: Application) => {
           });
           if (!current) throw denied(decision);
 
-          const previousNip = normalizeNip(String(current.nip ?? ''));
+          const previousNip = normalizeNip(String((current.nip as string) ?? ''));
           const normalizedNextNip =
             nextNip === undefined ? previousNip : normalizeNip(nextNip);
           const updateValues = {
@@ -824,7 +824,7 @@ export default defineApiRoutes(async (app: Application) => {
             ...(nipSupplied ? { nip: normalizedNextNip || null } : {}),
           };
           const manualFields = companyManualFields(
-            current as Record<string, unknown>,
+            current,
             updateValues,
             (current as Record<string, unknown>)
               .vatLookupManualFields as string[] | undefined,
@@ -969,7 +969,7 @@ export default defineApiRoutes(async (app: Application) => {
                 ),
             });
           if (!company) throw denied(decision);
-          const nip = normalizeNip(String(company.nip ?? ''));
+          const nip = normalizeNip(String((company.nip as string) ?? ''));
           if (!isValidPolishNip(nip)) {
             throw new ApiError({
               status: 'FAILED_PRECONDITION',
@@ -983,7 +983,7 @@ export default defineApiRoutes(async (app: Application) => {
             manual: false,
             input: vatLookupInput(
               nip,
-              company as Record<string, unknown>,
+              company,
               (company as Record<string, unknown>)
                 .vatLookupManualFields as string[] | undefined,
             ),

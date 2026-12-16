@@ -35,7 +35,6 @@ const migration: MigrationDefinition = defineMigration({
   },
   async down({ builder }) {
     await builder.alterCollection('crmCompanies', (c) => {
-      c.dropIndex('ix_crm_companies_nip');
       c.dropField('vatLookupError');
       c.dropField('vatRequestId');
       c.dropField('vatLookupCompletedAt');

@@ -9,6 +9,16 @@ export interface CrmCompany {
   readonly phone?: string | null;
   readonly email?: string | null;
   readonly address?: string | null;
+  readonly nip?: string | null;
+  readonly regon?: string | null;
+  readonly krs?: string | null;
+  readonly vatStatus?: string | null;
+  readonly workingAddress?: string | null;
+  readonly residenceAddress?: string | null;
+  readonly vatLookupStatus?: string | null;
+  readonly vatLookupDate?: string | null;
+  readonly vatLookupCompletedAt?: string | null;
+  readonly vatRequestId?: string | null;
 }
 
 export interface CrmContact {

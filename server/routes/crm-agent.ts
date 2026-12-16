@@ -264,7 +264,7 @@ function companyManualFields(
   for (const field of companyVatMappedFields()) {
     if (
       Object.hasOwn(values, field) &&
-      String(current[field] ?? '') !== String(values[field] ?? '')
+      String((current[field] as string) ?? '') !== String((values[field] as string) ?? '')
     ) {
       fields.add(field);
     }
@@ -679,12 +679,12 @@ export default defineApiRoutes(async (app: Application) => {
                     : '';
                 normalizedValues.nip = nip || null;
               }
-              const previousNip = normalizeNip(String(current.nip ?? ''));
+              const previousNip = normalizeNip(String((current.nip as string) ?? ''));
               const nextNip = Object.hasOwn(normalizedValues, 'nip')
-                ? String(normalizedValues.nip ?? '')
+                ? String((normalizedValues.nip as string) ?? '')
                 : previousNip;
               const manualFields = companyManualFields(
-                current as Record<string, unknown>,
+                current,
                 normalizedValues,
               );
               await companyRepository.updateOne({
