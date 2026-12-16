@@ -8,7 +8,6 @@ import {
   type MailMessageSummary,
 } from '@nocobase/app-plugin-mail/client';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { createUuid } from '@nocobase/app-client';
 import { Link } from 'react-router';
 import { Button, buttonVariants } from '#components/ui/button';
 import type { CrmLead } from './model.js';
