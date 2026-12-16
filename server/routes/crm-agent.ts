@@ -25,7 +25,6 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import {
-  PrivacyGuardDeniedError,
   aiDataPrivacyGuardServiceToken,
 } from '@nocobase/app-plugin-ai-data-privacy-guard/server/tokens';
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
@@ -212,17 +211,15 @@ async function guardForAgentRead(
           correlationId: crypto.randomUUID(),
         },
       });
+    // Forward only records; keep summary/correlationId server-side (audit).
     return [...result.records];
-  } catch (error) {
-    if (error instanceof PrivacyGuardDeniedError) {
-      throw new ApiError({
-        status: 'PERMISSION_DENIED',
-        reason: 'AI_PRIVACY_DENIED',
-        domain: 'aiPrivacyGuard',
-        message: 'AI privacy guard denied this request.',
-      });
-    }
-    throw error;
+  } catch {
+    throw new ApiError({
+      status: 'PERMISSION_DENIED',
+      reason: 'AI_PRIVACY_DENIED',
+      domain: 'aiPrivacyGuard',
+      message: 'AI privacy guard denied this request.',
+    });
   }
 }
 
@@ -297,22 +294,32 @@ export default defineApiRoutes(async (app: Application) => {
       describe(entity, 'list'),
       apiValidator('query', ListQuery),
       async (c) => {
-        const { limit, offset } = c.req.valid('query');
-        const policies = await policiesFor(c.get('authz'), entity, 'view', [
-          table,
-        ]);
-        const rows = await record(connection, policies[table]).findMany({
-          limit,
-          offset,
-        });
-        const guarded = await guardForAgentRead(
-          app.container,
-          table,
-          rows,
-          String(c.get('auth')!.user.id),
-          `crmAgent.${entity.path}.list`,
-        );
-        return c.json({ data: guarded });
+        try {
+          const { limit, offset } = c.req.valid('query');
+          const policies = await policiesFor(c.get('authz'), entity, 'view', [
+            table,
+          ]);
+          const rows = await record(connection, policies[table]).findMany({
+            limit,
+            offset,
+          });
+          const guarded = await guardForAgentRead(
+            app.container,
+            table,
+            rows,
+            String(c.get('auth')!.user.id),
+            `crmAgent.${entity.path}.list`,
+          );
+          return c.json({ data: guarded });
+        } catch (error) {
+          if (error instanceof ApiError) throw error;
+          throw new ApiError({
+            status: 'PERMISSION_DENIED',
+            reason: 'AI_PRIVACY_DENIED',
+            domain: 'aiPrivacyGuard',
+            message: 'AI privacy guard denied this request.',
+          });
+        }
       },
     );
 
@@ -321,22 +328,32 @@ export default defineApiRoutes(async (app: Application) => {
       describe(entity, 'get'),
       apiValidator('param', z.object({ id: z.string().min(1) })),
       async (c) => {
-        const { id } = c.req.valid('param');
-        const policies = await policiesFor(c.get('authz'), entity, 'view', [
-          table,
-        ]);
-        const row = await record(connection, policies[table]).findOne({
-          filter: { id },
-        });
-        if (!row) denied();
-        const guarded = await guardForAgentRead(
-          app.container,
-          table,
-          [row],
-          String(c.get('auth')!.user.id),
-          `crmAgent.${entity.path}.get`,
-        );
-        return c.json({ data: guarded[0] });
+        try {
+          const { id } = c.req.valid('param');
+          const policies = await policiesFor(c.get('authz'), entity, 'view', [
+            table,
+          ]);
+          const row = await record(connection, policies[table]).findOne({
+            filter: { id },
+          });
+          if (!row) denied();
+          const guarded = await guardForAgentRead(
+            app.container,
+            table,
+            [row],
+            String(c.get('auth')!.user.id),
+            `crmAgent.${entity.path}.get`,
+          );
+          return c.json({ data: guarded[0] });
+        } catch (error) {
+          if (error instanceof ApiError) throw error;
+          throw new ApiError({
+            status: 'PERMISSION_DENIED',
+            reason: 'AI_PRIVACY_DENIED',
+            domain: 'aiPrivacyGuard',
+            message: 'AI privacy guard denied this request.',
+          });
+        }
       },
     );
 

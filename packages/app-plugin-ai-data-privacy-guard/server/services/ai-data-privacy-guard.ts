@@ -85,9 +85,22 @@ export class DefaultAiDataPrivacyGuardService implements AiDataPrivacyGuardServi
   ): Promise<Map<string, FieldPolicyRule>> {
     const rows = await this.policies().findMany({
       filter: { collection, enabled: true },
-      limit: 1000,
+      limit: 10000,
     });
     const rules = new Map<string, FieldPolicyRule>();
+    const restrictiveness = (action: FieldAction): number => {
+      switch (action) {
+        case 'OMIT':
+          return 3;
+        case 'REDACT':
+          return 2;
+        case 'PARTIAL_MASK':
+          return 1;
+        case 'ALLOW':
+        default:
+          return 0;
+      }
+    };
     const apply = (specificity: number) => {
       for (const row of rows) {
         const agentMatch =
@@ -100,6 +113,17 @@ export class DefaultAiDataPrivacyGuardService implements AiDataPrivacyGuardServi
           (row.toolId !== null && row.toolId === context.toolId);
         if (!applies) continue;
         const policy = toPolicy(row);
+        // Intersection: a more specific (agent/tool) policy may tighten a global
+        // rule but never lift a more restrictive global decision.
+        if (specificity === 1) {
+          const existing = rules.get(policy.field);
+          if (
+            existing &&
+            restrictiveness(existing.action) > restrictiveness(policy.action)
+          ) {
+            continue;
+          }
+        }
         rules.set(policy.field, {
           action: policy.action,
           maskSuffix: policy.maskSuffix,
@@ -156,7 +180,7 @@ export class DefaultAiDataPrivacyGuardService implements AiDataPrivacyGuardServi
 
   public async listPolicies(): Promise<PrivacyPolicyRecord[]> {
     const rows = await this.policies().findMany({
-      limit: 1000,
+      limit: 10000,
     });
     return rows
       .map(toPolicy)

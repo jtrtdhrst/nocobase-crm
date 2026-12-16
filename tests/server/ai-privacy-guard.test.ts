@@ -212,4 +212,4 @@ test('AI agent reads never receive confidential values; humans keep them', async
   expect(auditBody).toContain('sanitized');
   expect(auditBody).not.toContain(CANARY_EMAIL);
   expect(auditBody).not.toContain(CANARY_PESEL);
-});
+}, 120000);

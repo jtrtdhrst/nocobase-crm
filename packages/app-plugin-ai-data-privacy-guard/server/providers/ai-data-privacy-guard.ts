@@ -95,46 +95,57 @@ export class AiDataPrivacyGuardProvider extends ServiceProvider<AiDataPrivacyGua
         'Read CRM records through the AI Data Privacy Guard. Returns only fields the privacy policy allows for AI; confidential fields are redacted or omitted. Filter and sort parameters are not accepted.',
       inputSchema: ReadInput,
       execute: async (input, { context }) => {
+        // Resolve agent identity defensively: the OnlineAgent tool context does
+        // not currently expose one, so agent-scoped policies only match when the
+        // runtime provides context.agent / context.agentId. Tool scoping still
+        // works via toolId. See docs for the admin-API-only fallback.
+        const agentId =
+          (context as { agent?: { id?: unknown } }).agent?.id ??
+          (context as { agentId?: unknown }).agentId ??
+          null;
         const resource = READ_TOOL_RESOURCES[input.collection];
         if (!resource || !context.user?.id) {
           throw new Error('AI privacy guard denied this request.');
         }
-        const decision = await context.authorization.authorize({
-          resource: { type: 'composite', id: resource },
-          action: 'view',
-        });
-        const policies = decision.conditions?.database as
-          Record<string, unknown> | undefined;
-        if (decision.effect === 'deny' || !policies?.[input.collection]) {
-          throw new AuthorizationDeniedError(decision);
-        }
-        const repository = database
-          .repository(input.collection)
-          .withPolicy(policies[input.collection] as never);
-        const rows = input.id
-          ? [
-              await repository.findOne({
-                filter: { id: input.id },
-              }),
-            ].filter(Boolean)
-          : await repository.findMany({
-              limit: input.limit ?? 50,
-              offset: input.offset ?? 0,
-            });
-        const result = await guard()
-          .sanitizeRecords({
+        try {
+          const decision = await context.authorization.authorize({
+            resource: { type: 'composite', id: resource },
+            action: 'view',
+          });
+          const policies = decision.conditions?.database as
+            Record<string, unknown> | undefined;
+          if (decision.effect === 'deny' || !policies?.[input.collection]) {
+            throw new AuthorizationDeniedError(decision);
+          }
+          const repository = database
+            .repository(input.collection)
+            .withPolicy(policies[input.collection] as never);
+          const rows = input.id
+            ? [
+                await repository.findOne({
+                  filter: { id: input.id },
+                }),
+              ].filter(Boolean)
+            : await repository.findMany({
+                limit: input.limit ?? 50,
+                offset: input.offset ?? 0,
+              });
+          const result = await guard().sanitizeRecords({
             collection: input.collection,
             records: rows as Record<string, unknown>[],
             context: {
               actorUserId: String(context.user.id),
+              agentId:
+                typeof agentId === 'string' ? agentId : null,
               toolId: 'privacyGuardReadRecords',
               correlationId: crypto.randomUUID(),
             },
-          })
-          .catch(() => {
-            throw new Error('AI privacy guard denied this request.');
           });
-        return result as unknown as OnlineAgentJson;
+          // Forward only records; keep summary/correlationId server-side (audit).
+          return { records: result.records } as unknown as OnlineAgentJson;
+        } catch {
+          throw new Error('AI privacy guard denied this request.');
+        }
       },
     };
     container

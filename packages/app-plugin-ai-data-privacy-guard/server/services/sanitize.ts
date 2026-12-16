@@ -162,7 +162,7 @@ function sanitizeObject(
   policies: ReadonlyMap<string, FieldPolicyRule>,
   summary: SanitizeSummaryMutable,
   depth: number,
-): Record<string, unknown> {
+): Record<string, unknown> | string {
   const keys = Object.keys(record);
   // Dynamic nested content with no classified sub-field fails closed.
   const hasClassifiedChild = keys.some((key) =>
@@ -170,7 +170,8 @@ function sanitizeObject(
   );
   if (keys.length > 0 && prefix !== '' && !hasClassifiedChild) {
     summary.redactedFields += 1;
-    return { redacted: REDACTED };
+    // Scalar marker avoids leaking the shape of an unclassified nested object.
+    return REDACTED;
   }
   const output: Record<string, unknown> = {};
   for (const key of keys) {
@@ -204,7 +205,7 @@ export function sanitizeAiRecords(
     if (!isPlainObject(record)) {
       throw new PrivacyGuardDeniedError();
     }
-    return sanitizeObject(record, '', policies, summary, 0);
+    return sanitizeObject(record, '', policies, summary, 0) as Record<string, unknown>;
   });
   return { records: sanitized, summary };
 }
