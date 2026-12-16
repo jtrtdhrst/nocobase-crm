@@ -24,6 +24,7 @@ import {
 import {
   databaseManagerToken,
   isUniqueConstraintViolation,
+  RepositoryError,
   type DatabaseConnection,
   type DatabaseManager,
   type FilterAst,
@@ -1292,16 +1293,24 @@ export default defineApiRoutes(async (app: Application) => {
             { actor: { id: actorId }, transaction: tx },
           );
           const opportunityId = String(opportunity.record.id);
-          await tx
-            .repository('crmLeads')
-            .withPolicy(leadPolicies.crmLeads)
-            .updateOne({
-              filter: undecidedLeadFilter(leadId),
-              values: {
-                convertedOpportunityId: opportunityId,
-                convertedAt: new Date(),
-              },
-            });
+          try {
+            await tx
+              .repository('crmLeads')
+              .withPolicy(leadPolicies.crmLeads)
+              .updateOne({
+                filter: undecidedLeadFilter(leadId),
+                values: {
+                  convertedOpportunityId: opportunityId,
+                  convertedAt: new Date(),
+                },
+              });
+          } catch (error) {
+            // A concurrent decision won the conditional update; the error
+            // below reports which one from a fresh read.
+            if (!(error instanceof RepositoryError && error.code === 'RECORD_NOT_FOUND')) {
+              throw error;
+            }
+          }
           const convertedLead = await tx
             .repository('crmLeads')
             .withPolicy(leadPolicies.crmLeads)
@@ -1359,10 +1368,18 @@ export default defineApiRoutes(async (app: Application) => {
         if (lead.rejectedAt) return { id: leadId };
         // The update only applies while the lead is still undecided, so a
         // concurrent convert or reject is the one that lands.
-        await repository.updateOne({
-          filter: undecidedLeadFilter(leadId),
-          values: { rejectedAt: new Date() },
-        });
+        try {
+          await repository.updateOne({
+            filter: undecidedLeadFilter(leadId),
+            values: { rejectedAt: new Date() },
+          });
+        } catch (error) {
+          // A concurrent decision won the conditional update; the checks
+          // below report which one from a fresh read.
+          if (!(error instanceof RepositoryError && error.code === 'RECORD_NOT_FOUND')) {
+            throw error;
+          }
+        }
         const updated = await repository.findOne({ filter: { id: leadId } });
         if (!updated || !updated.rejectedAt) {
           if (updated?.convertedOpportunityId) {
