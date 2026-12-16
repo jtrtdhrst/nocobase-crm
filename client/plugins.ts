@@ -54,7 +54,8 @@ const clientPlugins: AppClientPlugins = defineClientPlugins([
   notification(),
   file(),
   scheduler(),
-  mail({ routes: { mail: false, mailTeam: false } }),
+  // Use the native Mail workspace for synchronized messages; keep Team mail hidden.
+  mail({ routes: { mail: {}, mailTeam: false } }),
   // The Agent panel and ✦ in the header, the conversation page, System settings › AI and Personal settings › Agent.
   agents(),
   foundation(),

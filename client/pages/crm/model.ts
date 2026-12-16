@@ -1,4 +1,4 @@
-import { createUuid, useApiClient } from '@nocobase/app-client';
+import { ApiClientError, createUuid, useApiClient } from '@nocobase/app-client';
 import { useCallback, useEffect, useState } from 'react';
 
 export interface CrmCompany {
@@ -44,6 +44,28 @@ export interface CrmOpportunity {
   readonly ownerId: string;
 }
 
+export interface CrmLead {
+  readonly id: string;
+  readonly title: string;
+  readonly companyId?: string | null;
+  readonly contactId?: string | null;
+  readonly labels: readonly string[] | null;
+  readonly ownerId: string;
+  readonly convertedOpportunityId?: string | null;
+  readonly convertedAt?: string | null;
+  readonly sourceMailAccountId?: string | null;
+  readonly sourceMailMessageId?: string | null;
+  readonly sourceMailSender?: string | null;
+}
+
+export interface CrmLeadOptions {
+  readonly companies: readonly Pick<CrmCompany, 'id' | 'name'>[];
+  readonly contacts: readonly Pick<
+    CrmContact,
+    'id' | 'companyId' | 'firstName' | 'lastName'
+  >[];
+}
+
 export interface CrmTask {
   readonly id: string;
   readonly subject: string;
@@ -55,6 +77,7 @@ export interface CrmTask {
   readonly companyId?: string | null;
   readonly opportunityId?: string | null;
   readonly contactId?: string | null;
+  readonly leadId?: string | null;
 }
 
 export interface CrmTaskTimeEntry {
@@ -106,7 +129,7 @@ export const CRM_TASK_STATUSES = [
 ] as const;
 
 export type CrmRepository =
-  'crmCompanies' | 'crmContacts' | 'crmOpportunities' | 'crmTasks';
+  'crmCompanies' | 'crmContacts' | 'crmOpportunities' | 'crmLeads' | 'crmTasks';
 
 export type CrmApiClient = ReturnType<typeof useApiClient>;
 type ApiClient = CrmApiClient;
@@ -124,11 +147,16 @@ function unwrapRows<T>(body: unknown): T[] {
 }
 
 /** Reads one CRM repository through its server-side Repository endpoint (`POST /{repository}/findMany`). */
-export function useCrmRows<T>(repository: CrmRepository) {
+export function useCrmRows<T>(
+  repository: CrmRepository,
+  options?: { readonly limit?: number },
+) {
   const api = useApiClient();
   const [rows, setRows] = useState<readonly T[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | undefined>();
+  const limit = options?.limit;
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -137,23 +165,173 @@ export function useCrmRows<T>(repository: CrmRepository) {
         path: `/${repository}/findMany`,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify(limit === undefined ? {} : { limit }),
       });
       setRows(unwrapRows<T>(body));
       setError(null);
+      setErrorStatus(undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Request failed');
+      setErrorStatus(
+        cause instanceof ApiClientError ? cause.status : undefined,
+      );
     } finally {
       setLoading(false);
     }
-  }, [api, repository]);
+  }, [api, limit, repository]);
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- The first load starts here; reload toggles the loading flag.
     void reload();
   }, [reload]);
 
-  return { api, rows, loading, error, reload };
+  return { api, rows, loading, error, errorStatus, reload };
+}
+
+export async function createCrmLead(
+  api: ApiClient,
+  values: {
+    readonly title: string;
+    readonly companyId?: string;
+    readonly contactId?: string;
+    readonly labels: readonly string[];
+  },
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<void> {
+  await api.request({
+    path: '/crmLeads/create',
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(values),
+    signal,
+  });
+}
+
+export async function getCrmLeadOptions(
+  api: ApiClient,
+  purpose: 'viewRelated' | 'create' | 'edit',
+): Promise<CrmLeadOptions> {
+  const body = await api.request<unknown>({
+    path: `/crmLeads/options?purpose=${purpose}`,
+    method: 'GET',
+  });
+  const data = (body as { data?: unknown } | null)?.data as
+    { companies?: unknown; contacts?: unknown } | undefined;
+  return {
+    companies: Array.isArray(data?.companies)
+      ? (data.companies as CrmLeadOptions['companies'])
+      : [],
+    contacts: Array.isArray(data?.contacts)
+      ? (data.contacts as CrmLeadOptions['contacts'])
+      : [],
+  };
+}
+
+export async function updateCrmLead(
+  api: ApiClient,
+  leadId: string,
+  values: {
+    readonly labels: readonly string[];
+    readonly companyId?: string | null;
+    readonly contactId?: string | null;
+  },
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<void> {
+  await api.request({
+    path: `/crmLeads/${encodeURIComponent(leadId)}/update`,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(values),
+    signal,
+  });
+}
+
+export async function getCrmLeadTasks(
+  api: ApiClient,
+  leadId: string,
+): Promise<CrmTask[]> {
+  const body = await api.request<unknown>({
+    path: `/crmLeads/${encodeURIComponent(leadId)}/tasks`,
+    method: 'GET',
+  });
+  return unwrapRows<CrmTask>(body);
+}
+
+export async function getCrmLinkableTasks(api: ApiClient): Promise<CrmTask[]> {
+  const body = await api.request<unknown>({
+    path: '/crmLeads/linkableTasks',
+    method: 'GET',
+  });
+  return unwrapRows<CrmTask>(body);
+}
+
+export async function createCrmLeadTask(
+  api: ApiClient,
+  leadId: string,
+  values: { readonly subject: string; readonly description?: string },
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<void> {
+  await api.request({
+    path: `/crmLeads/${encodeURIComponent(leadId)}/createTask`,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(values),
+    signal,
+  });
+}
+
+export async function linkCrmTaskToLead(
+  api: ApiClient,
+  leadId: string,
+  taskId: string,
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<void> {
+  await api.request({
+    path: `/crmLeads/${encodeURIComponent(leadId)}/linkTask`,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify({ taskId }),
+    signal,
+  });
+}
+
+export async function convertCrmLead(
+  api: ApiClient,
+  leadId: string,
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<{ readonly leadId: string; readonly opportunityId: string }> {
+  const body = await api.request<unknown>({
+    path: `/crmLeads/${encodeURIComponent(leadId)}/convert`,
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    signal,
+  });
+  const data = (body as { data?: unknown } | null)?.data as
+    { leadId?: unknown; opportunityId?: unknown } | undefined;
+  if (
+    typeof data?.leadId !== 'string' ||
+    typeof data.opportunityId !== 'string'
+  ) {
+    throw new Error('The lead conversion response was incomplete.');
+  }
+  return { leadId: data.leadId, opportunityId: data.opportunityId };
 }
 
 /** Creates one record through the application's own create endpoint. Empty optional fields are omitted. */

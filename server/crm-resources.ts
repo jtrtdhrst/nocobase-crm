@@ -95,6 +95,51 @@ const opportunityPickerData = defineDatabasePermission((p) =>
   p.collection('crmOpportunities').read(['id', 'companyId', 'title']),
 );
 
+const taskPickerData = defineDatabasePermission((p) =>
+  p
+    .collection('crmTasks')
+    .read(['id', 'subject', 'status', 'companyId', 'opportunityId', 'leadId']),
+);
+
+const leadFields = [
+  'id',
+  'title',
+  'companyId',
+  'contactId',
+  'labels',
+  'ownerId',
+  'convertedOpportunityId',
+  'convertedAt',
+  'sourceMailAccountId',
+  'sourceMailMessageId',
+  'sourceMailSender',
+] as const;
+
+const leadData = defineDatabasePermission((p) =>
+  p.collection('crmLeads').read(leadFields),
+);
+
+const leadCreateData = defineDatabasePermission((p) =>
+  p
+    .collection('crmLeads')
+    .read(['id'])
+    .create(['title', 'companyId', 'contactId', 'labels']),
+);
+
+const leadEditData = defineDatabasePermission((p) =>
+  p
+    .collection('crmLeads')
+    .read(leadFields)
+    .update(['title', 'companyId', 'contactId', 'labels']),
+);
+
+const leadConvertData = defineDatabasePermission((p) =>
+  p
+    .collection('crmLeads')
+    .read(leadFields)
+    .update(['convertedOpportunityId', 'convertedAt']),
+);
+
 const contactData = defineDatabasePermission((p) =>
   p
     .collection('crmContacts')
@@ -111,6 +156,12 @@ const contactData = defineDatabasePermission((p) =>
     .create(['companyId', 'firstName', 'lastName', 'email', 'phone', 'title'])
     .update(['firstName', 'lastName', 'email', 'phone', 'title'])
     .delete(),
+);
+
+const contactPickerData = defineDatabasePermission((p) =>
+  p
+    .collection('crmContacts')
+    .read(['id', 'companyId', 'firstName', 'lastName']),
 );
 
 const opportunityData = defineDatabasePermission((p) =>
@@ -156,6 +207,7 @@ const taskData = defineDatabasePermission((p) =>
       'companyId',
       'opportunityId',
       'contactId',
+      'leadId',
     ])
     .create([
       // The application-owned activity route derives these internal values;
@@ -170,6 +222,7 @@ const taskData = defineDatabasePermission((p) =>
       'companyId',
       'opportunityId',
       'contactId',
+      'leadId',
     ])
     .update(['subject', 'description', 'dueAt', 'status'])
     .delete(),
@@ -253,7 +306,8 @@ export const opportunityResource = defineCompositeResource(
         action
           .title('Create')
           .grant('opportunities', opportunityData)
-          .grant('companies', companyPickerData),
+          .grant('companies', companyPickerData)
+          .grant('contacts', contactPickerData),
       )
       .action('edit', (action) =>
         action.title('Edit').grant('opportunities', opportunityData),
@@ -286,5 +340,42 @@ export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
     )
     .action('delete', (action) =>
       action.title('Delete').grant('tasks', taskData),
+    ),
+);
+
+export const leadResource = defineCompositeResource('crm.leads', (resource) =>
+  resource
+    .title('Leads')
+    .action('view', (action) => action.title('View').grant('leads', leadData))
+    .action('viewRelated', (action) =>
+      action
+        .title('View related')
+        .grant('leads', leadData)
+        .grant('companies', companyPickerData)
+        .grant('contacts', contactPickerData)
+        .grant('tasks', taskPickerData),
+    )
+    .action('create', (action) =>
+      action
+        .title('Create')
+        .grant('leads', leadCreateData)
+        .grant('companies', companyPickerData)
+        .grant('contacts', contactPickerData),
+    )
+    .action('edit', (action) =>
+      action
+        .title('Edit')
+        .grant('leads', leadEditData)
+        .grant('companies', companyPickerData)
+        .grant('contacts', contactPickerData),
+    )
+    .action('convert', (action) =>
+      action.title('Convert').grant('leads', leadConvertData),
+    )
+    .action('linkTask', (action) =>
+      action
+        .title('Link task')
+        .grant('leads', leadData)
+        .grant('tasks', taskPickerData),
     ),
 );
