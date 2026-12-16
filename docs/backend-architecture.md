@@ -5,9 +5,10 @@ This document describes the application-owned server boundaries. It is intention
 ## Route composition
 
 - `server/routes/index.ts` mounts the application's HTTP route modules.
-- `server/routes/crm.ts` owns CRM route composition, shared authentication middleware, repository route policies, and the final API error boundary.
+- `server/routes/crm.ts` is the CRM composition root: it mounts authentication middleware, declares repository route policies, registers domain route modules, and installs the API error boundary.
+- `server/routes/crm/leads.ts` owns lead creation/editing, Mail inbox capture, task linking, and lead decisions.
 - `server/routes/crm/company-vat.ts` owns company creation, updates, VAT registry preview/refresh, and the associated VAT lifecycle orchestration.
-- `server/routes/crm/shared.ts` contains the small set of authorization and repository-policy helpers shared by CRM route modules.
+- `server/routes/crm/shared.ts` contains shared authorization and repository-policy helpers, the common idempotency-header schema, and CRM OpenAPI response metadata.
 - `server/routes/crm-agent.ts` is the separate API surface for agent callers; it must not be treated as an alternate path around CRM authorization or AI privacy policies.
 - `server/routes/workflows.ts` owns the workflow-management HTTP API.
 
@@ -21,6 +22,14 @@ Keep domain-specific schemas and external-service translation close to the route
 4. Keep multi-record business changes in one database transaction. A related-record visibility check must use the same transaction when it protects a write.
 5. Server-generated fields may be added to a repository policy only for the specific write that owns them. Never expose internal lifecycle snapshots or VAT lookup bookkeeping in ordinary company reads.
 6. Lifecycle state changes go through the lifecycle runtime. Do not write lifecycle-managed state or version columns directly from a route.
+
+## Lead workflow boundary
+
+The lead route module keeps lead-specific schemas and handlers together. Mail capture reads the message in the authenticated mailbox owner's context and accepts only a non-draft message that belongs to an inbox folder. A message is de-duplicated by its account/message identity, so retrying or racing captures does not create multiple leads for the same source message.
+
+Task linking validates visibility of both the lead and task under their respective policies. It also rejects links that conflict with an existing lead, company, or opportunity relationship. Keep these checks in the transaction that performs the link.
+
+Lead conversion and rejection are mutually exclusive terminal decisions. Both use the same conditional `undecidedLeadFilter`, which requires the lead to have neither a converted opportunity nor a rejection timestamp. Conversion creates the opportunity and writes the lead decision in the same transaction. Rejection uses the same predicate when writing `rejectedAt`. Do not replace these guarded writes with a read-then-write check: the predicate is what prevents concurrent decisions from both winning.
 
 ## Company VAT boundary
 
@@ -36,7 +45,7 @@ Run the repository checks from the project root:
 
 ```sh
 pnpm typecheck
-pnpm test -- tests/server/company-vat.test.ts tests/server/company-vat-lifecycle.test.ts tests/server/vat-registry.test.ts
+pnpm test -- tests/server/crm-leads.test.ts tests/server/crm-mail-intake.test.ts tests/server/company-vat.test.ts tests/server/company-vat-lifecycle.test.ts tests/server/vat-registry.test.ts
 pnpm lint
 pnpm format:check
 ```
