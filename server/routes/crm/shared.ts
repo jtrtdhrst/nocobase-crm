@@ -62,3 +62,6 @@ export function allowServerGeneratedCreateFields(
     },
   };
 }
+export const signedInId = (c: {
+  get(key: 'auth'): { user: { id: string } };
+}): string => String(c.get('auth').user.id);

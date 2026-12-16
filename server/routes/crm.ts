@@ -438,10 +438,6 @@ export default defineApiRoutes(async (app: Application) => {
       },
     });
 
-  const signedInId = (c: {
-    get(key: 'auth'): { user: { id: string } };
-  }): string => String(c.get('auth').user.id);
-
   const databaseString = (value: unknown, field: string): string => {
     if (typeof value === 'string') return value;
     if (typeof value === 'number') return String(value);
