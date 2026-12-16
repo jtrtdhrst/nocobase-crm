@@ -8,7 +8,7 @@ import {
 import { z } from 'zod';
 
 export const idempotencyHeaderSchema = z.object({
-  'idempotency-key': z.string().regex(/^\\d{13}\\.[0-9a-f-]{36}$/i),
+  'idempotency-key': z.string().regex(/^\d{13}\.[0-9a-f-]{36}$/i),
 });
 
 export function allowServerGeneratedUpdateFields(
@@ -50,7 +50,6 @@ export function crmRouteInfo(
     },
   });
 }
-
 
 export const denied = (decision: { effect: string }): AuthorizationDeniedError =>
   new AuthorizationDeniedError(decision as never);

@@ -89,11 +89,11 @@ const leadOptionsQuerySchema = z.object({
   purpose: z.enum(['viewRelated', 'create', 'edit']).default('viewRelated'),
 });
 
-  const databaseString = (value: unknown, field: string): string => {
-    if (typeof value === 'string') return value;
-    if (typeof value === 'number') return String(value);
-    throw new Error(`Expected ${field} to contain a string identifier.`);
-  };
+const databaseString = (value: unknown, field: string): string => {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return String(value);
+  throw new Error(`Expected ${field} to contain a string identifier.`);
+};
 
 export function registerCrmLeadRoutes(
   router: Hono<AuthEnv & AuthorizationEnv>,
