@@ -1,6 +1,6 @@
-# NocoBase CRM
+# NocoCRM
 
-NocoBase 3.0.0-beta.1 application source for the `NocoBase CRM` Studio project.
+NocoCRM is a sales CRM built on NocoBase 3.0.0-beta.1. Manage leads, companies, contacts, opportunities and follow-up tasks in one workspace.
 
 ## Requirements
 
