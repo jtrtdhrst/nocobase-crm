@@ -62,6 +62,7 @@ export function allowServerGeneratedCreateFields(
     },
   };
 }
+/** Read the authenticated application user ID from a signed-in route context. */
 export const signedInId = (c: {
   get(key: 'auth'): { user: { id: string } };
 }): string => String(c.get('auth').user.id);
