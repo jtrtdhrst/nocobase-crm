@@ -1,0 +1,24 @@
+import path from 'node:path';
+
+import {
+  defineServerPlugin,
+  type AppServerPlugin,
+} from '@nocobase/app-server/plugins';
+
+import locales from './locales/index.js';
+import serviceProviders from './providers/index.js';
+import routes from './routes/index.js';
+
+const aiDataPrivacyGuardPlugin: AppServerPlugin = defineServerPlugin({
+  baseDir: path.resolve(import.meta.dirname, '..'),
+  packageName: '@nocobase/app-plugin-ai-data-privacy-guard',
+  locales,
+  serviceProviders,
+  routes,
+  database: {
+    migrations: './database/migrations',
+    seeds: './database/seeds',
+  },
+});
+
+export default aiDataPrivacyGuardPlugin;
