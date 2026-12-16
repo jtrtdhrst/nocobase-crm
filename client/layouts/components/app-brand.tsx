@@ -1,48 +1,43 @@
 import { useTranslation } from '@nocobase/i18n/client';
-import { resolveAssetUrl } from '@nocobase/app-client';
 import type { ReactElement } from 'react';
 import { Link } from 'react-router';
 
+import { NocoCrmLogo } from '#components/brand-logo';
+import {
+  BRAND_MARK_PATH,
+  BRAND_MARK_TRANSLATE,
+  BRAND_MARK_VIEW_BOX,
+} from '#components/brand-mark-geometry';
+
 export interface AppBrandProps {
   readonly compact?: boolean;
+  readonly small?: boolean;
 }
 
 export function AppBrand(inputProps: AppBrandProps): ReactElement {
   const { t } = useTranslation();
-  const { compact = false } = inputProps;
+  const { compact = false, small = false } = inputProps;
 
   return (
     <Link
-      aria-label={t('navigation.brandHome', { defaultValue: 'NocoBase home' })}
+      aria-label={t('navigation.brandHome', { defaultValue: 'NocoCRM home' })}
       className='flex min-w-0 items-center text-foreground'
       to='/'
     >
       {compact ? (
-        <span className='size-9 shrink-0 overflow-hidden'>
-          <img
-            src={resolveAssetUrl('/assets/logo-mark.png')}
-            alt=''
-            className='size-full object-contain dark:hidden'
-          />
-          <img
-            src={resolveAssetUrl('/assets/logo-mark-dark.png')}
-            alt=''
-            className='hidden size-full object-contain dark:block'
-          />
-        </span>
+        <svg
+          aria-hidden='true'
+          className='h-6 w-auto shrink-0'
+          fill='currentColor'
+          viewBox={BRAND_MARK_VIEW_BOX}
+        >
+          <path transform={BRAND_MARK_TRANSLATE} d={BRAND_MARK_PATH} />
+        </svg>
       ) : (
-        <span className='h-8 min-w-0 overflow-hidden'>
-          <img
-            src={resolveAssetUrl('/assets/logo.png')}
-            alt='NocoBase'
-            className='h-full w-auto object-contain dark:hidden'
-          />
-          <img
-            src={resolveAssetUrl('/assets/logo-dark.png')}
-            alt='NocoBase'
-            className='hidden h-full w-auto object-contain dark:block'
-          />
-        </span>
+        <NocoCrmLogo
+          aria-hidden='true'
+          className={`${small ? 'h-4 sm:h-5' : 'h-5'} w-auto max-w-full min-w-0`}
+        />
       )}
     </Link>
   );

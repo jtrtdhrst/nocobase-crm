@@ -1,6 +1,6 @@
 {
   "name": "nocobase-crm",
-  "displayName": "NocoBase CRM",
+  "displayName": "NocoCRM",
   "version": "3.0.0-beta.1",
   "type": "module",
   "prettier": "@nocobase/dev-config/prettier",

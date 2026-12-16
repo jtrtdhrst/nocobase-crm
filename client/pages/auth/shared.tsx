@@ -1,8 +1,8 @@
-import { resolveAssetUrl } from '@nocobase/app-client';
 import { useTranslation } from '@nocobase/i18n/client';
 import { Blocks, ShieldCheck, Sparkles } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 
+import { NocoCrmLogo } from '#components/brand-logo';
 import { AuthSplitLayout } from '#extensions/nocobase-auth-split-layout/auth-split-layout';
 
 import './auth-page.css';
@@ -32,21 +32,13 @@ export function AuthPage({
       asideLabel={t('auth.about')}
       className={['auth-page', className].filter(Boolean).join(' ')}
       description={description}
-      logo={
-        <>
-          <img
-            alt=''
-            className='dark:hidden'
-            src={resolveAssetUrl('/assets/logo-mark.png')}
-          />
-          <img
-            alt=''
-            className='hidden dark:block'
-            src={resolveAssetUrl('/assets/logo-mark-dark.png')}
-          />
-        </>
+      name={
+        <NocoCrmLogo
+          role='img'
+          aria-label={t('app.title')}
+          className='h-6 w-auto'
+        />
       }
-      name={t('app.title')}
       title={title}
     >
       {children}
