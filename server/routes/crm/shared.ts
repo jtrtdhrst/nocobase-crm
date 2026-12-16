@@ -1,5 +1,56 @@
 import { AuthorizationDeniedError } from '@nocobase/authorization/core';
 import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/server';
+import {
+  apiErrorResponses,
+  dataResponse,
+  describeRoute,
+} from '@nocobase/app-server/router';
+import { z } from 'zod';
+
+export const idempotencyHeaderSchema = z.object({
+  'idempotency-key': z.string().regex(/^\\d{13}\\.[0-9a-f-]{36}$/i),
+});
+
+export function allowServerGeneratedUpdateFields(
+  policy: unknown,
+  fields: readonly string[],
+): unknown {
+  const updatePolicy = policy as {
+    update?: true | { fields?: readonly string[]; scope?: unknown };
+  };
+  if (!updatePolicy.update) {
+    throw new Error('The CRM update policy is missing its field permissions.');
+  }
+  if (updatePolicy.update === true) return updatePolicy;
+  return {
+    ...updatePolicy,
+    update: {
+      ...updatePolicy.update,
+      scope: updatePolicy.update.scope ?? true,
+      fields: [...new Set([...(updatePolicy.update.fields ?? []), ...fields])],
+    },
+  };
+}
+
+export function crmRouteInfo(
+  operationId: string,
+  summary: string,
+  responseSchema: z.ZodType = z.unknown(),
+  agentReadOptOut?: string,
+) {
+  return describeRoute({
+    tags: ['CRM'],
+    summary,
+    operationId,
+    security: [{ cookieAuth: [] }, { apiKeyAuth: [] }],
+    ...(agentReadOptOut ? { 'x-agent-read-opt-out': agentReadOptOut } : {}),
+    responses: {
+      200: dataResponse(responseSchema),
+      ...apiErrorResponses,
+    },
+  });
+}
+
 
 export const denied = (decision: { effect: string }): AuthorizationDeniedError =>
   new AuthorizationDeniedError(decision as never);

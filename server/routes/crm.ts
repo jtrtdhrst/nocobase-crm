@@ -52,7 +52,10 @@ import { crmLifecycleRuntimeToken } from '../providers/crm.js';
 
 import {
   allowServerGeneratedCreateFields,
+  allowServerGeneratedUpdateFields,
+  crmRouteInfo,
   denied,
+  idempotencyHeaderSchema,
   relationId,
   requirePolicies,
   signedInId,
@@ -163,9 +166,7 @@ const taskPickerFields = [
   'opportunityId',
   'leadId',
 ];
-const idempotencyHeaderSchema = z.object({
-  'idempotency-key': z.string().regex(/^\d{13}\.[0-9a-f-]{36}$/i),
-});
+
 /**
  * Matches a lead that is still waiting for a human decision. Written as a
  * Filter AST because the `{ field: value }` shorthand rejects datetime Fields
@@ -290,26 +291,7 @@ function toApiError(error: unknown): unknown {
   return fields ? new ApiError({ ...fields, domain: 'crm' }) : error;
 }
 
-function allowServerGeneratedUpdateFields(
-  policy: unknown,
-  fields: readonly string[],
-): unknown {
-  const updatePolicy = policy as {
-    update?: true | { fields?: readonly string[]; scope?: unknown };
-  };
-  if (!updatePolicy.update) {
-    throw new Error('The CRM update policy is missing its field permissions.');
-  }
-  if (updatePolicy.update === true) return updatePolicy;
-  return {
-    ...updatePolicy,
-    update: {
-      ...updatePolicy.update,
-      scope: updatePolicy.update.scope ?? true,
-      fields: [...new Set([...(updatePolicy.update.fields ?? []), ...fields])],
-    },
-  };
-}
+
 
 export default defineApiRoutes(async (app: Application) => {
   const database: DatabaseManager = app.container.resolve(databaseManagerToken);
@@ -420,23 +402,7 @@ export default defineApiRoutes(async (app: Application) => {
     router.use(path, auth.required(), authorization.middleware());
   }
 
-  const info = (
-    operationId: string,
-    summary: string,
-    responseSchema: z.ZodType = z.unknown(),
-    agentReadOptOut?: string,
-  ) =>
-    describeRoute({
-      tags: ['CRM'],
-      summary,
-      operationId,
-      security: [{ cookieAuth: [] }, { apiKeyAuth: [] }],
-      ...(agentReadOptOut ? { 'x-agent-read-opt-out': agentReadOptOut } : {}),
-      responses: {
-        200: dataResponse(responseSchema),
-        ...apiErrorResponses,
-      },
-    });
+  const info = crmRouteInfo;
 
   const databaseString = (value: unknown, field: string): string => {
     if (typeof value === 'string') return value;
