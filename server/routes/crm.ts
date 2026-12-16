@@ -123,6 +123,7 @@ const leadFields = [
   'sourceMailAccountId',
   'sourceMailMessageId',
   'sourceMailSender',
+  'rejectedAt',
 ];
 const taskPickerFields = [
   'id',
@@ -1237,6 +1238,38 @@ export default defineApiRoutes(async (app: Application) => {
       });
       c.header('Idempotency-Replayed', String(run.replayed));
       return c.json({ data: run.data });
+    },
+  );
+
+  router.post(
+    '/crmLeads/:id/reject',
+    info('crmRejectLead', 'Reject a CRM lead without creating an opportunity'),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    apiValidator('header', idempotencyHeaderSchema),
+    async (c) => {
+      const { id: leadId } = c.req.valid('param');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'), 'crm.leads', 'edit', ['crmLeads']
+      );
+      const lead = await connection.repository('crmLeads')
+        .withPolicy(policies.crmLeads)
+        .findOne({ filter: { id: leadId } });
+      if (!lead) throw denied(decision);
+      if (lead.convertedOpportunityId) {
+        throw new ApiError({
+          status: 'INVALID_ARGUMENT',
+          reason: 'CRM_LEAD_ALREADY_CONVERTED',
+          domain: 'crm',
+          message: 'This lead has already been converted.',
+        });
+      }
+      await connection.repository('crmLeads')
+        .withPolicy(policies.crmLeads)
+        .updateOne({
+          filter: { id: leadId, convertedOpportunityId: null },
+          values: { rejectedAt: new Date() },
+        });
+      return c.json({ data: { id: leadId } });
     },
   );
 
