@@ -15,6 +15,7 @@ import {
   describeRoute,
   executeIdempotentMutation,
 } from '@nocobase/app-server/router';
+import { LifecycleError, lifecycleErrorFields } from '@nocobase/lifecycle';
 import {
   authenticationToken,
   type AuthEnv,
@@ -24,17 +25,62 @@ import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/se
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import {
+  COMPANY_VAT_LIFECYCLE,
+  companyVatMappedFields,
+  vatLookupInput,
+} from '../lifecycles/company-vat.js';
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
+import { isValidPolishNip, normalizeNip } from '../providers/vat-registry.js';
 
 const Key = z.string().min(50).max(50).meta({ 'x-idempotency': true });
 const IdempotencyHeader = z.object({ 'idempotency-key': Key });
-const CompanyInput = z.strictObject({
+const companyFields = {
   name: z.string().trim().min(1).max(255),
   industry: z.string().max(128).optional(),
   website: z.string().max(255).optional(),
   phone: z.string().max(64).optional(),
   email: z.string().email().max(255).optional(),
   address: z.string().max(500).optional(),
+  nip: z.string().trim().max(32).optional(),
+  regon: z.string().max(20).optional(),
+  krs: z.string().max(20).optional(),
+  vatStatus: z.string().max(32).optional(),
+  workingAddress: z.string().max(500).optional(),
+  residenceAddress: z.string().max(500).optional(),
+} as const;
+const CompanyInput = z
+  .strictObject(companyFields)
+  .superRefine((input, context) => {
+    if (input.nip && !isValidPolishNip(input.nip)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Enter a valid Polish NIP.',
+        path: ['nip'],
+      });
+    }
+  });
+const CompanyUpdateValues = z.strictObject({
+  name: z.string().trim().min(1).max(255).nullable().optional(),
+  industry: z.string().max(128).nullable().optional(),
+  website: z.string().max(255).nullable().optional(),
+  phone: z.string().max(64).nullable().optional(),
+  email: z.string().email().max(255).nullable().optional(),
+  address: z.string().max(500).nullable().optional(),
+  nip: z.string().trim().max(32).nullable().optional(),
+  regon: z.string().max(20).nullable().optional(),
+  krs: z.string().max(20).nullable().optional(),
+  vatStatus: z.string().max(32).nullable().optional(),
+  workingAddress: z.string().max(500).nullable().optional(),
+  residenceAddress: z.string().max(500).nullable().optional(),
+}).refine((values) => Object.keys(values).length > 0).superRefine((values, context) => {
+  if (typeof values.nip === 'string' && values.nip && !isValidPolishNip(values.nip)) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Enter a valid Polish NIP.',
+      path: ['nip'],
+    });
+  }
 });
 const ContactCreate = z.strictObject({
   companyId: z.string().min(1).max(64),
@@ -86,7 +132,20 @@ const ENTITIES: readonly Entity[] = [
     resource: 'crm.companies',
     title: 'company',
     createSchema: CompanyInput,
-    updateFields: ['name', 'industry', 'website', 'phone', 'email', 'address'],
+    updateFields: [
+      'name',
+      'industry',
+      'website',
+      'phone',
+      'email',
+      'address',
+      'nip',
+      'regon',
+      'krs',
+      'vatStatus',
+      'workingAddress',
+      'residenceAddress',
+    ],
     createTables: ['crmCompanies'],
   },
   {
@@ -170,6 +229,55 @@ function allowServerGeneratedCreateFields(
   };
 }
 
+function allowServerInternalReadFields(
+  policy: unknown,
+  fields: readonly string[],
+): unknown {
+  const value = policy as {
+    read?: true | { fields?: readonly string[]; scope?: unknown };
+  };
+  if (!value.read) {
+    throw new Error('The CRM company read policy is missing its scope.');
+  }
+  if (value.read === true) return policy;
+  return {
+    ...value,
+    read: {
+      ...value.read,
+      fields: [...new Set([...(value.read.fields ?? []), ...fields])],
+    },
+  };
+}
+
+function companyManualFields(
+  current: Record<string, unknown>,
+  values: Record<string, unknown>,
+): string[] {
+  const existing = Array.isArray(current.vatLookupManualFields)
+    ? current.vatLookupManualFields.filter(
+        (field): field is string =>
+          typeof field === 'string' &&
+          companyVatMappedFields().includes(field),
+      )
+    : [];
+  const fields = new Set(existing);
+  for (const field of companyVatMappedFields()) {
+    if (
+      Object.hasOwn(values, field) &&
+      String(current[field] ?? '') !== String(values[field] ?? '')
+    ) {
+      fields.add(field);
+    }
+  }
+  return [...fields];
+}
+
+function toApiError(error: unknown): unknown {
+  if (!(error instanceof LifecycleError)) return error;
+  const fields = lifecycleErrorFields(error, { inputField: 'input' });
+  return fields ? new ApiError({ ...fields, domain: 'crm' }) : error;
+}
+
 function denied(): never {
   throw new ApiError({
     status: 'NOT_FOUND',
@@ -186,7 +294,9 @@ export default defineApiRoutes(async (app: Application) => {
   const authz = app.container.resolve(authorizationToken);
   const lifecycle = app.container.resolve(crmLifecycleRuntimeToken);
   const router = new Hono<AuthEnv & AuthorizationEnv>();
-  router.onError(apiErrorHandler);
+  router.onError((error, context) =>
+    apiErrorHandler(toApiError(error), context),
+  );
   router.use('*', auth.required({ scopedKeys: true }), authz.middleware());
 
   const describe = (
@@ -319,23 +429,60 @@ export default defineApiRoutes(async (app: Application) => {
             };
             const actor = { id: actorId };
             if (entity.path === 'companies') {
-              const created = await tx
+              const nip =
+                typeof data.nip === 'string'
+                  ? normalizeNip(data.nip)
+                  : '';
+              const manualFields = companyVatMappedFields().filter((field) =>
+                Object.hasOwn(data, field),
+              );
+              const values = {
+                ...data,
+                ...(Object.hasOwn(data, 'nip') ? { nip: nip || null } : {}),
+                id: crypto.randomUUID(),
+                ownerId: actorId,
+                vatLookupManualFields: manualFields,
+              };
+              const repository = tx
                 .repository(table)
                 .withPolicy(
                   allowServerGeneratedCreateFields(policies[table], [
                     'id',
                     'ownerId',
+                    'vatLifecycleDefinition',
+                    'vatLookupStatus',
+                    'vatLookupStatusChangedAt',
+                    'vatLifecycleVersion',
+                    'vatLookupGeneration',
+                    'vatLookupSnapshot',
+                    'vatLookupManualFields',
                   ]) as never,
-                )
-                .createOne({
-                  values: {
-                    ...data,
-                    id: crypto.randomUUID(),
-                    ownerId: actorId,
-                  } as never,
-                  select: (select) => select.fields('id'),
-                });
-              return { id: created.record.id };
+                );
+              const validation = await repository.validateMutation({
+                operation: 'createOne',
+                values: values as never,
+              });
+              if (!validation.valid) denied();
+              const created = await lifecycle.create(
+                COMPANY_VAT_LIFECYCLE,
+                values,
+                { actor, transaction: tx },
+              );
+              if (nip) {
+                await lifecycle.fire(
+                  COMPANY_VAT_LIFECYCLE,
+                  String(created.record.id),
+                  'requestLookup',
+                  {
+                    actor,
+                    manual: false,
+                    input: vatLookupInput(nip, values, manualFields),
+                    requestId: c.req.valid('header')['idempotency-key'],
+                    transaction: tx,
+                  },
+                );
+              }
+              return { id: String(created.record.id) };
             }
             if (entity.path === 'contacts') {
               await relation('crmCompanies', data.companyId);
@@ -454,7 +601,19 @@ export default defineApiRoutes(async (app: Application) => {
       apiValidator('json', UpdateInput),
       async (c) => {
         const { id } = c.req.valid('param');
-        const { values } = c.req.valid('json');
+        let values = c.req.valid('json').values;
+        if (entity.path === 'companies') {
+          const parsed = CompanyUpdateValues.safeParse(values);
+          if (!parsed.success) {
+            throw new ApiError({
+              status: 'INVALID_ARGUMENT',
+              reason: 'CRM_INVALID_COMPANY_UPDATE',
+              domain: 'crm',
+              message: 'One or more company fields are invalid.',
+            });
+          }
+          values = parsed.data;
+        }
         if (Object.keys(values).some((field) => !entity.updateFields.includes(field))) {
           throw new ApiError({
             status: 'INVALID_ARGUMENT',
@@ -491,6 +650,86 @@ export default defineApiRoutes(async (app: Application) => {
             const policies = await policiesFor(c.get('authz'), entity, 'edit', [
               table,
             ]);
+            if (entity.path === 'companies') {
+              const companyRepository = tx
+                .repository(table)
+                .withPolicy(
+                  allowServerInternalReadFields(policies[table], [
+                    'vatLookupSnapshot',
+                    'vatLookupManualFields',
+                  ]) as never,
+                );
+              const current = await companyRepository.findOne({
+                filter: { id },
+                select: (select) =>
+                  select.fields(
+                    'id',
+                    'nip',
+                    ...companyVatMappedFields(),
+                    'vatLookupSnapshot',
+                    'vatLookupManualFields',
+                  ),
+              });
+              if (!current) denied();
+              const normalizedValues = { ...values };
+              if (Object.hasOwn(normalizedValues, 'nip')) {
+                const nip =
+                  typeof normalizedValues.nip === 'string'
+                    ? normalizeNip(normalizedValues.nip)
+                    : '';
+                normalizedValues.nip = nip || null;
+              }
+              const previousNip = normalizeNip(String(current.nip ?? ''));
+              const nextNip = Object.hasOwn(normalizedValues, 'nip')
+                ? String(normalizedValues.nip ?? '')
+                : previousNip;
+              const manualFields = companyManualFields(
+                current as Record<string, unknown>,
+                normalizedValues,
+              );
+              await companyRepository.updateOne({
+                filter: { id },
+                values: {
+                  ...normalizedValues,
+                  vatLookupManualFields: manualFields,
+                } as never,
+              });
+              if (previousNip !== nextNip) {
+                if (nextNip) {
+                  const nextRecord = {
+                    ...(current as Record<string, unknown>),
+                    ...normalizedValues,
+                    vatLookupManualFields: manualFields,
+                  };
+                  await lifecycle.fire(
+                    COMPANY_VAT_LIFECYCLE,
+                    id,
+                    'requestLookup',
+                    {
+                      actor: { id: actorId },
+                      manual: false,
+                      input: vatLookupInput(nextNip, nextRecord, manualFields),
+                      requestId: c.req.valid('header')['idempotency-key'],
+                      transaction: tx,
+                    },
+                  );
+                } else {
+                  await lifecycle.fire(
+                    COMPANY_VAT_LIFECYCLE,
+                    id,
+                    'clearNip',
+                    {
+                      actor: { id: actorId },
+                      manual: false,
+                      input: {},
+                      requestId: c.req.valid('header')['idempotency-key'],
+                      transaction: tx,
+                    },
+                  );
+                }
+              }
+              return { id };
+            }
             const updated = await tx
               .repository(table)
               .withPolicy(policies[table] as never)
