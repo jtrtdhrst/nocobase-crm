@@ -70,7 +70,9 @@ const leadEditData = defineDatabasePermission((p) =>
   p
     .collection('crmLeads')
     .read(leadFields)
-    .update(['title', 'companyId', 'contactId', 'labels']),
+    // Rejecting a lead is an edit decision; the reject route enforces that
+    // only an undecided lead can be rejected.
+    .update(['title', 'companyId', 'contactId', 'labels', 'rejectedAt']),
 );
 
 const leadConvertData = defineDatabasePermission((p) =>
