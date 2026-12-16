@@ -1,6 +1,6 @@
 import { createClientLibraryConfig } from '@nocobase/dev-config/oxlint';
 
-export default createClientLibraryConfig({
+const config = createClientLibraryConfig({
   overrides: [
     {
       files: ['client/components/ui/**/*.tsx'],
@@ -10,3 +10,10 @@ export default createClientLibraryConfig({
     },
   ],
 });
+
+// The App root lint discovers nested configs and rejects `options.typeAware`
+// outside the root config; the plugin lint script passes `--type-aware` on
+// the CLI instead, so the shared config is re-exported without `options`.
+const { options: _options, ...rest } = config;
+
+export default rest;

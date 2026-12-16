@@ -1,36 +1,11 @@
-# @nocobase/app-plugin-ai-data-privacy-guard
+# AI Data Privacy Guard
 
-Ai Data Privacy Guard App Plugin.
+Server-side guard that keeps confidential CRM values out of business AI model requests, tool results, chat history and audit logs, while authorized humans keep seeing the original records.
 
-## Generated capabilities
+Policies are an explicit allowlist per collection and field (`ALLOW`, `OMIT`, `REDACT`, `PARTIAL_MASK`), stored in `aiPrivacyPolicies`; unclassified fields are omitted and unclassified collections are denied. Sanitization is recursive over nested objects and arrays, re-applies the caller's own NocoBase authorization first (intersection, never elevation), force-redacts fields named like confidential data (PESEL, NIP, email, phone, tokens, bank accounts, addresses), and pattern-scans allowed free text as a backstop. Every guarded read writes a value-free audit row; if the audit cannot be written, the read is refused.
 
-- `database`
-- `server.service-providers`
-- `server.routes`
-- `server.locales`
-- `client.routes`
-- `client.components`
-- `client.locales`
-- `skills`
+Register `./server` in the App's `server/plugins.ts` and `./client` in `client/plugins.ts`. Administration lives at System settings › AI › AI Data Privacy Guard (settings item `aiPrivacyGuard.configuration`, `read`/`configure`) with API routes under `/api/aiPrivacyGuard/`. The plugin also registers the guarded `privacyGuardReadRecords` OnlineAgent tool (scope `ai-privacy-guard`) when the Agents plugin is present.
 
-Implement only the public behavior this plugin owns. Keep declarations, exports, dependencies, tests, README, and Plugin Skills aligned when capabilities change. Every concrete Server Route must own and test its authentication and authorization boundary.
+In this repository, see `docs/ai-data-privacy-guard.md` for the trust-boundary map, coverage matrix, deployment and rollback.
 
-## Adding UI components
-
-Run shadcn from this plugin's directory. `components.json`, the generation stylesheet and tooling are included for every plugin with client code.
-
-```bash
-pnpm exec shadcn add @nocobase/permission-editor --dry-run
-pnpm exec shadcn add @nocobase/permission-editor
-```
-
-Keep the generated `#components/*` imports: `package.json#imports` resolves development sources, and `publishConfig.imports` binds every published condition to `dist/client`. No TypeScript paths or host Vite alias is required. Review added client value dependencies and declare them as peers, keep exported types explicit for declarations, and run this plugin's checks before rendering it in the consuming application.
-
-## Verification
-
-```bash
-pnpm --filter @nocobase/app-plugin-ai-data-privacy-guard lint
-pnpm --filter @nocobase/app-plugin-ai-data-privacy-guard typecheck
-pnpm --filter @nocobase/app-plugin-ai-data-privacy-guard test
-pnpm --filter @nocobase/app-plugin-ai-data-privacy-guard build
-```
+Limit: a process with direct database credentials or database-file access bypasses any application-level guard; restrict those credentials at deployment.

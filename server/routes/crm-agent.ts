@@ -53,7 +53,10 @@ const OpportunityCreate = z.strictObject({
   contactId: z.string().min(1).max(64).optional(),
   title: z.string().trim().min(1).max(255),
   amountCents: z.number().int().min(0).optional(),
-  currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
 });
 const TaskCreate = z.strictObject({
   subject: z.string().trim().min(1).max(255),
@@ -64,10 +67,12 @@ const TaskCreate = z.strictObject({
   contactId: z.string().min(1).max(64).optional(),
 });
 const UpdateInput = z.strictObject({
-  values: z.record(z.string(), z.unknown()).refine(
-    (values) => Object.keys(values).length > 0,
-    'Provide at least one field to update.',
-  ),
+  values: z
+    .record(z.string(), z.unknown())
+    .refine(
+      (values) => Object.keys(values).length > 0,
+      'Provide at least one field to update.',
+    ),
 });
 const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -303,7 +308,7 @@ export default defineApiRoutes(async (app: Application) => {
         const guarded = await guardForAgentRead(
           app.container,
           table,
-          rows as Record<string, unknown>[],
+          rows,
           String(c.get('auth')!.user.id),
           `crmAgent.${entity.path}.list`,
         );
@@ -327,7 +332,7 @@ export default defineApiRoutes(async (app: Application) => {
         const guarded = await guardForAgentRead(
           app.container,
           table,
-          [row as Record<string, unknown>],
+          [row],
           String(c.get('auth')!.user.id),
           `crmAgent.${entity.path}.get`,
         );
@@ -350,16 +355,18 @@ export default defineApiRoutes(async (app: Application) => {
           operation: `crm/${entity.path}/create`,
           input,
           authorize: async () => {
-            await policiesFor(c.get('authz'), entity, 'create', entity.createTables);
+            await policiesFor(
+              c.get('authz'),
+              entity,
+              'create',
+              entity.createTables,
+            );
           },
           authorizeReplay: async (result) => {
             const created = result as { id: string };
-            const policies = await policiesFor(
-              c.get('authz'),
-              entity,
-              'view',
-              [table],
-            );
+            const policies = await policiesFor(c.get('authz'), entity, 'view', [
+              table,
+            ]);
             const visible = await record(connection, policies[table]).findOne({
               filter: { id: created.id },
             });
@@ -479,7 +486,10 @@ export default defineApiRoutes(async (app: Application) => {
                 .repository('crmContacts')
                 .withPolicy(contactPolicies.crmContacts as never)
                 .findOne({ filter: { id: data.contactId } });
-              if (!contact || (data.companyId && contact.companyId !== data.companyId)) {
+              if (
+                !contact ||
+                (data.companyId && contact.companyId !== data.companyId)
+              ) {
                 denied();
               }
             }
@@ -520,7 +530,11 @@ export default defineApiRoutes(async (app: Application) => {
       async (c) => {
         const { id } = c.req.valid('param');
         const { values } = c.req.valid('json');
-        if (Object.keys(values).some((field) => !entity.updateFields.includes(field))) {
+        if (
+          Object.keys(values).some(
+            (field) => !entity.updateFields.includes(field),
+          )
+        ) {
           throw new ApiError({
             status: 'INVALID_ARGUMENT',
             reason: 'CRM_FIELD_NOT_EDITABLE',
@@ -590,9 +604,12 @@ export default defineApiRoutes(async (app: Application) => {
             await policiesFor(c.get('authz'), entity, 'delete', [table]);
           },
           execute: async (tx) => {
-            const policies = await policiesFor(c.get('authz'), entity, 'delete', [
-              table,
-            ]);
+            const policies = await policiesFor(
+              c.get('authz'),
+              entity,
+              'delete',
+              [table],
+            );
             const deleted = await tx
               .repository(table)
               .withPolicy(policies[table] as never)

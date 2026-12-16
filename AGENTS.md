@@ -138,13 +138,14 @@ For Studio-managed repository changes, use the assigned worktree and configured 
 
 ## Index
 
-| Read                                                                   | When                                                                                                         |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| [.agents/rules/workspace.md](.agents/rules/workspace.md)               | Adding internal packages or changing workspace development and validation                                    |
-| [.agents/rules/components.md](.agents/rules/components.md)             | Adding or changing a component, a shadcn primitive, a UI Library item, or the visual design                  |
-| [.agents/rules/shell.md](.agents/rules/shell.md)                       | Changing layouts, the header, sidebar, breadcrumbs, the account menu or loading indicators                   |
-| [.agents/rules/build-and-deploy.md](.agents/rules/build-and-deploy.md) | Changing the build, packing a deployment, the Docker image, `CDN_BASE_URL`, or building for another platform |
-| [.agents/rules/execution-model.md](.agents/rules/execution-model.md) | Delivery pipeline execution: Studio/GitHub native mechanisms, required checks, deploy verification, known defects |
+| Read                                                                   | When                                                                                                              |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| [.agents/rules/workspace.md](.agents/rules/workspace.md)               | Adding internal packages or changing workspace development and validation                                         |
+| [.agents/rules/components.md](.agents/rules/components.md)             | Adding or changing a component, a shadcn primitive, a UI Library item, or the visual design                       |
+| [.agents/rules/shell.md](.agents/rules/shell.md)                       | Changing layouts, the header, sidebar, breadcrumbs, the account menu or loading indicators                        |
+| [.agents/rules/build-and-deploy.md](.agents/rules/build-and-deploy.md) | Changing the build, packing a deployment, the Docker image, `CDN_BASE_URL`, or building for another platform      |
+| [.agents/rules/execution-model.md](.agents/rules/execution-model.md)   | Delivery pipeline execution: Studio/GitHub native mechanisms, required checks, deploy verification, known defects |
+| [.agents/rules/ai-privacy-guard.md](.agents/rules/ai-privacy-guard.md) | AI Data Privacy Guard: agent-read sanitization, policies, audit, limits                                           |
 
 ## Visible and manageable role assignments
 
