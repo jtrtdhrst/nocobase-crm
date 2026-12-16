@@ -1,5 +1,6 @@
-# Managed by NocoBase Studio (https://nocobase-git-hooks.kompaszbiorek.pl/main): deploys nocobase-crm on every pull request: reports unchanged paths or builds and deploys the head to the pull request's own App in preview.
+﻿# Managed by NocoBase Studio (https://nocobase-git-hooks.kompaszbiorek.pl/main): deploys nocobase-crm on every pull request: reports unchanged paths or builds and deploys the head to the pull request's own App in preview.
 # Store the repository's CI key (Studio: the project's Deployment, or nb-studio build ci setup <owner/repo> --reveal) as the repository secret NB_STUDIO_API_KEY.
+# Hand adaptation (2026-12-16): Studio build-status reporting made retrying + non-blocking to avoid false-red runs on transient Studio 502; real deploy/route checks remain hard gates. Keep provenance on regeneration.
 name: NocoBase Studio nocobase-crm preview
 on:
   pull_request:
@@ -12,6 +13,7 @@ jobs:
   deploy:
     name: Deploy nocobase-crm to preview
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     concurrency:
       group: nb-studio-nocobase-crm-preview-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -40,14 +42,27 @@ jobs:
           curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
           echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
           printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
-      - run: nb-studio build status --app "$APP_ID" --state building --logs "$LOGS"
+      - name: Report build started
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do
+            if nb-studio build status --app "$APP_ID" --state building --logs "$LOGS"; then exit 0; fi
+            echo "Studio build status (building) failed, retry $i/3"
+            sleep 10
+          done
+          echo "Warning: could not report build started to Studio (non-blocking)."
       # The pull request's own App: Studio records the pull request as its source and removes it once it goes.
       # Studio first decides whether the head gets a preview: not when an issue linked to the pull request needs no
       # preview environment, the pull request is labeled no-preview, or no runtime paths changed. Then the job passes without deploying.
       - id: ensure
         run: |
           NB_UNCHANGED="$(node -e 'const { execFileSync } = require("node:child_process"); if (!process.env.NB_BASE_SHA) throw new Error("Missing pull request base commit"); const files = execFileSync("git", ["diff", "--no-relative", "--no-renames", "--name-only", "-z", process.env.NB_BASE_SHA + "..." + (process.env.NB_HEAD_SHA || "HEAD")], { encoding: "utf8" }).split("\0").filter(Boolean); const directory = "."; const shared = ["pnpm-lock.yaml","pnpm-workspace.yaml","package.json"]; const runtime = files.some(file => {   if (shared.includes(file)) return true;   if (directory !== "." && !file.startsWith(directory + "/")) return false;   const relative = directory === "." ? file : file.slice(directory.length + 1);   return !/^(docs|tests|e2e|\.github|\.gitlab|\.workflow)\//i.test(relative) && !/\.md$/i.test(relative) && !/^\.gitlab-ci\.ya?ml$/i.test(relative); }); process.stdout.write(runtime ? "" : "--unchanged");')"
-          nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT" --can-skip $NB_UNCHANGED ${{ contains(github.event.pull_request.labels.*.name, 'no-preview') && '--labeled-no-preview' || '' }} --json > "$RUNNER_TEMP/nb-studio-ensure.json"
+          for i in 1 2 3; do
+            if nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT" --can-skip $NB_UNCHANGED ${{ contains(github.event.pull_request.labels.*.name, 'no-preview') && '--labeled-no-preview' || '' }} --json > "$RUNNER_TEMP/nb-studio-ensure.json"; then break; fi
+            echo "Studio app ensure failed, retry $i/3"
+            sleep 10
+            if [ "$i" -eq 3 ]; then exit 1; fi
+          done
           echo "skip=$(node -e 'const answer = JSON.parse(require("fs").readFileSync(process.argv[1] ?? 0, "utf8")).result; console.error(answer.meta?.message ?? ""); process.stdout.write(answer.data.previewSkipped ?? "")' "$RUNNER_TEMP/nb-studio-ensure.json")" >> "$GITHUB_OUTPUT"
       - if: ${{ !(steps.ensure.outputs.skip != '') }}
         run: pnpm install --frozen-lockfile
@@ -57,5 +72,13 @@ jobs:
       # Uploads the archive and deploys it; a protected environment asks its approvers instead.
       - if: ${{ !(steps.ensure.outputs.skip != '') }}
         run: nb-studio deploy --app "$APP_ID" --file storage/exports/dist.tar.gz
-      - if: failure()
-        run: nb-studio build status --app "$APP_ID" --state failed --logs "$LOGS"
+      - name: Report build failed to Studio
+        if: ${{ failure() }}
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do
+            if nb-studio build status --app "$APP_ID" --state failed --logs "$LOGS"; then exit 0; fi
+            echo "Studio build status (failed) failed, retry $i/3"
+            sleep 10
+          done
+          echo "Warning: could not report build failure to Studio."
