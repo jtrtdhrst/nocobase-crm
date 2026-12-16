@@ -166,6 +166,11 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await page.goto(appPath('/crm/opportunities'));
   await expect(page.getByTestId('opportunities-kanban')).toBeVisible();
   await page.getByRole('tab', { name: 'List' }).click();
+  // A populated list pages, so narrow it to the deal this test created.
+  const dealsSearch = page.getByRole('searchbox', {
+    name: 'Search deals or companies',
+  });
+  await dealsSearch.fill(title);
   await expect(
     page.getByRole('button', { name: 'View', exact: true }),
   ).toHaveCount(0);
@@ -331,9 +336,10 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await reloadedDrawer.getByRole('button', { name: 'Close' }).click();
   await expect(page).toHaveURL(new RegExp('/crm/opportunities/?$'));
   await expect(page.getByRole('dialog')).toBeHidden();
-  // A reload resets the page to its default Kanban view, so re-open the list
-  // before checking the record link.
+  // A reload resets the page to its default Kanban view and clears the search,
+  // so re-open the list and narrow it again before checking the record link.
   await page.getByRole('tab', { name: 'List' }).click();
+  await dealsSearch.fill(title);
   await expect(
     page.getByRole('link', { name: title, exact: true }),
   ).toBeVisible();

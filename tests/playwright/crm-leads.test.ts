@@ -218,6 +218,11 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
 
   await page.goto(new URL('crm/opportunities', appRoot).toString());
   await page.getByRole('tab', { name: 'List' }).click();
+  // The converted deal may be past the first page of a populated list, so
+  // narrow the board to it instead of relying on its position.
+  await page
+    .getByRole('searchbox', { name: 'Search deals or companies' })
+    .fill(title);
   await expect(page.getByText(title, { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Kanban' }).click();
   await expect(page.getByText(title, { exact: true })).toBeVisible();
