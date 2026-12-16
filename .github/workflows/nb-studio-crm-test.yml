@@ -1,4 +1,4 @@
-# Adapted from the Studio-managed workflow on build/pristine-template (nb-studio-crm-test.yml):
+﻿# Adapted from the Studio-managed workflow on build/pristine-template (nb-studio-crm-test.yml):
 # pull requests to main run typecheck, tests and build as the required gate; pushes to main
 # additionally deploy the exact commit to the Studio Test app (crm/test). Regenerate from
 # Studio (Releases > NocoBase CRM > Staging > Deployment / CI setup) when that flow is used.
@@ -25,6 +25,7 @@ jobs:
   build:
     name: Test and build CRM
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       deploy: ${{ steps.changes.outputs.deploy }}
     steps:
@@ -85,6 +86,7 @@ jobs:
     needs: build
     if: ${{ github.event_name == 'push' && needs.build.outputs.deploy == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     concurrency:
       group: nb-studio-crm-main-test
       cancel-in-progress: false
@@ -105,11 +107,28 @@ jobs:
           echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
           printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
       - name: Report build started
-        run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state building --logs "$LOGS"
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do
+            if nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state building --logs "$LOGS"; then exit 0; fi
+            echo "Studio build status (building) failed, retry $i/3"
+            sleep 10
+          done
+          echo "Warning: could not report build started to Studio (non-blocking)."
       - name: Ensure the target is the Test app
         run: |
-          nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT"
-          nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-before.json"
+          for i in 1 2 3; do
+            if nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT"; then break; fi
+            echo "Studio app ensure failed, retry $i/3"
+            sleep 10
+            if [ "$i" -eq 3 ]; then exit 1; fi
+          done
+          for i in 1 2 3; do
+            if nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-before.json"; then break; fi
+            echo "Studio app get failed, retry $i/3"
+            sleep 10
+            if [ "$i" -eq 3 ]; then exit 1; fi
+          done
           node <<'NODE'
           const fs = require('node:fs');
           const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app-before.json', 'utf8'));
@@ -133,7 +152,15 @@ jobs:
       - name: Verify Test runtime and new deployment
         run: |
           for attempt in $(seq 1 36); do
-            nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-after.json"
+            if ! nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-after.json"; then
+              echo "Studio app get failed (attempt $attempt/36); retrying after delay."
+              sleep 5
+              if [ "$attempt" -eq 36 ]; then
+                echo "CRM verification could not read Studio state."
+                exit 1
+              fi
+              continue
+            fi
             if node <<'NODE'
           const fs = require('node:fs');
           const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app-after.json', 'utf8'));
@@ -166,7 +193,7 @@ jobs:
               break
             fi
             if [ "$attempt" -eq 36 ]; then
-              cat "$RUNNER_TEMP/app-after.json"
+              cat "$RUNNER_TEMP/app-after.json" || true
               echo "CRM did not reach the expected healthy Test deployment."
               exit 1
             fi
@@ -177,7 +204,21 @@ jobs:
           curl --fail --silent --show-error --retry 24 --retry-delay 5 --retry-all-errors --max-time 20 "$TEST_URL" --output "$RUNNER_TEMP/opportunities.html"
           node -e 'const html=require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/opportunities.html","utf8"); if(!html.includes("NocoBase")) throw Error("CRM opportunities route did not return the NocoBase application"); console.log(`CRM opportunities route returned ${html.length} bytes`);'
       - name: Report build succeeded
-        run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state succeeded --logs "$LOGS"
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do
+            if nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state succeeded --logs "$LOGS"; then exit 0; fi
+            echo "Studio build status (succeeded) failed, retry $i/3"
+            sleep 10
+          done
+          echo "Warning: could not report build success to Studio (non-blocking)."
       - name: Report build failed to Studio
         if: ${{ failure() && steps.install-studio.outcome == 'success' }}
-        run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state failed --logs "$LOGS"
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do
+            if nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state failed --logs "$LOGS"; then exit 0; fi
+            echo "Studio build status (failed) failed, retry $i/3"
+            sleep 10
+          done
+          echo "Warning: could not report build failure to Studio."
