@@ -193,7 +193,8 @@ export const apiRoutes: AppApiRouteContribution<AppPluginApplication> =
               correlationId: crypto.randomUUID(),
             },
           });
-          return c.json({ data: result });
+          // Forward only records; keep summary/correlationId server-side.
+          return c.json({ data: { records: result.records } });
         } catch (error) {
           return denied(error);
         }

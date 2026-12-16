@@ -101,37 +101,52 @@ export class DefaultAiDataPrivacyGuardService implements AiDataPrivacyGuardServi
           return 0;
       }
     };
-    const apply = (specificity: number) => {
-      for (const row of rows) {
-        const agentMatch =
-          row.agentId === null || row.agentId === context.agentId;
-        const toolMatch = row.toolId === null || row.toolId === context.toolId;
-        if (!agentMatch || !toolMatch) continue;
-        const applies =
-          specificity === 0 ||
-          (row.agentId !== null && row.agentId === context.agentId) ||
-          (row.toolId !== null && row.toolId === context.toolId);
-        if (!applies) continue;
-        const policy = toPolicy(row);
-        // Intersection: a more specific (agent/tool) policy may tighten a global
-        // rule but never lift a more restrictive global decision.
-        if (specificity === 1) {
-          const existing = rules.get(policy.field);
-          if (
-            existing &&
-            restrictiveness(existing.action) > restrictiveness(policy.action)
-          ) {
-            continue;
-          }
-        }
+    // Pass 0: global rules only (agentId === null && toolId === null).
+    // These form the floor that no specific rule may lift.
+    for (const row of rows) {
+      if (row.agentId !== null || row.toolId !== null) continue;
+      const policy = toPolicy(row);
+      const existing = rules.get(policy.field);
+      // Among globals the most restrictive wins.
+      if (
+        existing &&
+        restrictiveness(existing.action) > restrictiveness(policy.action)
+      ) {
+        continue;
+      }
+      rules.set(policy.field, {
+        action: policy.action,
+        maskSuffix: policy.maskSuffix,
+      });
+    }
+    // Pass 1: matching specific rules (agent/tool scoped) may tighten but
+    // never lift a more restrictive global decision.
+    for (const row of rows) {
+      if (row.agentId === null && row.toolId === null) continue;
+      const agentMatch =
+        row.agentId === null || row.agentId === context.agentId;
+      const toolMatch = row.toolId === null || row.toolId === context.toolId;
+      if (!agentMatch || !toolMatch) continue;
+      const policy = toPolicy(row);
+      const existing = rules.get(policy.field);
+      // Global floor: a specific rule cannot lift a more restrictive global.
+      if (
+        existing &&
+        restrictiveness(existing.action) > restrictiveness(policy.action)
+      ) {
+        continue;
+      }
+      // Apply if tightening or equal/higher restrictiveness.
+      if (
+        !existing ||
+        restrictiveness(policy.action) >= restrictiveness(existing.action)
+      ) {
         rules.set(policy.field, {
           action: policy.action,
           maskSuffix: policy.maskSuffix,
         });
       }
-    };
-    apply(0);
-    apply(1);
+    }
     return rules;
   }
 
