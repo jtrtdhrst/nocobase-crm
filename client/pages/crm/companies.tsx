@@ -38,19 +38,25 @@ export default function CrmCompaniesPage(): ReactElement {
   const [fetching, setFetching] = useState(false);
   const lookupSeq = useRef(0);
   const [lookupStatus, setLookupStatus] = useState<string | null>(null);
+  const editedFields = useRef<Set<string>>(new Set());
+  const [vatPreview, setVatPreview] = useState<Array<{ field: string; old: string; new: string }>>([]);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const set =
     (key: keyof typeof EMPTY) =>
-    (value: string): void =>
+    (value: string): void => {
+      editedFields.current.add(key);
       setForm((current) => ({ ...current, [key]: value }));
+    };
   const [viewing, setViewing] = useState<CrmCompany | null>(null);
   const [editing, setEditing] = useState<CrmCompany | null>(null);
   const [editForm, setEditForm] = useState(EMPTY);
   const setEdit =
     (key: keyof typeof EMPTY) =>
-    (value: string): void =>
+    (value: string): void => {
+      editedFields.current.add(key);
       setEditForm((current) => ({ ...current, [key]: value }));
+    };
   const startEdit = (company: CrmCompany): void => {
     setEditForm({
       name: company.name ?? '',
@@ -117,13 +123,15 @@ export default function CrmCompaniesPage(): ReactElement {
     },
   ];
 
-  const lookupVat = async (nip: string, setter: (patch: Partial<typeof EMPTY>) => void): Promise<void> => {
+  const lookupVat = async (nip: string, currentValues: typeof EMPTY, setter: (patch: Partial<typeof EMPTY>) => void): Promise<void> => {
     const normalized = nip.replace(/[\s-]/g, '');
     if (!/^[0-9]{10}$/.test(normalized)) {
       setLookupStatus(t('crm.companies.vatInvalidNip'));
       return;
     }
     const seq = ++lookupSeq.current;
+    editedFields.current.clear();
+    const prev = { ...currentValues };
     setFetching(true);
     setLookupStatus(t('crm.companies.vatFetching'));
     try {
@@ -135,7 +143,7 @@ export default function CrmCompaniesPage(): ReactElement {
       });
       const data = (body)?.data ?? {};
       if (seq !== lookupSeq.current) return;
-      setter({
+      const patch: Partial<typeof EMPTY> = {
         name: (data.name as string) ?? '',
         regon: (data.regon as string) ?? '',
         krs: (data.krs as string) ?? '',
@@ -143,7 +151,20 @@ export default function CrmCompaniesPage(): ReactElement {
         workingAddress: (data.workingAddress as string) ?? '',
         residenceAddress: (data.residenceAddress as string) ?? '',
         address: (data.workingAddress as string) ?? '',
-      });
+      };
+      // Never overwrite fields the user edited after the lookup started.
+      const filtered: Partial<typeof EMPTY> = {};
+      const preview: Array<{ field: string; old: string; new: string }> = [];
+      for (const [key, value] of Object.entries(patch)) {
+        if (editedFields.current.has(key)) continue;
+        (filtered as Record<string, string>)[key] = value;
+        const oldValue = (prev as Record<string, string>)[key] ?? '';
+        if (oldValue !== value) {
+          preview.push({ field: key, old: oldValue, new: value });
+        }
+      }
+      setter(filtered);
+      setVatPreview(preview);
       setLookupStatus(t('crm.companies.vatEnriched'));
     } catch {
       if (seq !== lookupSeq.current) return;
@@ -209,7 +230,7 @@ export default function CrmCompaniesPage(): ReactElement {
           onChange={set('nip')}
           onBlur={() => {
             if (form.nip) {
-              void lookupVat(form.nip, (patch) =>
+              void lookupVat(form.nip, form, (patch) =>
                 setForm((current) => ({ ...current, ...patch })),
               );
             }
@@ -222,6 +243,15 @@ export default function CrmCompaniesPage(): ReactElement {
         ) : null}
         {lookupStatus ? (
           <p className='text-sm text-muted-foreground'>{lookupStatus}</p>
+        ) : null}
+        {vatPreview.length > 0 ? (
+          <div className='text-xs text-muted-foreground'>
+            {vatPreview.map((item) => (
+              <div key={item.field}>
+                {item.field}: {item.old || '—'} → {item.new || '—'}
+              </div>
+            ))}
+          </div>
         ) : null}
         <CrmTextField
           label={t('crm.companies.name')}
@@ -369,7 +399,7 @@ export default function CrmCompaniesPage(): ReactElement {
           onChange={setEdit('nip')}
           onBlur={() => {
             if (editForm.nip) {
-              void lookupVat(editForm.nip, (patch) =>
+              void lookupVat(editForm.nip, editForm, (patch) =>
                 setEditForm((current) => ({ ...current, ...patch })),
               );
             }
@@ -382,6 +412,15 @@ export default function CrmCompaniesPage(): ReactElement {
         ) : null}
         {lookupStatus ? (
           <p className='text-sm text-muted-foreground'>{lookupStatus}</p>
+        ) : null}
+        {vatPreview.length > 0 ? (
+          <div className='text-xs text-muted-foreground'>
+            {vatPreview.map((item) => (
+              <div key={item.field}>
+                {item.field}: {item.old || '—'} → {item.new || '—'}
+              </div>
+            ))}
+          </div>
         ) : null}
         <CrmTextField
           label={t('crm.companies.name')}
