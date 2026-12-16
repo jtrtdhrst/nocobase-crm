@@ -1,8 +1,9 @@
 import { useTranslation } from '@nocobase/i18n/client';
-import { Blocks, ShieldCheck, Sparkles } from 'lucide-react';
+import { Building2, ChartLine, CircleCheck } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 
 import { NocoCrmLogo } from '#components/brand-logo';
+import { BrandWatermark } from '#components/brand-watermark';
 import { AuthSplitLayout } from '#extensions/nocobase-auth-split-layout/auth-split-layout';
 
 import './auth-page.css';
@@ -14,11 +15,6 @@ export interface AuthPageProps {
   readonly children: ReactNode;
 }
 
-/**
- * The frame every sign-in, sign-up and password page shares: the form on the left, and on wide screens the NocoBase
- * brand panel on the right. Replace `BrandPanel` with the application's own content, or install
- * `auth-centered-layout` from the UI Library to drop the panel.
- */
 export function AuthPage({
   children,
   className,
@@ -46,59 +42,65 @@ export function AuthPage({
   );
 }
 
-// The brand panel stays dark in both color modes; its dedicated palette belongs to the theme presets.
 function BrandPanel(): ReactElement {
   const { t } = useTranslation();
   const features = [
     {
       description: t('auth.frontendDescription'),
-      icon: Sparkles,
-      id: 'frontend',
+      icon: Building2,
+      id: 'workspace',
       title: t('auth.frontend'),
     },
     {
       description: t('auth.foundationDescription'),
-      icon: ShieldCheck,
-      id: 'foundation',
+      icon: ChartLine,
+      id: 'pipeline',
       title: t('auth.foundation'),
     },
   ];
 
   return (
-    // ui-component-exception: the sign-in brand panel stays dark in every theme, so its text is white on purpose
-    <div className='auth-brand-panel relative grid h-full place-items-center overflow-hidden p-12 text-white'>
-      <div className='relative w-full max-w-md'>
-        <p className='text-xs font-semibold tracking-[0.16em] text-(--auth-brand-highlight) uppercase'>
-          {t('auth.platform')}
-        </p>
-        <h2 className='mt-6 text-3xl leading-tight font-semibold tracking-tight'>
+    <div className='auth-brand-panel relative flex h-full flex-col justify-between overflow-hidden p-10 text-white xl:p-14'>
+      <BrandWatermark className='-top-8 right-0 w-96 text-white opacity-[0.035]' />
+      <div className='relative w-full max-w-xl'>
+        <div className='flex flex-wrap items-center justify-between gap-4'>
+          <NocoCrmLogo
+            aria-hidden='true'
+            className='h-7 w-auto text-white'
+          />
+          <span className='rounded-full border border-white/15 px-3 py-1.5 text-[10px] font-semibold tracking-[0.18em] text-white/70 uppercase'>
+            {t('auth.platform')}
+          </span>
+        </div>
+        <h2 className='mt-16 max-w-lg text-4xl leading-[1.12] font-semibold tracking-tight text-balance xl:text-5xl'>
           {t('auth.marketingTitleFirst')}
           <br />
-          {t('auth.marketingTitleSecond')}
+          <span className='text-(--auth-brand-highlight)'>
+            {t('auth.marketingTitleSecond')}
+          </span>
         </h2>
-        <p className='mt-6 text-sm leading-7 text-(--auth-brand-muted)'>
+        <p className='mt-6 max-w-lg text-base leading-7 text-(--auth-brand-muted)'>
           {t('auth.marketingDescription')}
         </p>
-        <div className='mt-12 space-y-8'>
+        <div className='mt-14 grid gap-8 sm:grid-cols-2'>
           {features.map(({ description, icon: Icon, id, title }) => (
             <div className='flex gap-4' key={id}>
-              <span className='grid size-10 shrink-0 place-items-center rounded-xl bg-(--auth-brand-highlight)/8 text-(--auth-brand-highlight)'>
+              <span className='grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5 text-(--auth-brand-highlight)'>
                 <Icon aria-hidden='true' className='size-5' />
               </span>
               <div>
-                <p className='text-sm font-medium'>{title}</p>
-                <p className='mt-1.5 text-sm leading-6 text-(--auth-brand-muted)'>
+                <p className='text-sm font-semibold'>{title}</p>
+                <p className='mt-2 text-sm leading-6 text-(--auth-brand-muted)'>
                   {description}
                 </p>
               </div>
             </div>
           ))}
         </div>
-        {/* ui-component-exception: a faint divider on the always-dark sign-in brand panel */}
-        <div className='mt-12 flex items-center gap-2.5 border-t border-white/8 pt-6 text-xs text-(--auth-brand-muted)'>
-          <Blocks aria-hidden='true' className='size-4' />
-          <span>{t('auth.marketingFooter')}</span>
-        </div>
+      </div>
+      <div className='relative mt-14 flex items-center gap-3 border-t border-white/12 pt-6 text-sm text-(--auth-brand-muted)'>
+        <CircleCheck aria-hidden='true' className='size-4 shrink-0 text-(--auth-brand-highlight)' />
+        <span>{t('auth.marketingFooter')}</span>
       </div>
     </div>
   );

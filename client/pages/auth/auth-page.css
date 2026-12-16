@@ -1,10 +1,17 @@
 .auth-brand-panel {
   background: var(--auth-brand-background);
-  background-image: radial-gradient(
-    ellipse at top right,
-    color-mix(in srgb, var(--auth-brand-highlight) 8%, transparent),
-    transparent 65%
-  );
+  background-image:
+    radial-gradient(
+      ellipse at 82% 10%,
+      color-mix(in srgb, var(--auth-brand-highlight) 16%, transparent),
+      transparent 42%
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--auth-brand-background) 90%, black),
+      var(--auth-brand-background) 62%,
+      color-mix(in srgb, var(--auth-brand-background) 85%, var(--primary))
+    );
 }
 
 /* Authentication surfaces have their own palette; application pages keep the selected theme. */
