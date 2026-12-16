@@ -22,6 +22,7 @@ import {
 } from '@nocobase/app-server/router';
 import {
   databaseManagerToken,
+  type DatabaseConnection,
   type DatabaseManager,
 } from '@nocobase/db';
 import {
@@ -45,7 +46,6 @@ import {
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
 
 import {
-  allowServerGeneratedCreateFields,
   crmRouteInfo,
   denied,
   relationId,
