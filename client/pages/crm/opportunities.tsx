@@ -1,26 +1,40 @@
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Search } from 'lucide-react';
+import { CalendarClock, Handshake, Target, TrendingUp, X } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useLocation, useNavigate, useOutlet } from 'react-router';
-import { DataTable } from '#components/data-table';
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTableFilter,
+  DataTableSearch,
+} from '#components/data-table';
 import { DatePicker } from '#components/date-picker';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
 import { RowActions } from '#components/row-actions';
+import { StatCard } from '#components/stat-card';
 import { StatusBadge } from '#components/status-badge';
+import { Alert, AlertDescription } from '#components/ui/alert';
 import { Button } from '#components/ui/button';
 import { Label } from '#components/ui/label';
-import { Input } from '#components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
 import {
   createCrmRecord,
   fireOpportunity,
   FINAL_STAGES,
-  moveOpportunityToStage,
   NEXT_TRANSITION,
+  OPPORTUNITY_STAGES,
+  moveOpportunityToStage,
   transitionsForStageMove,
   dateToDateOnly,
   parseDateOnly,
@@ -30,6 +44,13 @@ import {
   type CrmOpportunity,
 } from './model.js';
 import { OpportunitiesKanban } from './opportunities-kanban.js';
+import {
+  closeDateState,
+  formatDateOnly,
+  formatMoney,
+  opportunitySummary,
+} from './opportunity-board-utils.js';
+import { opportunityStageVisual } from './opportunity-stage.js';
 import { CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
 
 const EMPTY = {
@@ -41,19 +62,10 @@ const EMPTY = {
   contactId: '',
 };
 
-const STAGE_TONES: Readonly<
-  Record<string, 'neutral' | 'info' | 'warning' | 'success'>
-> = {
-  new: 'info',
-  qualified: 'info',
-  proposal: 'warning',
-  negotiation: 'warning',
-  won: 'success',
-  lost: 'neutral',
-};
+const ALL_STAGES = 'all';
 
 export default function CrmOpportunitiesPage(): ReactElement {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { session } = useAuthentication();
   const location = useLocation();
   const navigate = useNavigate();
@@ -66,7 +78,8 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const [actionError, setActionError] = useState<string | null>(null);
   const [view, setView] = useState<'list' | 'kanban'>('kanban');
   const [query, setQuery] = useState('');
-  const [mineOnly, setMineOnly] = useState(false);
+  const [stage, setStage] = useState(ALL_STAGES);
+  const [owner, setOwner] = useState<'everyone' | 'mine'>('everyone');
   const [movingId, setMovingId] = useState<string | null>(null);
   const outlet = useOutlet({
     companies: companies.rows,
@@ -84,10 +97,14 @@ export default function CrmOpportunitiesPage(): ReactElement {
     [companies.rows],
   );
   const userId = session?.user.id ? String(session.user.id) : '';
+  const filtered =
+    Boolean(query.trim()) || stage !== ALL_STAGES || owner === 'mine';
   const filteredRows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return rows.filter((opportunity) => {
-      if (mineOnly && (!userId || opportunity.ownerId !== userId)) return false;
+      if (owner === 'mine' && (!userId || opportunity.ownerId !== userId))
+        return false;
+      if (stage !== ALL_STAGES && opportunity.stage !== stage) return false;
       if (!needle) return true;
       return [
         opportunity.title,
@@ -95,13 +112,21 @@ export default function CrmOpportunitiesPage(): ReactElement {
           ? (companyNames.get(opportunity.companyId) ?? '')
           : '',
         opportunity.currency ?? '',
+        t(`crm.stage.${opportunity.stage}`),
       ].some((value) => value.toLocaleLowerCase().includes(needle));
     });
-  }, [companyNames, mineOnly, query, rows, userId]);
-  const activeCount = filteredRows.filter(
-    (opportunity) =>
-      opportunity.stage !== 'won' && opportunity.stage !== 'lost',
-  ).length;
+  }, [companyNames, owner, query, rows, stage, t, userId]);
+  const summary = useMemo(
+    () => opportunitySummary(filteredRows, i18n.language),
+    [filteredRows, i18n.language],
+  );
+  const overdue = useMemo(
+    () =>
+      filteredRows.filter(
+        (opportunity) => closeDateState(opportunity) === 'overdue',
+      ).length,
+    [filteredRows],
+  );
   const companyOptions = useMemo(
     () =>
       companies.rows.map((company) => ({
@@ -118,6 +143,11 @@ export default function CrmOpportunitiesPage(): ReactElement {
       })),
     [contacts.rows],
   );
+  const clearFilters = (): void => {
+    setQuery('');
+    setStage(ALL_STAGES);
+    setOwner('everyone');
+  };
   const openPreview = (opportunity: CrmOpportunity): void => {
     void navigate({
       pathname: `${encodeURIComponent(opportunity.id)}/drawer`,
@@ -162,7 +192,12 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const columns: ColumnDef<CrmOpportunity>[] = [
     {
       accessorKey: 'title',
-      header: t('crm.opportunities.dealTitle'),
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          title={t('crm.opportunities.dealTitle')}
+        />
+      ),
       cell: ({ row }) => (
         <RecordLink
           to={{
@@ -180,24 +215,77 @@ export default function CrmOpportunitiesPage(): ReactElement {
       accessorKey: 'stage',
       header: t('crm.opportunities.stage'),
       cell: ({ row }) => (
-        <StatusBadge tone={STAGE_TONES[row.original.stage] ?? 'neutral'}>
+        <StatusBadge tone={opportunityStageVisual(row.original.stage).tone}>
           {t(`crm.stage.${row.original.stage}`)}
         </StatusBadge>
       ),
     },
     {
       accessorKey: 'amountCents',
-      header: t('crm.opportunities.amount'),
-      cell: ({ row }) =>
-        `${((row.original.amountCents ?? 0) / 100).toFixed(2)} ${row.original.currency ?? ''}`,
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          title={t('crm.opportunities.amount')}
+          className='justify-end'
+        />
+      ),
+      cell: ({ row }) => (
+        <span className='block text-right tabular-nums'>
+          {typeof row.original.amountCents === 'number' && row.original.currency
+            ? formatMoney(
+                row.original.amountCents,
+                row.original.currency,
+                i18n.language,
+              )
+            : '—'}
+        </span>
+      ),
     },
     {
       accessorKey: 'companyId',
+      enableSorting: false,
       header: t('crm.opportunities.company'),
-      cell: ({ row }) =>
-        row.original.companyId
-          ? (companyNames.get(row.original.companyId) ?? '—')
-          : '—',
+      cell: ({ row }) => (
+        <span
+          className='block max-w-52 truncate'
+          title={
+            row.original.companyId
+              ? (companyNames.get(row.original.companyId) ?? '')
+              : ''
+          }
+        >
+          {row.original.companyId
+            ? (companyNames.get(row.original.companyId) ?? '—')
+            : '—'}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'expectedCloseDate',
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          title={t('crm.opportunities.expectedCloseDate')}
+        />
+      ),
+      cell: ({ row }) => {
+        const label = formatDateOnly(
+          row.original.expectedCloseDate,
+          i18n.language,
+        );
+        const state = closeDateState(row.original);
+        return (
+          <span
+            className={
+              state === 'overdue'
+                ? 'text-(--status-warning)'
+                : 'text-muted-foreground'
+            }
+          >
+            {label ?? '—'}
+          </span>
+        );
+      },
     },
     {
       id: 'actions',
@@ -210,6 +298,11 @@ export default function CrmOpportunitiesPage(): ReactElement {
           <RowActions
             label={t('crm.actionsFor', { subject: opportunity.title })}
             actions={[
+              {
+                key: 'view',
+                label: t('crm.view'),
+                onClick: () => openPreview(opportunity),
+              },
               next
                 ? {
                     key: 'advance',
@@ -221,6 +314,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
                 ? {
                     key: 'lose',
                     label: t('crm.opportunities.lose'),
+                    destructive: true,
                     onClick: () => void fire(opportunity, 'lose'),
                   }
                 : null,
@@ -248,6 +342,11 @@ export default function CrmOpportunitiesPage(): ReactElement {
     await reload();
   };
 
+  const stageLabel = (value: string): string =>
+    value === ALL_STAGES
+      ? t('crm.opportunities.allStages')
+      : t(`crm.stage.${value}`);
+
   return (
     <PageContainer>
       <PageHeader
@@ -259,50 +358,72 @@ export default function CrmOpportunitiesPage(): ReactElement {
           </Button>
         }
       />
-      {error || actionError ? (
-        <p className='text-sm text-destructive'>{error ?? actionError}</p>
+      {error ? (
+        <Alert variant='destructive'>
+          <AlertDescription className='flex flex-wrap items-center gap-2'>
+            <span className='min-w-0 flex-1'>{error}</span>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              onClick={() => void reload()}
+            >
+              {t('crm.opportunities.retry')}
+            </Button>
+          </AlertDescription>
+        </Alert>
       ) : null}
-      <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-4 py-3 shadow-xs'>
-        <div className='flex min-w-0 items-center gap-3'>
-          <span
-            className='size-2.5 shrink-0 rounded-full bg-primary'
-            aria-hidden='true'
-          />
-          <p className='text-sm font-semibold tabular-nums'>
-            {t('crm.opportunities.filteredCount', {
-              count: filteredRows.length,
-            })}
-          </p>
-          <span className='text-xs text-muted-foreground'>
-            {t('crm.opportunities.activeCount', { count: activeCount })}
-          </span>
-        </div>
-        <div className='flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2'>
-          <div className='relative w-full max-w-72 min-w-36 sm:w-64'>
-            <Search
-              aria-hidden='true'
-              className='pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground'
-            />
-            <Input
-              type='search'
-              aria-label={t('crm.opportunities.search')}
-              placeholder={t('crm.opportunities.search')}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className='pl-9'
-            />
-          </div>
-          <Button
-            type='button'
-            variant={mineOnly ? 'secondary' : 'outline'}
-            aria-pressed={mineOnly}
-            disabled={!userId}
-            onClick={() => setMineOnly((value) => !value)}
-            className='shrink-0'
-          >
-            {t('crm.opportunities.mine')}
-          </Button>
-        </div>
+      {actionError ? (
+        <Alert>
+          <AlertDescription className='flex flex-wrap items-center gap-2'>
+            <span className='min-w-0 flex-1'>{actionError}</span>
+            <Button
+              type='button'
+              variant='ghost'
+              size='sm'
+              aria-label={t('crm.dismiss')}
+              onClick={() => setActionError(null)}
+            >
+              <X aria-hidden='true' />
+              {t('crm.dismiss')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <div className='grid gap-3 sm:grid-cols-2 xl:grid-cols-4'>
+        <StatCard
+          label={t('crm.opportunities.openPipeline')}
+          value={summary.openValue.join(' · ') || '—'}
+          hint={t('crm.opportunities.activeDeals', {
+            count: summary.active,
+          })}
+          icon={TrendingUp}
+          tone='info'
+        />
+        <StatCard
+          label={t('crm.opportunities.totalDeals')}
+          value={summary.total}
+          hint={t('crm.opportunities.dealBreakdown', {
+            active: summary.active,
+            won: summary.won,
+            lost: summary.lost,
+          })}
+          icon={Target}
+        />
+        <StatCard
+          label={t('crm.opportunities.wonValue')}
+          value={summary.wonValue.join(' · ') || '—'}
+          hint={t('crm.opportunities.wonDeals', { count: summary.won })}
+          icon={Handshake}
+          tone='success'
+        />
+        <StatCard
+          label={t('crm.opportunities.pastCloseDate')}
+          value={overdue}
+          hint={t('crm.opportunities.pastCloseDateHint')}
+          icon={CalendarClock}
+          tone={overdue > 0 ? 'warning' : 'neutral'}
+        />
       </div>
       <Tabs
         value={view}
@@ -310,65 +431,181 @@ export default function CrmOpportunitiesPage(): ReactElement {
           if (next === 'list' || next === 'kanban') setView(next);
         }}
       >
-        <TabsList>
-          <TabsTrigger value='list'>
-            {t('crm.opportunities.viewList')}
-          </TabsTrigger>
-          <TabsTrigger value='kanban'>
-            {t('crm.opportunities.viewKanban')}
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
-      {view === 'kanban' ? (
-        <OpportunitiesKanban
-          rows={filteredRows}
-          loading={loading}
-          companyNames={companyNames}
-          movingId={movingId}
-          onMove={(opportunity, targetStage) =>
-            void moveToStage(opportunity, targetStage)
-          }
-          onView={openPreview}
-        />
-      ) : (
-        <DataTable
-          columns={columns}
-          data={filteredRows}
-          loading={loading}
-          renderCard={(row, card) => (
-            <div className='flex min-w-0 items-start gap-3'>
-              <div className='min-w-0 flex-1 space-y-2'>
-                <RecordLink
-                  to={{
-                    pathname: `${encodeURIComponent(row.original.id)}/drawer`,
-                    search: location.search,
-                  }}
-                  className='block break-words font-medium'
-                >
-                  {row.original.title}
-                </RecordLink>
-                <div className='flex flex-wrap items-center justify-between gap-2'>
-                  <StatusBadge
-                    tone={STAGE_TONES[row.original.stage] ?? 'neutral'}
-                  >
-                    {t(`crm.stage.${row.original.stage}`)}
-                  </StatusBadge>
-                  <span className='text-sm tabular-nums'>
-                    {((row.original.amountCents ?? 0) / 100).toFixed(2)}{' '}
-                    {row.original.currency ?? ''}
-                  </span>
-                </div>
-                <p className='break-words text-sm text-muted-foreground'>
-                  {row.original.companyId
-                    ? (companyNames.get(row.original.companyId) ?? '—')
-                    : '—'}
-                </p>
-              </div>
-              {card.actions}
+        <div className='flex flex-col gap-2'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <div className='w-full min-w-48 sm:max-w-80'>
+              <DataTableSearch
+                value={query}
+                onSearch={setQuery}
+                label={t('crm.opportunities.search')}
+              />
             </div>
-          )}
-        />
-      )}
+            <DataTableFilter label={t('crm.opportunities.stage')}>
+              <Select
+                value={stage}
+                onValueChange={(value) => setStage(String(value))}
+              >
+                <SelectTrigger
+                  id='crm-opportunities-stage-filter'
+                  aria-label={t('crm.opportunities.stage')}
+                >
+                  <SelectValue>
+                    {(value: unknown) => stageLabel(String(value))}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_STAGES}>
+                    {t('crm.opportunities.allStages')}
+                  </SelectItem>
+                  {OPPORTUNITY_STAGES.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {t(`crm.stage.${option}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </DataTableFilter>
+            <DataTableFilter label={t('crm.opportunities.owner')}>
+              <Select
+                value={owner}
+                onValueChange={(value) =>
+                  setOwner(value === 'mine' ? 'mine' : 'everyone')
+                }
+              >
+                <SelectTrigger
+                  id='crm-opportunities-owner-filter'
+                  aria-label={t('crm.opportunities.owner')}
+                >
+                  <SelectValue>
+                    {(value: unknown) =>
+                      value === 'mine'
+                        ? t('crm.opportunities.mine')
+                        : t('crm.opportunities.everyone')
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='everyone'>
+                    {t('crm.opportunities.everyone')}
+                  </SelectItem>
+                  <SelectItem value='mine'>
+                    {t('crm.opportunities.mine')}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </DataTableFilter>
+            {filtered ? (
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                onClick={clearFilters}
+              >
+                <X aria-hidden='true' />
+                {t('crm.opportunities.clearFilters')}
+              </Button>
+            ) : null}
+            <div className='ms-auto flex items-center gap-2'>
+              <span className='hidden text-xs text-muted-foreground tabular-nums sm:inline'>
+                {t('crm.opportunities.filteredCount', {
+                  count: filteredRows.length,
+                })}
+              </span>
+              <TabsList aria-label={t('crm.opportunities.view')}>
+                <TabsTrigger value='list'>
+                  {t('crm.opportunities.viewList')}
+                </TabsTrigger>
+                <TabsTrigger value='kanban'>
+                  {t('crm.opportunities.viewKanban')}
+                </TabsTrigger>
+              </TabsList>
+            </div>
+          </div>
+        </div>
+        {view === 'kanban' ? (
+          <OpportunitiesKanban
+            rows={filteredRows}
+            loading={loading}
+            companyNames={companyNames}
+            movingId={movingId}
+            onMove={(opportunity, targetStage) =>
+              void moveToStage(opportunity, targetStage)
+            }
+            onView={openPreview}
+          />
+        ) : (
+          <DataTable
+            columns={columns}
+            data={filteredRows}
+            loading={loading}
+            filtered={filtered}
+            onClearFilters={clearFilters}
+            getColumnLabel={(column) =>
+              column.id === 'title'
+                ? t('crm.opportunities.dealTitle')
+                : column.id === 'amountCents'
+                  ? t('crm.opportunities.amount')
+                  : column.id === 'expectedCloseDate'
+                    ? t('crm.opportunities.expectedCloseDate')
+                    : column.id
+            }
+            emptyMessage={
+              filtered
+                ? t('crm.opportunities.noResults')
+                : t('crm.opportunities.empty')
+            }
+            renderCard={(row, card) => {
+              const dateLabel = formatDateOnly(
+                row.original.expectedCloseDate,
+                i18n.language,
+              );
+              return (
+                <div className='flex min-w-0 items-start gap-3'>
+                  <div className='min-w-0 flex-1 space-y-2'>
+                    <RecordLink
+                      to={{
+                        pathname: `${encodeURIComponent(row.original.id)}/drawer`,
+                        search: location.search,
+                      }}
+                      className='block break-words font-medium'
+                    >
+                      {row.original.title}
+                    </RecordLink>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <StatusBadge
+                        tone={opportunityStageVisual(row.original.stage).tone}
+                      >
+                        {t(`crm.stage.${row.original.stage}`)}
+                      </StatusBadge>
+                      {dateLabel ? (
+                        <span className='text-xs text-muted-foreground'>
+                          {dateLabel}
+                        </span>
+                      ) : null}
+                      <span className='ms-auto text-sm font-semibold tabular-nums'>
+                        {typeof row.original.amountCents === 'number' &&
+                        row.original.currency
+                          ? formatMoney(
+                              row.original.amountCents,
+                              row.original.currency,
+                              i18n.language,
+                            )
+                          : '—'}
+                      </span>
+                    </div>
+                    <p className='truncate text-sm text-muted-foreground'>
+                      {row.original.companyId
+                        ? (companyNames.get(row.original.companyId) ?? '—')
+                        : '—'}
+                    </p>
+                  </div>
+                  {card.actions}
+                </div>
+              );
+            }}
+          />
+        )}
+      </Tabs>
       <CrmFormDialog
         open={open}
         onOpenChange={setOpen}

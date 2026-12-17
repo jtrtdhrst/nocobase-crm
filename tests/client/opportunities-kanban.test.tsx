@@ -105,4 +105,17 @@ describe('opportunities kanban board', () => {
     });
     expect(onMove).not.toHaveBeenCalled();
   });
+
+  it('offers the card actions in a context menu and advances to the next stage', async () => {
+    const onMove = vi.fn();
+    const user = userEvent.setup();
+    await renderBoard(onMove);
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Kanban demo deal' }),
+    );
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Advance to Qualified' }),
+    );
+    expect(onMove).toHaveBeenCalledWith(demo, 'qualified');
+  });
 });
