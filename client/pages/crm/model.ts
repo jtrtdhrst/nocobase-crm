@@ -120,6 +120,48 @@ export interface CrmLegalDeadline {
   readonly notes?: string | null;
   readonly ownerId: string;
   readonly createdAt: string;
+  /** Derived by the server on every read; absent on records from older responses. */
+  readonly risk?: CrmLegalDeadlineRisk;
+}
+
+/** The risk conditions a deadline can carry, from most to least urgent. */
+export type CrmLegalRiskFlag =
+  | 'overdue'
+  | 'approaching'
+  | 'unfulfilled'
+  | 'missingVerification'
+  | 'missingResponsible';
+
+export type CrmLegalRiskLevel = 'none' | 'attention' | 'warning' | 'critical';
+
+export interface CrmLegalDeadlineRisk {
+  readonly level: CrmLegalRiskLevel;
+  readonly flags: readonly CrmLegalRiskFlag[];
+  /** Whole hours until the due time; negative when overdue; null for an invalid date. */
+  readonly hoursUntilDue: number | null;
+}
+
+export interface CrmLegalRiskSummary {
+  readonly total: number;
+  readonly atRisk: number;
+  readonly critical: number;
+  readonly warning: number;
+  readonly attention: number;
+  readonly fulfilled: number;
+  readonly flags: Readonly<Record<CrmLegalRiskFlag, number>>;
+  readonly byLevel: Readonly<Record<CrmLegalRiskLevel, number>>;
+  readonly byFulfillmentStatus: Readonly<Record<string, number>>;
+}
+
+/** One recorded status change of a legal deadline. */
+export interface CrmLegalDeadlineEvent {
+  readonly id: string;
+  readonly deadlineId: string;
+  readonly field: string;
+  readonly fromValue?: string | null;
+  readonly toValue: string;
+  readonly changedById: string;
+  readonly changedAt: string;
 }
 
 export function parseDateOnly(
@@ -427,9 +469,10 @@ export async function updateCrmRecord(
 export interface CrmLegalRegister {
   readonly deadlines: readonly CrmLegalDeadline[];
   readonly cases: readonly CrmLegalCase[];
+  readonly risk?: CrmLegalRiskSummary;
 }
 
-/** Reads the deadline register and the cases it may be filed under. */
+/** Reads the deadline register, the cases it may be filed under and its risk counts. */
 export async function getCrmLegalRegister(
   api: ApiClient,
 ): Promise<CrmLegalRegister> {
@@ -438,14 +481,38 @@ export async function getCrmLegalRegister(
     method: 'GET',
   });
   const data = (
-    body as { data?: { deadlines?: unknown; cases?: unknown } } | null
+    body as {
+      data?: {
+        deadlines?: unknown;
+        cases?: unknown;
+        risk?: unknown;
+      };
+    } | null
   )?.data;
   return {
     deadlines: Array.isArray(data?.deadlines)
       ? (data.deadlines as CrmLegalDeadline[])
       : [],
     cases: Array.isArray(data?.cases) ? (data.cases as CrmLegalCase[]) : [],
+    ...(data?.risk && typeof data.risk === 'object'
+      ? { risk: data.risk as CrmLegalRiskSummary }
+      : {}),
   };
+}
+
+/** Reads the recorded status changes of one legal deadline. */
+export async function getCrmLegalDeadlineHistory(
+  api: ApiClient,
+  id: string,
+): Promise<CrmLegalDeadlineEvent[]> {
+  const body = await api.request<unknown>({
+    path: `/crmLegalDeadlines/${encodeURIComponent(id)}/history`,
+    method: 'GET',
+  });
+  const data = (body as { data?: { events?: unknown } } | null)?.data;
+  return Array.isArray(data?.events)
+    ? (data.events as CrmLegalDeadlineEvent[])
+    : [];
 }
 
 /** Updates one legal deadline through the register's own endpoint. */

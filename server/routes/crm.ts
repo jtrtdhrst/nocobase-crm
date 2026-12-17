@@ -37,6 +37,7 @@ import {
 import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/server';
 import { mailServiceToken } from '@nocobase/app-plugin-mail/server';
 import { notificationServiceToken } from '@nocobase/app-plugin-notification/server';
+import { userScopeServiceToken } from '@nocobase/app-plugin-users/server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { randomUUID } from 'node:crypto';
@@ -55,6 +56,12 @@ import {
   vatLookupInput,
 } from '../lifecycles/company-vat.js';
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
+import {
+  computeLegalDeadlineRisk,
+  LEGAL_RISK_FLAGS,
+  LEGAL_RISK_LEVELS,
+  summarizeLegalRisk,
+} from '../providers/legal-deadline-risk.js';
 import {
   isValidPolishNip,
   normalizeNip,
@@ -386,6 +393,27 @@ const legalDeadlineUpdateSchema = z.strictObject({
     })
     .refine((values) => Object.keys(values).length > 0),
 });
+/** The counts the at-risk view and the reminder indicators read. */
+const legalRiskSummarySchema = z.object({
+  total: z.number().int().nonnegative(),
+  atRisk: z.number().int().nonnegative(),
+  critical: z.number().int().nonnegative(),
+  warning: z.number().int().nonnegative(),
+  attention: z.number().int().nonnegative(),
+  fulfilled: z.number().int().nonnegative(),
+  flags: z.record(z.enum(LEGAL_RISK_FLAGS), z.number().int().nonnegative()),
+  byLevel: z.record(z.enum(LEGAL_RISK_LEVELS), z.number().int().nonnegative()),
+  byFulfillmentStatus: z.record(z.string(), z.number().int().nonnegative()),
+});
+const legalDeadlineEventSchema = z.object({
+  id: z.string(),
+  deadlineId: z.string(),
+  field: z.string(),
+  fromValue: z.string().nullable(),
+  toValue: z.string(),
+  changedById: z.string(),
+  changedAt: z.unknown(),
+});
 const fireSchema = z.strictObject({
   transition: z.string().min(1).max(64),
   input: z.unknown().optional(),
@@ -609,6 +637,7 @@ export default defineApiRoutes(async (app: Application) => {
   const vatRegistry = app.container.resolve(vatRegistryToken);
   const mailService = app.container.resolve(mailServiceToken);
   const notificationService = app.container.resolve(notificationServiceToken);
+  const userScopes = app.container.resolve(userScopeServiceToken);
   const runtime: LifecycleRuntime = app.container.resolve(
     crmLifecycleRuntimeToken,
   );
@@ -740,6 +769,14 @@ export default defineApiRoutes(async (app: Application) => {
     if (typeof value === 'number') return String(value);
     throw new Error(`Expected ${field} to contain a string identifier.`);
   };
+
+  /** A stored scalar as a string, or the fallback when it is absent. */
+  const storedString = (value: unknown, fallback = ''): string =>
+    typeof value === 'string'
+      ? value
+      : typeof value === 'number'
+        ? String(value)
+        : fallback;
 
   router.get(
     '/crmLeads/options',
@@ -2284,7 +2321,7 @@ export default defineApiRoutes(async (app: Application) => {
     '/crmLegalDeadlines/list',
     info(
       'crmLegalDeadlineList',
-      'List legal deadlines with their cases',
+      'List legal deadlines with their cases and risk counts',
       z.object({
         deadlines: z.array(z.unknown()),
         cases: z.array(
@@ -2295,6 +2332,7 @@ export default defineApiRoutes(async (app: Application) => {
             status: z.string(),
           }),
         ),
+        risk: legalRiskSummarySchema,
       }),
       'This endpoint serves the signed-in deadline page; no agent action is registered for legal deadlines, so Agent reads are not offered.',
     ),
@@ -2321,7 +2359,62 @@ export default defineApiRoutes(async (app: Application) => {
             sort: (sort) => sort.field('caseNumber').asc(),
           }),
       ]);
-      return c.json({ data: { deadlines, cases } });
+      // A deadline whose responsible account was removed or disabled is at
+      // risk of having no one to act. The user scope service answers the
+      // enabled people among the ids; a failure there must not turn into a
+      // false "missing" warning for every row, so the ids count as present.
+      const responsibleIds = [
+        ...new Set(
+          deadlines
+            .map((row) => storedString(row.responsibleId))
+            .filter((id) => id.length > 0),
+        ),
+      ].slice(0, 500);
+      let enabledResponsible = new Set(responsibleIds);
+      if (responsibleIds.length > 0) {
+        try {
+          enabledResponsible = new Set(
+            await userScopes.resolve(
+              [{ type: 'users', params: { userIds: responsibleIds } }],
+              { connection },
+            ),
+          );
+        } catch {
+          enabledResponsible = new Set(responsibleIds);
+        }
+      }
+      const now = new Date();
+      const assessed = deadlines.map((row) => {
+        const responsibleId = storedString(row.responsibleId);
+        const fulfillmentStatus = storedString(row.fulfillmentStatus, 'open');
+        return {
+          ...row,
+          fulfillmentStatus,
+          risk: computeLegalDeadlineRisk({
+            dueAt: storedString(row.dueAt),
+            fulfillmentStatus,
+            verificationStatus: storedString(
+              row.verificationStatus,
+              'unverified',
+            ),
+            responsibleId,
+            responsibleExists: enabledResponsible.has(responsibleId),
+            now,
+          }),
+        };
+      });
+      return c.json({
+        data: {
+          deadlines: assessed,
+          cases,
+          risk: summarizeLegalRisk(
+            assessed.map((row) => ({
+              fulfillmentStatus: row.fulfillmentStatus,
+              risk: row.risk,
+            })),
+          ),
+        },
+      });
     },
   );
 
@@ -2437,6 +2530,7 @@ export default defineApiRoutes(async (app: Application) => {
     apiValidator('param', z.object({ id: z.string().min(1).max(64) })),
     apiValidator('json', legalDeadlineUpdateSchema),
     async (c) => {
+      const actor = { id: signedInId(c) };
       const { id } = c.req.valid('param');
       const { values } = c.req.valid('json');
       const { decision, policies } = await requirePolicies(
@@ -2445,11 +2539,91 @@ export default defineApiRoutes(async (app: Application) => {
         'edit',
         ['crmLegalDeadlines', 'crmLegalCases'],
       );
-      const repository = connection
+      const record = await database.transaction(async (tx) => {
+        const repository = tx
+          .repository('crmLegalDeadlines')
+          .withPolicy(policies.crmLegalDeadlines);
+        const existing = await repository.findOne({ filter: { id } });
+        if (!existing) {
+          throw new ApiError({
+            status: 'NOT_FOUND',
+            reason: 'LEGAL_DEADLINE_NOT_FOUND',
+            domain: 'crm',
+            message: 'Legal deadline not found.',
+          });
+        }
+        if (values.caseId) {
+          const legalCase = await tx
+            .repository('crmLegalCases')
+            .withPolicy(policies.crmLegalCases)
+            .findOne({ filter: { id: values.caseId } });
+          if (!legalCase) throw denied(decision);
+        }
+        const updated = await repository.updateOne({
+          filter: { id },
+          values,
+        });
+        // Keep an audit trail of the status changes. Risk is derived from the
+        // current values, so a corrected or completed deadline clears its
+        // flags on the next read without anything else to reset.
+        const changes: {
+          readonly field: 'fulfillmentStatus' | 'verificationStatus';
+          readonly fromValue: string;
+          readonly toValue: string;
+        }[] = [];
+        for (const field of [
+          'fulfillmentStatus',
+          'verificationStatus',
+        ] as const) {
+          const next = values[field];
+          const previous = storedString(existing[field]);
+          if (next === undefined || next === previous) continue;
+          changes.push({ field, fromValue: previous, toValue: next });
+        }
+        if (changes.length > 0) {
+          const changedAt = new Date();
+          for (const change of changes) {
+            await tx.repository('crmLegalDeadlineEvents').createOne({
+              values: {
+                id: randomUUID(),
+                deadlineId: id,
+                field: change.field,
+                fromValue: change.fromValue || null,
+                toValue: change.toValue,
+                changedById: actor.id,
+                changedAt,
+              },
+            });
+          }
+        }
+        return updated.record;
+      });
+      return c.json({ data: record });
+    },
+  );
+
+  router.get(
+    '/crmLegalDeadlines/:id/history',
+    info(
+      'crmLegalDeadlineHistory',
+      'List the status changes of a legal deadline',
+      z.object({ events: z.array(legalDeadlineEventSchema) }),
+      'This endpoint serves the signed-in deadline detail; no agent action is registered for legal deadlines.',
+    ),
+    apiValidator('param', z.object({ id: z.string().min(1).max(64) })),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'view',
+        ['crmLegalDeadlines', 'crmLegalDeadlineEvents'],
+      );
+      const deadline = await connection
         .repository('crmLegalDeadlines')
-        .withPolicy(policies.crmLegalDeadlines);
-      const existing = await repository.findOne({ filter: { id } });
-      if (!existing) {
+        .withPolicy(policies.crmLegalDeadlines)
+        .findOne({ filter: { id } });
+      if (!deadline) {
         throw new ApiError({
           status: 'NOT_FOUND',
           reason: 'LEGAL_DEADLINE_NOT_FOUND',
@@ -2457,18 +2631,15 @@ export default defineApiRoutes(async (app: Application) => {
           message: 'Legal deadline not found.',
         });
       }
-      if (values.caseId) {
-        const legalCase = await connection
-          .repository('crmLegalCases')
-          .withPolicy(policies.crmLegalCases)
-          .findOne({ filter: { id: values.caseId } });
-        if (!legalCase) throw denied(decision);
-      }
-      const record = await repository.updateOne({
-        filter: { id },
-        values,
-      });
-      return c.json({ data: record });
+      const events = await connection
+        .repository('crmLegalDeadlineEvents')
+        .withPolicy(policies.crmLegalDeadlineEvents)
+        .findMany({
+          filter: { deadlineId: id },
+          sort: (sort) => sort.field('changedAt').desc(),
+          limit: 100,
+        });
+      return c.json({ data: { events } });
     },
   );
 

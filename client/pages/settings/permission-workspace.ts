@@ -102,6 +102,7 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
       scopeTitles: {
         crmLegalDeadlines: { key: 'crm.legalDeadlines.title' },
         crmLegalCases: { key: 'crm.legalDeadlines.case' },
+        crmLegalDeadlineEvents: { key: 'crm.legalDeadlines.history' },
       },
       hiddenActionScopes: {
         // The slot key is the grant key from server/crm-resources.ts, not the

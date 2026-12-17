@@ -44,6 +44,10 @@ const COLLECTIONS = [
   { name: 'crmTaskTimeEntries', title: 'Task time entries' },
   { name: 'crmLegalCases', title: 'Legal cases' },
   { name: 'crmLegalDeadlines', title: 'Legal deadlines' },
+  {
+    name: 'crmLegalDeadlineEvents',
+    title: 'Legal deadline status history',
+  },
 ] as const;
 
 const LIFECYCLE_SETTINGS = [

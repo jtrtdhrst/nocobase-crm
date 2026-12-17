@@ -2,6 +2,7 @@ import {
   dateToDateOnly,
   parseDateOnly,
   type CrmLegalDeadline,
+  type CrmLegalRiskLevel,
 } from './model.js';
 
 /** The legal deadline types, in the order the register offers them. */
@@ -137,4 +138,93 @@ export function formatDueAt(
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(parsed);
+}
+
+/** Risk levels from most to least urgent, for ordering the at-risk view. */
+export const RISK_LEVEL_ORDER: Readonly<Record<CrmLegalRiskLevel, number>> = {
+  critical: 3,
+  warning: 2,
+  attention: 1,
+  none: 0,
+};
+
+/** A risk level as the tone of its badge. */
+export const RISK_LEVEL_TONES: Readonly<
+  Record<CrmLegalRiskLevel, 'neutral' | 'info' | 'warning' | 'success'>
+> = {
+  critical: 'warning',
+  warning: 'info',
+  attention: 'neutral',
+  none: 'success',
+};
+
+/** A risk condition as the tone of its badge. */
+export const RISK_FLAG_TONES: Readonly<
+  Record<string, 'neutral' | 'info' | 'warning' | 'success'>
+> = {
+  overdue: 'warning',
+  approaching: 'info',
+  unfulfilled: 'warning',
+  missingVerification: 'neutral',
+  missingResponsible: 'warning',
+};
+
+/** The assessed risk of a deadline; an unassessed record is treated as safe. */
+export function riskLevelOf(deadline: CrmLegalDeadline): CrmLegalRiskLevel {
+  return deadline.risk?.level ?? 'none';
+}
+
+/** Whether a deadline carries any risk the server flagged. */
+export function isAtRisk(deadline: CrmLegalDeadline): boolean {
+  return riskLevelOf(deadline) !== 'none';
+}
+
+/**
+ * The at-risk deadlines, most urgent first and then nearest due, which is the
+ * order the at-risk view and the reminder indicators read.
+ */
+export function atRiskDeadlines(
+  rows: readonly CrmLegalDeadline[],
+): CrmLegalDeadline[] {
+  return rows
+    .filter(isAtRisk)
+    .slice()
+    .sort((left, right) => {
+      const urgency =
+        RISK_LEVEL_ORDER[riskLevelOf(right)] -
+        RISK_LEVEL_ORDER[riskLevelOf(left)];
+      if (urgency !== 0) return urgency;
+      return left.dueAt.localeCompare(right.dueAt);
+    });
+}
+
+/** The at-risk deadlines a given person is responsible for. */
+export function myAtRiskDeadlines(
+  rows: readonly CrmLegalDeadline[],
+  userId: string,
+): CrmLegalDeadline[] {
+  if (!userId) return [];
+  return atRiskDeadlines(rows).filter((row) => row.responsibleId === userId);
+}
+
+/**
+ * How far the due time is from now, in words for the reader's language:
+ * "in 3 days", "2 hours ago", "today". Empty when the date is invalid.
+ */
+export function dueDistanceLabel(
+  dueAt: string,
+  now: Date,
+  locale: string,
+): string {
+  const due = new Date(dueAt);
+  if (Number.isNaN(due.getTime())) return '';
+  const milliseconds = due.getTime() - now.getTime();
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const hour = 60 * 60 * 1000;
+  const day = 24 * hour;
+  if (Math.abs(milliseconds) < day) {
+    // Truncate so "5 hours ago" never reads as "6 hours ago" early.
+    return format.format(Math.trunc(milliseconds / hour), 'hour');
+  }
+  return format.format(Math.trunc(milliseconds / day), 'day');
 }

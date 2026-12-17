@@ -1,9 +1,10 @@
 import { useApiClient } from '@nocobase/app-client';
+import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { UsersClient } from '@nocobase/app-plugin-users/client/user-client';
 import { useLocale, useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
-import { PlusIcon } from 'lucide-react';
+import { PlusIcon, TriangleAlertIcon } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -33,6 +34,7 @@ import {
 } from '#components/ui/alert-dialog';
 import { Button } from '#components/ui/button';
 import { Label } from '#components/ui/label';
+import { Alert, AlertDescription, AlertTitle } from '#components/ui/alert';
 import {
   Select,
   SelectContent,
@@ -46,10 +48,12 @@ import {
   createCrmLegalCase,
   createCrmRecord,
   deleteCrmLegalDeadline,
+  getCrmLegalDeadlineHistory,
   getCrmLegalRegister,
   updateCrmLegalDeadline,
   type CrmLegalCase,
   type CrmLegalDeadline,
+  type CrmLegalDeadlineEvent,
   type CrmLegalRegister,
 } from './model.js';
 import {
@@ -59,6 +63,7 @@ import {
   CrmTextField,
 } from './shared.js';
 import { DeadlineCalendar } from './legal-deadlines-calendar.js';
+import { DeadlineRiskView, RiskFlags } from './legal-deadline-risk.js';
 import {
   formatDueAt,
   dueAtToLocalParts,
@@ -66,6 +71,8 @@ import {
   LEGAL_FULFILLMENT_STATUSES,
   LEGAL_VERIFICATION_STATUSES,
   localDueAt,
+  myAtRiskDeadlines,
+  RISK_LEVEL_TONES,
 } from './legal-deadline-utils.js';
 
 interface DeadlineForm {
@@ -392,9 +399,12 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
   const { t } = useTranslation();
   const { locale } = useLocale();
   const api = useApiClient();
+  const { session } = useAuthentication();
+  const currentUserId = session?.user?.id ? String(session.user.id) : '';
   const {
     deadlines,
     cases,
+    risk: riskSummary,
     loading: registerLoading,
     error: registerError,
     reload: reloadRegister,
@@ -440,7 +450,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
     [caseNames],
   );
 
-  const [view, setView] = useState<'list' | 'calendar'>('list');
+  const [view, setView] = useState<'list' | 'calendar' | 'risk'>('list');
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({
     caseId: ALL,
@@ -458,6 +468,78 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
   const [caseOpen, setCaseOpen] = useState(false);
   const [caseForm, setCaseForm] = useState({ caseNumber: '', title: '' });
   const [caseError, setCaseError] = useState<string | null>(null);
+  const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
+  const [history, setHistory] = useState<
+    readonly CrmLegalDeadlineEvent[] | null
+  >(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+
+  const myAtRisk = useMemo(
+    () => myAtRiskDeadlines(deadlines, currentUserId),
+    [deadlines, currentUserId],
+  );
+  const myOverdue = myAtRisk.filter((row) =>
+    row.risk?.flags.includes('overdue'),
+  ).length;
+
+  const loadHistory = useCallback(
+    async (id: string): Promise<void> => {
+      setHistoryLoading(true);
+      setHistoryError(null);
+      try {
+        setHistory(await getCrmLegalDeadlineHistory(api, id));
+      } catch (cause) {
+        setHistory(null);
+        setHistoryError(
+          cause instanceof Error ? cause.message : 'Request failed',
+        );
+      } finally {
+        setHistoryLoading(false);
+      }
+    },
+    [api],
+  );
+
+  const openDetails = useCallback(
+    (deadline: CrmLegalDeadline): void => {
+      setViewing(deadline);
+      setHistory(null);
+      void loadHistory(deadline.id);
+    },
+    [loadHistory],
+  );
+
+  /**
+   * Sets one deadline's fulfillment status through the register's update
+   * route, then reads the register again so the risk indicators are recomputed
+   * from the saved values - a completed deadline drops out of the at-risk view
+   * and the reminders right away.
+   */
+  const viewingId = viewing?.id;
+  const setStatus = useCallback(
+    async (deadline: CrmLegalDeadline, status: string): Promise<void> => {
+      setActionError(null);
+      setStatusBusyId(deadline.id);
+      try {
+        await updateCrmLegalDeadline(api, deadline.id, {
+          fulfillmentStatus: status,
+        });
+        setViewing((current) =>
+          current?.id === deadline.id
+            ? { ...current, fulfillmentStatus: status }
+            : current,
+        );
+        await reloadRegister();
+        if (viewingId === deadline.id) await loadHistory(deadline.id);
+      } catch {
+        setActionError(t('crm.legalDeadlines.statusFailed'));
+      } finally {
+        setStatusBusyId(null);
+      }
+    },
+    [api, reloadRegister, loadHistory, viewingId, t],
+  );
 
   const openCreate = (): void => {
     setEditing(null);
@@ -615,6 +697,20 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
       cell: ({ row }) => personLabel(row.original.responsibleId),
     },
     {
+      id: 'risk',
+      header: t('crm.legalDeadlines.risk'),
+      cell: ({ row }) => (
+        <span className='flex flex-wrap gap-1'>
+          <StatusBadge
+            tone={RISK_LEVEL_TONES[row.original.risk?.level ?? 'none']}
+          >
+            {t(`crm.legalRiskLevel.${row.original.risk?.level ?? 'none'}`)}
+          </StatusBadge>
+          <RiskFlags risk={row.original.risk} />
+        </span>
+      ),
+    },
+    {
       accessorKey: 'verificationStatus',
       header: t('crm.legalDeadlines.verificationStatus'),
       cell: ({ row }) => (
@@ -654,13 +750,35 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
               {
                 key: 'view',
                 label: t('crm.view'),
-                onClick: () => setViewing(deadline),
+                onClick: () => openDetails(deadline),
               },
               canEdit && {
                 key: 'edit',
                 label: t('crm.edit'),
                 onClick: () => openEdit(deadline),
               },
+              canEdit &&
+                deadline.fulfillmentStatus !== 'in_progress' && {
+                  key: 'in-progress',
+                  label: t('crm.legalDeadlines.markInProgress'),
+                  disabled: statusBusyId === deadline.id,
+                  onClick: () => void setStatus(deadline, 'in_progress'),
+                },
+              canEdit &&
+                deadline.fulfillmentStatus !== 'fulfilled' && {
+                  key: 'fulfilled',
+                  label: t('crm.legalDeadlines.markFulfilled'),
+                  disabled: statusBusyId === deadline.id,
+                  onClick: () => void setStatus(deadline, 'fulfilled'),
+                },
+              canEdit &&
+                (deadline.fulfillmentStatus === 'fulfilled' ||
+                  deadline.fulfillmentStatus === 'cancelled') && {
+                  key: 'reopen',
+                  label: t('crm.legalDeadlines.reopen'),
+                  disabled: statusBusyId === deadline.id,
+                  onClick: () => void setStatus(deadline, 'open'),
+                },
               canDelete && {
                 key: 'delete',
                 label: t('crm.legalDeadlines.delete'),
@@ -766,10 +884,35 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
           {actionError}
         </p>
       ) : null}
+      {!registerLoading && myAtRisk.length > 0 ? (
+        <Alert>
+          <TriangleAlertIcon />
+          <AlertTitle>
+            {t('crm.legalDeadlines.myAlertsTitle', { count: myAtRisk.length })}
+          </AlertTitle>
+          <AlertDescription className='flex flex-wrap items-center gap-2'>
+            <span>
+              {t('crm.legalDeadlines.myAlertsDescription', {
+                overdue: myOverdue,
+                approaching: myAtRisk.length - myOverdue,
+              })}
+            </span>
+            <Button
+              variant='link'
+              size='sm'
+              className='h-auto p-0'
+              onClick={() => setView('risk')}
+            >
+              {t('crm.legalDeadlines.openAtRisk')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <Tabs
         value={view}
         onValueChange={(next: string) => {
-          if (next === 'list' || next === 'calendar') setView(next);
+          if (next === 'list' || next === 'calendar' || next === 'risk')
+            setView(next);
         }}
       >
         <TabsList>
@@ -778,6 +921,9 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
           </TabsTrigger>
           <TabsTrigger value='calendar'>
             {t('crm.legalDeadlines.viewCalendar')}
+          </TabsTrigger>
+          <TabsTrigger value='risk'>
+            {t('crm.legalDeadlines.viewRisk')}
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -828,6 +974,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
                       defaultValue: deadline.fulfillmentStatus,
                     })}
                   </StatusBadge>
+                  <RiskFlags risk={deadline.risk} />
                 </div>
                 <p className='truncate text-sm text-muted-foreground'>
                   {caseLabel(deadline.caseId)} ·{' '}
@@ -837,7 +984,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
             );
           }}
         />
-      ) : (
+      ) : view === 'calendar' ? (
         <>
           <div className='flex flex-wrap items-end gap-3'>{filterControls}</div>
           <DeadlineCalendar
@@ -845,7 +992,22 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
             caseLabel={caseLabel}
             responsibleName={personLabel}
             typeLabel={(type) => t(`crm.legalType.${type}`)}
-            onOpen={setViewing}
+            onOpen={openDetails}
+          />
+        </>
+      ) : (
+        <>
+          <div className='flex flex-wrap items-end gap-3'>{filterControls}</div>
+          <DeadlineRiskView
+            deadlines={filtered}
+            summary={riskSummary}
+            caseLabel={caseLabel}
+            responsibleName={personLabel}
+            locale={locale}
+            canEdit={canEdit}
+            busyId={statusBusyId}
+            onOpen={openDetails}
+            onSetStatus={(deadline, status) => void setStatus(deadline, status)}
           />
         </>
       )}
@@ -960,7 +1122,100 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
               ]
             : []
         }
-      />
+      >
+        {viewing ? (
+          <div className='grid gap-4'>
+            <div className='grid gap-2'>
+              <p className='text-sm font-medium'>
+                {t('crm.legalDeadlines.quickStatus')}
+              </p>
+              {canEdit ? (
+                <div className='flex flex-wrap gap-2'>
+                  {LEGAL_FULFILLMENT_STATUSES.map((status) => (
+                    <Button
+                      key={status}
+                      type='button'
+                      size='sm'
+                      variant={
+                        viewing.fulfillmentStatus === status
+                          ? 'default'
+                          : 'outline'
+                      }
+                      disabled={statusBusyId === viewing.id}
+                      onClick={() => void setStatus(viewing, status)}
+                    >
+                      {t(`crm.fulfillmentStatus.${status}`)}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <StatusBadge
+                  tone={
+                    FULFILLMENT_TONES[viewing.fulfillmentStatus] ?? 'neutral'
+                  }
+                >
+                  {t(`crm.fulfillmentStatus.${viewing.fulfillmentStatus}`, {
+                    defaultValue: viewing.fulfillmentStatus,
+                  })}
+                </StatusBadge>
+              )}
+            </div>
+            <div className='grid gap-2'>
+              <p className='text-sm font-medium'>
+                {t('crm.legalDeadlines.history')}
+              </p>
+              {historyLoading ? (
+                <p className='text-sm text-muted-foreground'>
+                  {t('crm.legalDeadlines.historyLoading')}
+                </p>
+              ) : historyError ? (
+                <p role='alert' className='text-sm text-destructive'>
+                  {historyError}
+                </p>
+              ) : history && history.length > 0 ? (
+                <ul className='grid gap-1.5'>
+                  {history.map((event) => {
+                    const statusLabel = (value: string | null): string => {
+                      if (!value) return '—';
+                      return event.field === 'verificationStatus'
+                        ? t(`crm.verificationStatus.${value}`, {
+                            defaultValue: value,
+                          })
+                        : t(`crm.fulfillmentStatus.${value}`, {
+                            defaultValue: value,
+                          });
+                    };
+                    return (
+                      <li
+                        key={event.id}
+                        data-slot='deadline-history-item'
+                        className='rounded-md border p-2 text-sm'
+                      >
+                        <span className='font-medium'>
+                          {t(`crm.legalDeadlines.historyField.${event.field}`, {
+                            defaultValue: event.field,
+                          })}
+                        </span>
+                        {' · '}
+                        {statusLabel(event.fromValue ?? null)} →{' '}
+                        {statusLabel(event.toValue)}
+                        <span className='block text-xs text-muted-foreground'>
+                          {personLabel(event.changedById)} ·{' '}
+                          {formatDueAt(event.changedAt, locale)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className='text-sm text-muted-foreground'>
+                  {t('crm.legalDeadlines.historyEmpty')}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </CrmDetailDialog>
       <AlertDialog
         open={deleting !== null}
         onOpenChange={(next) => {
