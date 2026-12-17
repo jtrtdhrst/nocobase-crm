@@ -612,6 +612,27 @@ export async function updateCrmRecord(
   });
 }
 
+/**
+ * Updates one company through its own PATCH route, which validates the NIP,
+ * clears lookup-derived data on a NIP change and starts the registry lookup.
+ * The generic `/crmCompanies/updateOne` repository action is not registered.
+ */
+export async function updateCrmCompany(
+  api: ApiClient,
+  id: string,
+  values: Record<string, unknown>,
+): Promise<void> {
+  await api.request({
+    path: `/crmCompanies/${encodeURIComponent(id)}`,
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `${Date.now()}.${createUuid()}`,
+    },
+    body: JSON.stringify({ values }),
+  });
+}
+
 export interface CrmLegalRegister {
   readonly deadlines: readonly CrmLegalDeadline[];
   readonly cases: readonly CrmLegalCase[];

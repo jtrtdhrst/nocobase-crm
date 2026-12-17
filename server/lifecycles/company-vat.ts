@@ -13,12 +13,7 @@ import {
 } from '../providers/vat-registry.js';
 
 export type CompanyVatState =
-  | 'notRequested'
-  | 'pending'
-  | 'fetching'
-  | 'enriched'
-  | 'notFound'
-  | 'failed';
+  'notRequested' | 'pending' | 'fetching' | 'enriched' | 'notFound' | 'failed';
 
 export const COMPANY_VAT_LIFECYCLE = 'crmCompaniesVatLookup';
 export const COMPANY_VAT_EFFECT = 'crmCompanies.fetchVatData';
@@ -70,9 +65,7 @@ function mappedValues(values: Record<string, unknown>): MappedValues {
   return Object.fromEntries(
     MAPPED_FIELDS.map((field) => [
       field,
-      typeof values[field] === 'string' && values[field]
-        ? values[field]
-        : null,
+      typeof values[field] === 'string' && values[field] ? values[field] : null,
     ]),
   ) as MappedValues;
 }
@@ -117,7 +110,11 @@ function lookupInput(
 function normalizedValue(value: unknown): string | null {
   if (value == null || value === '') return null;
   if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+  if (
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'bigint'
+  ) {
     return String(value);
   }
   return JSON.stringify(value);
@@ -125,6 +122,42 @@ function normalizedValue(value: unknown): string | null {
 
 function isSameValue(left: unknown, right: unknown): boolean {
   return normalizedValue(left) === normalizedValue(right);
+}
+
+/**
+ * The lookup-derived part of a company record: mapped fields that still hold
+ * the last registry answer and were not edited by a person. Manual edits and
+ * values owned by other sources never match the snapshot and stay untouched.
+ */
+function registryDerivedValues(
+  record: Record<string, unknown>,
+): Record<string, null> {
+  const company = record as CompanyVatRecord;
+  const manual = new Set(company.vatLookupManualFields ?? []);
+  const snapshot = company.vatLookupSnapshot ?? {};
+  const derived: Record<string, null> = {};
+  for (const field of MAPPED_FIELDS) {
+    if (manual.has(field) || !Object.hasOwn(snapshot, field)) continue;
+    if (isSameValue(record[field], snapshot[field])) derived[field] = null;
+  }
+  return derived;
+}
+
+/**
+ * Everything a NIP removal or change resets: registry-derived mapped values
+ * plus the lookup provenance and evidence. The NIP itself is written by the
+ * caller in the same transaction.
+ */
+export function registryClearValues(
+  record: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    ...registryDerivedValues(record),
+    vatLookupSnapshot: null,
+    vatLookupDate: null,
+    vatLookupCompletedAt: null,
+    vatRequestId: null,
+  };
 }
 
 const beginLookup = defineEffect<CompanyVatTypes>({
@@ -151,8 +184,7 @@ const fetchVatData = defineEffect<CompanyVatTypes>({
     backoffMs: 2_000,
     factor: 2,
     maxMs: 10_000,
-    shouldRetry: (error) =>
-      error instanceof EffectFailure && error.retry,
+    shouldRetry: (error) => error instanceof EffectFailure && error.retry,
   },
   // The HTTP client itself times out after ten seconds. This also leaves room
   // for the process-wide rate limiter to release a queued lookup.
@@ -270,14 +302,20 @@ export const companyVatLifecycle = defineLifecycle<CompanyVatTypes>({
             ? normalizeNip(input.requestedNip)
             : '';
         return (
-          isValidPolishNip(nip) && normalizeNip(record.nip ?? '') === nip
-        ) || {
-          code: 'nipChanged',
-          message: 'The company NIP changed before lookup started.',
-          kind: 'precondition',
-        };
+          (isValidPolishNip(nip) && normalizeNip(record.nip ?? '') === nip) || {
+            code: 'nipChanged',
+            message: 'The company NIP changed before lookup started.',
+            kind: 'precondition',
+          }
+        );
       },
-      set: ({ record }) => ({
+      set: ({ record, input }) => ({
+        // A changed NIP belongs to a different company: drop the previous
+        // company's registry-derived values before the new lookup may fill
+        // them. Manual edits and other-source data are preserved.
+        ...(input.clearPrevious
+          ? registryClearValues(record)
+          : {}),
         vatLookupGeneration: record.vatLookupGeneration + 1,
         vatLookupError: null,
       }),
@@ -300,7 +338,10 @@ export const companyVatLifecycle = defineLifecycle<CompanyVatTypes>({
           message: 'The company still has a NIP.',
           kind: 'precondition',
         },
-      set: () => ({ vatLookupError: null }),
+      set: ({ record }) => ({
+        ...registryClearValues(record),
+        vatLookupError: null,
+      }),
     },
     startLookup: {
       title: 'Start VAT lookup',
@@ -313,14 +354,15 @@ export const companyVatLifecycle = defineLifecycle<CompanyVatTypes>({
             ? normalizeNip(input.requestedNip)
             : '';
         return (
-          isValidPolishNip(nip) &&
-          normalizeNip(record.nip ?? '') === nip &&
-          record.vatLookupGeneration === input.generation
-        ) || {
-          code: 'staleLookup',
-          message: 'This VAT lookup was superseded by a newer company update.',
-          kind: 'precondition',
-        };
+          (isValidPolishNip(nip) &&
+            normalizeNip(record.nip ?? '') === nip &&
+            record.vatLookupGeneration === input.generation) || {
+            code: 'staleLookup',
+            message:
+              'This VAT lookup was superseded by a newer company update.',
+            kind: 'precondition',
+          }
+        );
       },
       set: () => ({ vatLookupError: null }),
       effects: [fetchVatData],
@@ -330,20 +372,20 @@ export const companyVatLifecycle = defineLifecycle<CompanyVatTypes>({
       from: 'fetching',
       to: ['enriched', 'notFound'],
       manual: false,
-      route: ({ input }) =>
-        input.kind === 'found' ? 'enriched' : 'notFound',
+      route: ({ input }) => (input.kind === 'found' ? 'enriched' : 'notFound'),
       guard: ({ record, input }) => {
         const result = input as Record<string, unknown>;
         return (
-          (result.kind === 'found' || result.kind === 'notFound') &&
-          typeof result.nip === 'string' &&
-          normalizeNip(record.nip ?? '') === result.nip &&
-          result.generation === record.vatLookupGeneration
-        ) || {
-          code: 'staleLookup',
-          message: 'This VAT lookup was superseded by a newer company update.',
-          kind: 'precondition',
-        };
+          ((result.kind === 'found' || result.kind === 'notFound') &&
+            typeof result.nip === 'string' &&
+            normalizeNip(record.nip ?? '') === result.nip &&
+            result.generation === record.vatLookupGeneration) || {
+            code: 'staleLookup',
+            message:
+              'This VAT lookup was superseded by a newer company update.',
+            kind: 'precondition',
+          }
+        );
       },
       set: ({ record, input }) => {
         const result = input as unknown as LookupResult;
@@ -376,6 +418,7 @@ export const companyVatLifecycle = defineLifecycle<CompanyVatTypes>({
               ? isSameValue(current, lastRegistryValue)
               : normalizedValue(current) === null;
           if (
+            mapped[field] !== null &&
             !result.preserve.includes(field) &&
             unchangedSinceLookup &&
             notManuallyEdited
@@ -414,8 +457,7 @@ export const companyVatLifecycle = defineLifecycle<CompanyVatTypes>({
             ? (input.details as Record<string, unknown>)
             : {};
         return {
-          vatLookupDate:
-            typeof details.date === 'string' ? details.date : null,
+          vatLookupDate: typeof details.date === 'string' ? details.date : null,
           vatLookupCompletedAt:
             typeof details.completedAt === 'string'
               ? details.completedAt
@@ -445,12 +487,9 @@ export function vatLookupInput(
   return {
     requestedNip: normalizeNip(nip),
     baseline: mappedValues(values),
-    registryBaseline: (record.vatLookupSnapshot ?? {}),
+    registryBaseline: record.vatLookupSnapshot ?? {},
     preserve: [
-      ...new Set([
-        ...cleanPreserve,
-        ...(record.vatLookupManualFields ?? []),
-      ]),
+      ...new Set([...cleanPreserve, ...(record.vatLookupManualFields ?? [])]),
     ],
   };
 }

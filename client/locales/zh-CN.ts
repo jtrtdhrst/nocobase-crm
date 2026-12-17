@@ -76,6 +76,8 @@ const zhCN: AppResource = {
       vatRequestId: 'VAT 请求 ID',
       refreshVat: '刷新 VAT 数据',
       vatInvalidNip: 'NIP 无效',
+      vatDuplicateNip: '已存在使用该 NIP 或 KRS 的公司',
+      vatNotFound: '未找到该 NIP 的注册数据',
       vatFetching: '正在获取公司数据…',
       vatEnriched: '公司数据已填充',
       vatFailed: 'VAT 查询失败',

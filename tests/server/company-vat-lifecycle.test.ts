@@ -4,6 +4,7 @@ import { createLifecycleTestKit } from '@nocobase/lifecycle/testing';
 import {
   COMPANY_VAT_LIFECYCLE,
   companyVatLifecycle,
+  registryClearValues,
   vatLookupInput,
 } from '../../server/lifecycles/company-vat.js';
 import {
@@ -198,7 +199,10 @@ describe('company VAT lifecycle', () => {
     const second = await kit.fire(
       company,
       'requestLookup',
-      vatLookupInput(NEXT_NIP, kit.get(company) as unknown as Record<string, unknown>),
+      vatLookupInput(
+        NEXT_NIP,
+        kit.get(company) as unknown as Record<string, unknown>,
+      ),
     );
     expect(second.vatLookupStatus).toBe('enriched');
     expect(second.nip).toBe(NEXT_NIP);
@@ -232,7 +236,10 @@ describe('company VAT lifecycle', () => {
     const refreshed = await kit.fire(
       company,
       'requestLookup',
-      vatLookupInput(NIP, kit.get(company) as unknown as Record<string, unknown>),
+      vatLookupInput(
+        NIP,
+        kit.get(company) as unknown as Record<string, unknown>,
+      ),
     );
 
     expect(refreshed.name).toBe('User edited');
@@ -270,5 +277,167 @@ describe('company VAT lifecycle', () => {
     expect(companyVatLifecycle.name).toBe(COMPANY_VAT_LIFECYCLE);
     expect(companyVatLifecycle.collection).toBe('crmCompanies');
     expect(companyVatLifecycle.initial).toBe('notRequested');
+  });
+
+  it('validates the NIP through the create check', async () => {
+    const { kit } = setup(async (nip) => found(nip));
+    await expect(
+      kit.start({ nip: '1234567890', vatLookupGeneration: 0 }),
+    ).rejects.toThrow();
+  });
+
+  it('clears only registry-derived values when the NIP is removed', async () => {
+    const { kit } = setup(async (nip) => found(nip));
+    const company = await started(kit, { name: 'Typed name' });
+    await kit.fire(
+      company,
+      'requestLookup',
+      vatLookupInput(NIP, company as unknown as Record<string, unknown>),
+    );
+    expect(kit.get(company).regon).toBe('1234567890');
+
+    // A person edits a mapped field after the lookup wrote it; another
+    // module owns a field the registry never touches.
+    kit.update(company, { name: 'Manual name', legalName: 'Other source' });
+    kit.update(company, { nip: null });
+    const cleared = await kit.fire(company, 'clearNip', {});
+
+    expect(cleared.regon).toBeNull();
+    expect(cleared.krs).toBeNull();
+    expect(cleared.vatStatus).toBeNull();
+    expect(cleared.workingAddress).toBeNull();
+    expect(cleared.residenceAddress).toBeNull();
+    expect(cleared.name).toBe('Manual name');
+    expect(cleared.legalName).toBe('Other source');
+    expect(cleared.vatLookupSnapshot).toBeNull();
+    expect(cleared.vatLookupDate).toBeNull();
+    expect(cleared.vatLookupCompletedAt).toBeNull();
+    expect(cleared.vatRequestId).toBeNull();
+  });
+
+  it('does not erase a value when a later registry answer omits the field', async () => {
+    let answer = found(NIP);
+    const { kit } = setup(async () => answer);
+    const company = await started(kit);
+    await kit.fire(
+      company,
+      'requestLookup',
+      vatLookupInput(NIP, company as unknown as Record<string, unknown>),
+    );
+    expect(kit.get(company).regon).toBe('1234567890');
+
+    answer = found(NIP, { regon: undefined });
+    const second = await kit.fire(
+      company,
+      'requestLookup',
+      vatLookupInput(
+        NIP,
+        kit.get(company) as unknown as Record<string, unknown>,
+      ),
+    );
+
+    expect(second.regon).toBe('1234567890');
+  });
+
+  it('clears the previous company values before a NIP change fills new ones', async () => {
+    const { kit } = setup(async (nip) =>
+      nip === NEXT_NIP
+        ? found(NEXT_NIP, { regon: '3333333333', krs: '4444444444' })
+        : found(nip, { regon: '1111111111', krs: '2222222222' }),
+    );
+    const company = await started(kit);
+    await kit.fire(
+      company,
+      'requestLookup',
+      vatLookupInput(NIP, company as unknown as Record<string, unknown>),
+    );
+    expect(kit.get(company).regon).toBe('1111111111');
+
+    kit.update(company, { nip: NEXT_NIP });
+    const current = kit.get(company) as unknown as Record<string, unknown>;
+    const nextRecord = {
+      ...current,
+      ...registryClearValues(current),
+      vatLookupSnapshot: null,
+    };
+    const changed = await kit.fire(company, 'requestLookup', {
+      ...vatLookupInput(NEXT_NIP, nextRecord),
+      clearPrevious: true,
+    });
+
+    expect(changed.nip).toBe(NEXT_NIP);
+    expect(changed.regon).toBe('3333333333');
+    expect(changed.krs).toBe('4444444444');
+  });
+
+  it('leaves no previous registry data when the new NIP is not found', async () => {
+    const { kit } = setup(async (nip) =>
+      nip === NEXT_NIP
+        ? { ...found(nip), kind: 'notFound', subject: undefined }
+        : found(nip),
+    );
+    const company = await started(kit);
+    await kit.fire(
+      company,
+      'requestLookup',
+      vatLookupInput(NIP, company as unknown as Record<string, unknown>),
+    );
+    expect(kit.get(company).regon).toBe('1234567890');
+
+    kit.update(company, { nip: NEXT_NIP });
+    const current = kit.get(company) as unknown as Record<string, unknown>;
+    const nextRecord = {
+      ...current,
+      ...registryClearValues(current),
+      vatLookupSnapshot: null,
+    };
+    const changed = await kit.fire(company, 'requestLookup', {
+      ...vatLookupInput(NEXT_NIP, nextRecord),
+      clearPrevious: true,
+    });
+
+    expect(changed.vatLookupStatus).toBe('notFound');
+    expect(changed.regon).toBeNull();
+    expect(changed.krs).toBeNull();
+    expect(changed.vatStatus).toBeNull();
+  });
+
+  it('discards an answer that arrives after the NIP was cleared', async () => {
+    let release!: (value: VatRegistryLookup) => void;
+    let startedLookup!: () => void;
+    const lookupStarted = new Promise<void>((resolve) => {
+      startedLookup = resolve;
+    });
+    const answer = new Promise<VatRegistryLookup>((resolve) => {
+      release = resolve;
+    });
+    const { kit } = setup(async (nip) => {
+      if (nip !== NIP) return found(nip);
+      startedLookup();
+      return answer;
+    });
+    const company = await started(kit, { name: 'Typed name' });
+
+    const pending = kit.fire(
+      company,
+      'requestLookup',
+      vatLookupInput(NIP, company as unknown as Record<string, unknown>),
+    );
+    await lookupStarted;
+
+    // The clearing write is started while the lookup is still in flight; the
+    // kit serializes record transitions, so the answer is released first and
+    // both settle afterwards.
+    kit.update(company, { nip: null });
+    const clearing = kit.fire(company, 'clearNip', {});
+    release(found(NIP, { name: 'Late name' }));
+    await pending;
+    await clearing;
+
+    const settled = kit.get(company);
+    expect(settled.nip).toBeNull();
+    expect(settled.name).toBe('Typed name');
+    expect(settled.regon).toBeUndefined();
+    expect(settled.vatLookupStatus).toBe('notRequested');
   });
 });

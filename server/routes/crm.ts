@@ -60,6 +60,7 @@ import {
 import {
   COMPANY_VAT_LIFECYCLE,
   companyVatMappedFields,
+  registryClearValues,
   vatLookupInput,
 } from '../lifecycles/company-vat.js';
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
@@ -2848,29 +2849,49 @@ export default defineApiRoutes(async (app: Application) => {
             (current as Record<string, unknown>).vatLookupManualFields as
               string[] | undefined,
           );
-          await repository.updateOne({
-            filter: { id },
-            values: {
-              ...updateValues,
-              vatLookupManualFields: manualFields,
-            } as never,
-          });
+          await repository
+            .updateOne({
+              filter: { id },
+              values: {
+                ...updateValues,
+                vatLookupManualFields: manualFields,
+              } as never,
+            })
+            .catch((error: unknown) => {
+              if (isUniqueConstraintViolation(error)) {
+                throw new ApiError({
+                  status: 'ALREADY_EXISTS',
+                  reason: 'CRM_COMPANY_IDENTITY_EXISTS',
+                  domain: 'crm',
+                  message: 'A company with this NIP or KRS already exists.',
+                });
+              }
+              throw error;
+            });
 
           if (previousNip !== normalizedNextNip) {
             if (normalizedNextNip) {
+              // The transition clears the previous company's registry-derived
+              // values; the lookup input therefore starts from that cleared
+              // record so the new answer may fill the fields again.
               const nextRecord = {
                 ...(current as Record<string, unknown>),
                 ...updateValues,
+                ...registryClearValues(current),
+                vatLookupSnapshot: null,
                 vatLookupManualFields: manualFields,
               };
               await runtime.fire(COMPANY_VAT_LIFECYCLE, id, 'requestLookup', {
                 actor,
                 manual: false,
-                input: vatLookupInput(
-                  normalizedNextNip,
-                  nextRecord,
-                  manualFields,
-                ),
+                input: {
+                  ...vatLookupInput(
+                    normalizedNextNip,
+                    nextRecord,
+                    manualFields,
+                  ),
+                  clearPrevious: true,
+                },
                 requestId: crypto.randomUUID(),
                 transaction: tx,
               });

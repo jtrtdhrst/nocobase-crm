@@ -37,6 +37,8 @@ export interface CrmTextFieldProps {
   readonly onBlur?: () => void;
   readonly required?: boolean;
   readonly type?: string;
+  /** A translated message shown under the field; also marks it invalid. */
+  readonly error?: string | null;
 }
 
 export function CrmTextField({
@@ -47,12 +49,14 @@ export function CrmTextField({
   onBlur,
   required,
   type = 'text',
+  error,
 }: CrmTextFieldProps): ReactElement {
   const { t } = useTranslation();
   const validationAttempted = useContext(CrmFormValidationContext);
   const missingRequired = Boolean(
     required && validationAttempted && !value.trim(),
   );
+  const invalid = missingRequired || Boolean(error);
   return (
     <div className='space-y-2'>
       <Label htmlFor={name}>
@@ -68,7 +72,8 @@ export function CrmTextField({
         name={name}
         type={type}
         aria-required={required || undefined}
-        aria-invalid={missingRequired || undefined}
+        aria-invalid={invalid || undefined}
+        aria-describedby={error ? `${name}-error` : undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onBlur={onBlur}
@@ -76,6 +81,15 @@ export function CrmTextField({
       {missingRequired ? (
         <p className='text-sm text-destructive' role='alert'>
           {t('crm.required')}
+        </p>
+      ) : null}
+      {error ? (
+        <p
+          id={`${name}-error`}
+          className='text-sm text-destructive'
+          role='alert'
+        >
+          {error}
         </p>
       ) : null}
     </div>
