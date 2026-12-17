@@ -135,6 +135,21 @@ describe('AI privacy sanitization', () => {
     expect(output).toContain('[REDACTED]');
   });
 
+  it('redacts labelled NIP, REGON and KRS values in business notes', () => {
+    const result = sanitizeAiRecords(
+      [{
+        opis:
+          'NIP: 1234567890; REGON: 123456789; KRS: 0000123456. Keep the purchasing goal intact.',
+      }],
+      rules({ opis: { action: 'ALLOW', maskSuffix: null } }),
+    );
+    const output = String(result.records[0]?.opis);
+    expect(output).not.toContain('1234567890');
+    expect(output).not.toContain('123456789');
+    expect(output).not.toContain('0000123456');
+    expect(output).toContain('Keep the purchasing goal intact.');
+  });
+
   it('omits unclassified fields by default', () => {
     const result = sanitizeAiRecords(
       [{ id: '1', secretNote: CANARY_TOKEN }],
