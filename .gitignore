@@ -23,3 +23,8 @@ coverage/
 
 # Written when this project was generated.
 /output/screenshots/
+
+# Playwright output.
+/test-results/
+/playwright-report/
+/blob-report/
