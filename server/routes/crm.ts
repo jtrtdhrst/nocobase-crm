@@ -324,6 +324,9 @@ const companyCreateSchema = z
     primaryPkdCode: z.string().trim().max(16).optional(),
     pkdCodes: pkdCodesSchema.optional(),
     activityAddresses: activityAddressesSchema.optional(),
+    // Which of the mapped fields above the registry preview filled: the
+    // server records only the rest as manually entered.
+    registryFields: z.array(z.string().max(64)).max(20).optional(),
   })
   .superRefine((input, context) => {
     if (input.nip && !isValidPolishNip(input.nip)) {
@@ -2637,16 +2640,18 @@ export default defineApiRoutes(async (app: Application) => {
       const actor = { id: signedInId(c) };
       const key = c.req.valid('header')['idempotency-key'];
       const input = c.req.valid('json');
-      const values = normalizedCompanyValues(input);
-      const manualFields = companyVatMappedFields().filter((field) =>
-        Object.hasOwn(values, field),
+      const { registryFields = [], ...companyInput } = input;
+      const values = normalizedCompanyValues(companyInput);
+      const manualFields = companyVatMappedFields().filter(
+        (field) =>
+          Object.hasOwn(values, field) && !registryFields.includes(field),
       );
       const run = await executeIdempotentMutation<{ id: string }>({
         connection,
         key,
         principal: `crm:${actor.id}`,
         operation: 'crm.companies.create',
-        input: values,
+        input: { ...values, registryFields },
         authorize: async () => {
           await requirePolicies(c.get('authz'), 'crm.companies', 'create', [
             'crmCompanies',

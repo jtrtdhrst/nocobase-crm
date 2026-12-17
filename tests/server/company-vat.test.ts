@@ -90,6 +90,8 @@ const NIP_CHANGE_OLD = '0100000040';
 const NIP_CHANGE_NEW = '0100000057';
 const NIP_MISS_OLD = '0100000086';
 const NIP_MISS_NEW = '0100000092';
+const NIP_PREFILLED = '0100000100';
+const NIP_TYPED = '0100000117';
 
 type Session = Awaited<ReturnType<typeof signIn>>;
 type Company = Record<string, unknown>;
@@ -272,12 +274,10 @@ test('a NIP change mid-request discards the stale registry answer', async ({
   };
   const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
   const readGeneration = async (id: string) => {
-    const row = await connection
-      .repository('crmCompanies')
-      .findOne({
-        filter: { id },
-        select: (select) => select.fields('id', 'vatLookupGeneration'),
-      });
+    const row = await connection.repository('crmCompanies').findOne({
+      filter: { id },
+      select: (select) => select.fields('id', 'vatLookupGeneration'),
+    });
     return Number(row?.vatLookupGeneration ?? 0);
   };
 
@@ -321,12 +321,10 @@ test('refresh is idempotent, keeps manual edits and skips an unchanged NIP', asy
   registryCalls = [];
   const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
   const readGeneration = async (id: string) => {
-    const row = await connection
-      .repository('crmCompanies')
-      .findOne({
-        filter: { id },
-        select: (select) => select.fields('id', 'vatLookupGeneration'),
-      });
+    const row = await connection.repository('crmCompanies').findOne({
+      filter: { id },
+      select: (select) => select.fields('id', 'vatLookupGeneration'),
+    });
     return Number(row?.vatLookupGeneration ?? 0);
   };
 
@@ -434,6 +432,35 @@ test('a duplicate NIP answers 409 on create and on update', async ({
   const untouched = await findCompany(admin, String(second.id));
   expect(untouched?.nip ?? null).toBeNull();
   expect((await findCompany(admin, String(first.id)))?.nip).toBe(NIP_DUPLICATE);
+});
+
+test('a registry-prefilled create name is not recorded as manual', async ({
+  testApp,
+  connection,
+}) => {
+  handler = (nip) => foundResponse(nip);
+  registryCalls = [];
+  const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
+
+  const prefilled = await createCompany(admin, {
+    name: 'Registry name',
+    nip: NIP_PREFILLED,
+    registryFields: ['name'],
+  });
+  const typed = await createCompany(admin, {
+    name: 'Typed name',
+    nip: NIP_TYPED,
+  });
+  const manualFields = async (id: string): Promise<string[]> => {
+    const row = await connection.repository('crmCompanies').findOne({
+      filter: { id },
+      select: (select) => select.fields('id', 'vatLookupManualFields'),
+    });
+    return (row?.vatLookupManualFields ?? []) as string[];
+  };
+
+  expect(await manualFields(String(prefilled.id))).not.toContain('name');
+  expect(await manualFields(String(typed.id))).toContain('name');
 });
 
 test('clearing the NIP removes lookup-derived data but keeps manual and other-source data', async ({

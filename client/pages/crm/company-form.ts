@@ -29,9 +29,27 @@ export const EMPTY_COMPANY_FORM = {
 export type CompanyForm = typeof EMPTY_COMPANY_FORM;
 
 /**
- * The create payload carries only what the user edited: a value filled by the
- * registry preview is not a manual entry, and the server's lookup fills it
- * again after the save. The name is required by the create contract.
+ * Registry answers the company form may show, named like the form fields.
+ * `address` is deliberately absent: the registry's working address belongs to
+ * `workingAddress` and never replaces the CRM-owned address.
+ */
+export const REGISTRY_FORM_FIELDS = [
+  'name',
+  'regon',
+  'krs',
+  'vatStatus',
+  'workingAddress',
+  'residenceAddress',
+] as const;
+
+export type RegistryFormField = (typeof REGISTRY_FORM_FIELDS)[number];
+
+/**
+ * The create payload carries what the user edited, plus the required name: a
+ * value filled by the registry preview is not a manual entry, and the server's
+ * lookup fills it again after the save. Fields the preview filled without a
+ * later edit travel as `registryFields`, so the server does not record them as
+ * manual.
  */
 export function companyCreatePayload(
   values: CompanyForm,
@@ -51,6 +69,10 @@ export function companyCreatePayload(
     payload.activityAddresses = lists.activityAddresses;
   }
   if (values.name.trim()) payload.name = values.name.trim();
+  const registryFields = REGISTRY_FORM_FIELDS.filter(
+    (field) => payload[field] !== undefined && !edited.has(field),
+  );
+  if (registryFields.length) payload.registryFields = registryFields;
   return payload;
 }
 

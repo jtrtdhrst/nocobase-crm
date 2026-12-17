@@ -2,22 +2,12 @@ import { useApiClient } from '@nocobase/app-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { isValidPolishNip, normalizeNip } from '#lib/nip';
+import {
+  REGISTRY_FORM_FIELDS,
+  type RegistryFormField,
+} from './company-form.js';
 
-/**
- * Registry answers the VAT lookup may fill, named like the company form
- * fields. `address` is deliberately absent: the registry's working address
- * belongs to `workingAddress` and never replaces the CRM-owned address.
- */
-export const REGISTRY_FIELDS = [
-  'name',
-  'regon',
-  'krs',
-  'vatStatus',
-  'workingAddress',
-  'residenceAddress',
-] as const;
-
-export type RegistryField = (typeof REGISTRY_FIELDS)[number];
+export type RegistryField = RegistryFormField;
 export type RegistryPatch = Partial<Record<RegistryField, string>>;
 
 export type NipLookupStatus =
@@ -37,7 +27,7 @@ export function registryPatch(
   if (!subject || typeof subject !== 'object') return {};
   const answer = subject as Record<string, unknown>;
   const patch: Partial<Record<RegistryField, string>> = {};
-  for (const field of REGISTRY_FIELDS) {
+  for (const field of REGISTRY_FORM_FIELDS) {
     const value = answer[field];
     if (typeof value !== 'string' || !value) continue;
     if (current[field] !== started[field]) continue;

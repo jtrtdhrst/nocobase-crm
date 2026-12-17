@@ -172,7 +172,7 @@ describe('company NIP form', () => {
 });
 
 describe('company payloads', () => {
-  it('sends only edited fields on create and always the required name', () => {
+  it('sends the required name but marks a preview-filled name as registry data', () => {
     const payload = companyCreatePayload(
       {
         ...EMPTY_COMPANY_FORM,
@@ -182,7 +182,22 @@ describe('company payloads', () => {
       },
       new Set(['nip']),
     );
-    expect(payload).toEqual({ name: 'Acme', nip: '1000000006' });
+    // The name satisfies the create contract but was not typed by the user,
+    // so the server must not record it as a manual entry. REGON is not sent
+    // at all: the server's own lookup fills it after the save.
+    expect(payload).toEqual({
+      name: 'Acme',
+      nip: '1000000006',
+      registryFields: ['name'],
+    });
+  });
+
+  it('does not mark a typed create name as registry data', () => {
+    const payload = companyCreatePayload(
+      { ...EMPTY_COMPANY_FORM, name: 'Typed', nip: '100-000-00-06' },
+      new Set(['nip', 'name']),
+    );
+    expect(payload).toEqual({ name: 'Typed', nip: '1000000006' });
   });
 
   it('sends only edited fields on update and a cleared NIP as null', () => {
