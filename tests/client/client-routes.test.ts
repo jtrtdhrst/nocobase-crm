@@ -83,6 +83,8 @@ describe('app client routes', () => {
       { name: 'crmOpportunityLeadLabels', authorizedAs: null },
       { name: 'crmOpportunityLeadTaskCreate', authorizedAs: null },
       { name: 'crmOpportunityLeadTaskLink', authorizedAs: null },
+      { name: 'crmCustomers', authorizedAs: null },
+      { name: 'crmCustomerRecord', authorizedAs: null },
       { name: 'crmTasks', authorizedAs: 'crm.tasks' },
       { name: 'crmTaskTimeEntry', authorizedAs: null },
       { name: 'settingsHome', authorizedAs: null },
@@ -121,8 +123,14 @@ describe('app client routes', () => {
       },
       // Reading anyone's permissions is for an unrestricted role only.
       { name: 'settingsPermissionCheck', authorizedAs: 'unrestricted' },
-      { name: 'workflowDefinitions', authorizedAs: 'settings:workflow-management' },
-      { name: 'workflowExecutions', authorizedAs: 'settings:workflow-management' },
+      {
+        name: 'workflowDefinitions',
+        authorizedAs: 'settings:workflow-management',
+      },
+      {
+        name: 'workflowExecutions',
+        authorizedAs: 'settings:workflow-management',
+      },
       { name: 'databaseExplorer', authorizedAs: 'database-explorer' },
       // Personal settings belong to whoever is signed in, so they stay out of page authorization.
       { name: 'personalSettingsHome', authorizedAs: null },

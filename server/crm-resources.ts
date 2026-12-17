@@ -252,6 +252,305 @@ const taskTimeEntryData = defineDatabasePermission((p) =>
     .create(['taskId', 'startedAt', 'endedAt', 'note', 'tags']),
 );
 
+/**
+ * Customer 360 reads the relationship around one Client Identity and owns
+ * the supporting records (notes, legal matters, attachments) that have no
+ * module of their own. These permissions grant reads only: the view action
+ * must never hand out a write to companies, contacts or pipeline records.
+ */
+const customerCompanyViewData = defineDatabasePermission((p) =>
+  p
+    .collection('crmCompanies')
+    .read([
+      'id',
+      'name',
+      'industry',
+      'website',
+      'phone',
+      'email',
+      'address',
+      'ownerId',
+      'nip',
+      'regon',
+      'krs',
+      'vatStatus',
+      'workingAddress',
+      'residenceAddress',
+    ]),
+);
+
+const customerContactViewData = defineDatabasePermission((p) =>
+  p
+    .collection('crmContacts')
+    .read([
+      'id',
+      'companyId',
+      'firstName',
+      'lastName',
+      'email',
+      'phone',
+      'title',
+      'ownerId',
+    ]),
+);
+
+const customerOpportunityViewData = defineDatabasePermission((p) =>
+  p
+    .collection('crmOpportunities')
+    .read([
+      'id',
+      'companyId',
+      'contactId',
+      'title',
+      'amountCents',
+      'expectedCloseDate',
+      'currency',
+      'stage',
+      'statusChangedAt',
+      'lifecycleVersion',
+      'ownerId',
+    ]),
+);
+
+const customerLeadViewData = defineDatabasePermission((p) =>
+  p.collection('crmLeads').read(leadFields),
+);
+
+const customerTaskViewData = defineDatabasePermission((p) =>
+  p
+    .collection('crmTasks')
+    .read([
+      'id',
+      'subject',
+      'description',
+      'dueAt',
+      'status',
+      'statusChangedAt',
+      'ownerId',
+      'companyId',
+      'opportunityId',
+      'contactId',
+      'leadId',
+    ]),
+);
+
+const customerTimeEntryViewData = defineDatabasePermission((p) =>
+  p
+    .collection('crmTaskTimeEntries')
+    .read([
+      'id',
+      'taskId',
+      'userId',
+      'startedAt',
+      'endedAt',
+      'durationSeconds',
+      'note',
+      'tags',
+    ]),
+);
+
+const customerTransitionViewData = defineDatabasePermission((p) =>
+  p
+    .collection('lifecycleTransitions')
+    .read([
+      'id',
+      'lifecycle',
+      'recordId',
+      'transition',
+      'from',
+      'to',
+      'actorId',
+      'at',
+      'version',
+    ]),
+);
+
+const noteFields = [
+  'id',
+  'companyId',
+  'contactId',
+  'opportunityId',
+  'leadId',
+  'matterId',
+  'kind',
+  'title',
+  'body',
+  'direction',
+  'address',
+  'occurredAt',
+  'ownerId',
+  'createdAt',
+] as const;
+
+const noteViewData = defineDatabasePermission((p) =>
+  p.collection('crmNotes').read(noteFields),
+);
+
+const noteCreateData = defineDatabasePermission((p) =>
+  p
+    .collection('crmNotes')
+    .read(noteFields)
+    .create([
+      'id',
+      'companyId',
+      'contactId',
+      'opportunityId',
+      'leadId',
+      'matterId',
+      'kind',
+      'title',
+      'body',
+      'direction',
+      'address',
+      'occurredAt',
+      'ownerId',
+      'createdAt',
+    ]),
+);
+
+const noteEditData = defineDatabasePermission((p) =>
+  p
+    .collection('crmNotes')
+    .read(noteFields)
+    .update(['kind', 'title', 'body', 'direction', 'address', 'occurredAt']),
+);
+
+const noteDeleteData = defineDatabasePermission((p) =>
+  p.collection('crmNotes').read(noteFields).delete(),
+);
+
+const matterFields = [
+  'id',
+  'companyId',
+  'contactId',
+  'title',
+  'reference',
+  'status',
+  'description',
+  'openedAt',
+  'closedAt',
+  'ownerId',
+  'createdAt',
+] as const;
+
+const matterViewData = defineDatabasePermission((p) =>
+  p.collection('crmMatters').read(matterFields),
+);
+
+const matterCreateData = defineDatabasePermission((p) =>
+  p
+    .collection('crmMatters')
+    .read(matterFields)
+    .create([
+      'id',
+      'companyId',
+      'contactId',
+      'title',
+      'reference',
+      'status',
+      'description',
+      'openedAt',
+      'closedAt',
+      'ownerId',
+      'createdAt',
+    ]),
+);
+
+const matterEditData = defineDatabasePermission((p) =>
+  p
+    .collection('crmMatters')
+    .read(matterFields)
+    .update(['title', 'reference', 'status', 'description', 'closedAt']),
+);
+
+const matterDeleteData = defineDatabasePermission((p) =>
+  p.collection('crmMatters').read(matterFields).delete(),
+);
+
+const attachmentFields = [
+  'id',
+  'filename',
+  'ext',
+  'mimeType',
+  'size',
+  'createdAt',
+  'updatedAt',
+  'companyId',
+  'contactId',
+  'ownerId',
+] as const;
+
+const attachmentViewData = defineDatabasePermission((p) =>
+  p.collection('crmAttachments').read(attachmentFields),
+);
+
+const attachmentCreateData = defineDatabasePermission((p) =>
+  p
+    .collection('crmAttachments')
+    .read(attachmentFields)
+    .create([
+      'id',
+      'disk',
+      'key',
+      'filename',
+      'ext',
+      'mimeType',
+      'size',
+      'createdAt',
+      'updatedAt',
+      'companyId',
+      'contactId',
+      'ownerId',
+    ]),
+);
+
+const attachmentDeleteData = defineDatabasePermission((p) =>
+  p.collection('crmAttachments').read(attachmentFields).delete(),
+);
+
+export const customerResource = defineCompositeResource(
+  'crm.customers',
+  (resource) =>
+    resource
+      .title('Customer 360')
+      .action('view', (action) =>
+        action
+          .title('View')
+          .grant('companies', customerCompanyViewData)
+          .grant('contacts', customerContactViewData)
+          .grant('opportunities', customerOpportunityViewData)
+          .grant('leads', customerLeadViewData)
+          .grant('tasks', customerTaskViewData)
+          .grant('timeEntries', customerTimeEntryViewData)
+          .grant('transitions', customerTransitionViewData)
+          .grant('notes', noteViewData)
+          .grant('matters', matterViewData)
+          .grant('attachments', attachmentViewData),
+      )
+      .action('create', (action) =>
+        action
+          .title('Create')
+          .grant('companies', customerCompanyViewData)
+          .grant('contacts', customerContactViewData)
+          .grant('notes', noteCreateData)
+          .grant('matters', matterCreateData)
+          .grant('attachments', attachmentCreateData),
+      )
+      .action('edit', (action) =>
+        action
+          .title('Edit')
+          .grant('notes', noteEditData)
+          .grant('matters', matterEditData),
+      )
+      .action('delete', (action) =>
+        action
+          .title('Delete')
+          .grant('notes', noteDeleteData)
+          .grant('matters', matterDeleteData)
+          .grant('attachments', attachmentDeleteData),
+      ),
+);
+
 export const companyResource = defineCompositeResource(
   'crm.companies',
   (resource) =>

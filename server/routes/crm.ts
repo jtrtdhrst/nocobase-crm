@@ -28,6 +28,7 @@ import {
   type DatabaseConnection,
   type DatabaseManager,
   type FilterAst,
+  type FilterBuilder,
 } from '@nocobase/db';
 import {
   LifecycleError,
@@ -35,11 +36,14 @@ import {
   type LifecycleRuntime,
 } from '@nocobase/lifecycle';
 import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/server';
+import { serverFileRepositoryManagerToken } from '@nocobase/app-plugin-file/server';
+import { driveManagerToken } from '@nocobase/app-server/drive';
 import { mailServiceToken } from '@nocobase/app-plugin-mail/server';
 import { notificationServiceToken } from '@nocobase/app-plugin-notification/server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { z } from 'zod';
 
 import {
@@ -184,7 +188,11 @@ const undecidedLeadFilter = (leadId: string): FilterAst => ({
     logic: 'and',
     items: [
       { kind: 'condition', path: ['id'], operator: '$eq', value: leadId },
-      { kind: 'condition', path: ['convertedOpportunityId'], operator: '$empty' },
+      {
+        kind: 'condition',
+        path: ['convertedOpportunityId'],
+        operator: '$empty',
+      },
       { kind: 'condition', path: ['rejectedAt'], operator: '$empty' },
     ],
   },
@@ -216,52 +224,58 @@ const taskTimeEntryRecordSchema = z.object({
   tags: z.array(z.string()).optional(),
 });
 
-const companyCreateSchema = z.strictObject({
-  name: z.string().trim().min(1).max(255),
-  industry: z.string().max(128).optional(),
-  website: z.string().max(255).optional(),
-  phone: z.string().max(64).optional(),
-  email: z.string().email().max(255).optional(),
-  address: z.string().max(500).optional(),
-  nip: z.string().trim().max(32).optional(),
-  regon: z.string().max(20).optional(),
-  krs: z.string().max(20).optional(),
-  vatStatus: z.string().max(32).optional(),
-  workingAddress: z.string().max(500).optional(),
-  residenceAddress: z.string().max(500).optional(),
-}).superRefine((input, context) => {
-  if (input.nip && !isValidPolishNip(input.nip)) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Enter a valid Polish NIP.',
-      path: ['nip'],
-    });
-  }
-});
-const companyUpdateSchema = z.strictObject({
-  values: z.strictObject({
-    name: z.string().trim().min(1).max(255).optional(),
+const companyCreateSchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(255),
     industry: z.string().max(128).optional(),
     website: z.string().max(255).optional(),
     phone: z.string().max(64).optional(),
     email: z.string().email().max(255).optional(),
     address: z.string().max(500).optional(),
-    nip: z.string().trim().max(32).nullable().optional(),
-    regon: z.string().max(20).nullable().optional(),
-    krs: z.string().max(20).nullable().optional(),
-    vatStatus: z.string().max(32).nullable().optional(),
-    workingAddress: z.string().max(500).nullable().optional(),
-    residenceAddress: z.string().max(500).nullable().optional(),
-  }).refine((values) => Object.keys(values).length > 0),
-}).superRefine((input, context) => {
-  if (input.values.nip && !isValidPolishNip(input.values.nip)) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Enter a valid Polish NIP.',
-      path: ['values', 'nip'],
-    });
-  }
-});
+    nip: z.string().trim().max(32).optional(),
+    regon: z.string().max(20).optional(),
+    krs: z.string().max(20).optional(),
+    vatStatus: z.string().max(32).optional(),
+    workingAddress: z.string().max(500).optional(),
+    residenceAddress: z.string().max(500).optional(),
+  })
+  .superRefine((input, context) => {
+    if (input.nip && !isValidPolishNip(input.nip)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Enter a valid Polish NIP.',
+        path: ['nip'],
+      });
+    }
+  });
+const companyUpdateSchema = z
+  .strictObject({
+    values: z
+      .strictObject({
+        name: z.string().trim().min(1).max(255).optional(),
+        industry: z.string().max(128).optional(),
+        website: z.string().max(255).optional(),
+        phone: z.string().max(64).optional(),
+        email: z.string().email().max(255).optional(),
+        address: z.string().max(500).optional(),
+        nip: z.string().trim().max(32).nullable().optional(),
+        regon: z.string().max(20).nullable().optional(),
+        krs: z.string().max(20).nullable().optional(),
+        vatStatus: z.string().max(32).nullable().optional(),
+        workingAddress: z.string().max(500).nullable().optional(),
+        residenceAddress: z.string().max(500).nullable().optional(),
+      })
+      .refine((values) => Object.keys(values).length > 0),
+  })
+  .superRefine((input, context) => {
+    if (input.values.nip && !isValidPolishNip(input.values.nip)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Enter a valid Polish NIP.',
+        path: ['values', 'nip'],
+      });
+    }
+  });
 const companyLookupSchema = z
   .strictObject({
     nip: z.string().trim().min(1).max(32),
@@ -342,6 +356,70 @@ const opportunityActivityIdempotencyHeaderSchema = z.object({
     .string()
     .regex(/^\d{13}\.[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu),
 });
+
+// The file plugin's fixed columns. A business collection adds its own columns
+// beside them; the storage disk and key stay server-owned.
+const attachmentFileFields = [
+  'id',
+  'disk',
+  'key',
+  'filename',
+  'ext',
+  'mimeType',
+  'size',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const customerTypeSchema = z.enum(['company', 'contact']);
+const customerParamSchema = z.object({
+  type: customerTypeSchema,
+  id: z.string().min(1).max(64),
+});
+const customerAttachmentParamSchema = customerParamSchema.extend({
+  attachmentId: z.string().uuid(),
+});
+const customerNoteFields = {
+  kind: z.enum(['note', 'decision', 'arrangement', 'meeting', 'email']),
+  title: z.string().trim().min(1).max(255),
+  body: z.string().max(5000).optional(),
+  occurredAt: z.string().datetime(),
+  direction: z.enum(['inbound', 'outbound']).optional(),
+  address: z.string().trim().max(255).optional(),
+  contactId: z.string().max(64).optional(),
+  matterId: z.string().max(64).optional(),
+};
+const customerNoteValuesSchema = z
+  .strictObject(customerNoteFields)
+  .superRefine((values, context) => {
+    if (values.kind === 'email' && !values.address) {
+      context.addIssue({
+        code: 'custom',
+        message: 'An email record needs the other address.',
+        path: ['address'],
+      });
+    }
+    if (values.kind !== 'email' && values.address) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Only an email record carries an address.',
+        path: ['address'],
+      });
+    }
+  });
+const customerNotePatchSchema = z.strictObject(customerNoteFields).partial();
+const customerMatterFields = {
+  title: z.string().trim().min(1).max(255),
+  reference: z.string().trim().max(128).optional(),
+  status: z.enum(['open', 'pending', 'closed']).optional(),
+  description: z.string().max(5000).optional(),
+  openedAt: z.string().datetime().optional(),
+  closedAt: z.string().datetime().nullable().optional(),
+};
+const customerMatterValuesSchema = z.strictObject(customerMatterFields);
+const customerMatterPatchSchema = z
+  .strictObject(customerMatterFields)
+  .partial();
 
 /** A lifecycle refusal as the standard error body; anything else rethrown. */
 function toApiError(error: unknown): unknown {
@@ -493,7 +571,8 @@ function companyManualFields(
   for (const field of companyVatMappedFields()) {
     if (
       Object.hasOwn(values, field) &&
-      String((current[field] as string) ?? '') !== String((values[field] as string) ?? '')
+      String((current[field] as string) ?? '') !==
+        String((values[field] as string) ?? '')
     ) {
       fields.add(field);
     }
@@ -504,8 +583,7 @@ function companyManualFields(
 function vatRegistryApiError(error: unknown): unknown {
   if (!(error instanceof VatRegistryError)) return error;
   const status =
-    error.code === 'INVALID_NIP' ||
-    error.code.endsWith('_HTTP_400')
+    error.code === 'INVALID_NIP' || error.code.endsWith('_HTTP_400')
       ? 'INVALID_ARGUMENT'
       : error.code.endsWith('_HTTP_429')
         ? 'RESOURCE_EXHAUSTED'
@@ -648,6 +726,8 @@ export default defineApiRoutes(async (app: Application) => {
     '/crmOpportunities/*',
     '/crmLeads/*',
     '/crmTasks/*',
+    '/crmCustomers/*',
+    '/crmAttachments/*',
   ]) {
     router.use(path, auth.required(), authorization.middleware());
   }
@@ -898,7 +978,10 @@ export default defineApiRoutes(async (app: Application) => {
   // mailbox owner can be captured, and the same message yields one CRM lead.
   router.post(
     '/crmLeads/captureMail',
-    info('crmCaptureMailLead', 'Capture an incoming Mail message as a CRM lead'),
+    info(
+      'crmCaptureMailLead',
+      'Capture an incoming Mail message as a CRM lead',
+    ),
     apiValidator('header', idempotencyHeaderSchema),
     apiValidator('json', mailLeadCaptureSchema),
     async (c) => {
@@ -918,10 +1001,17 @@ export default defineApiRoutes(async (app: Application) => {
           message: 'No incoming mail message was found for this account.',
         });
       }
-      const folders = await mailService.listFolders(mailContext, input.accountId);
-      if (!folders.some((folder) =>
-        folder.type === 'inbox' && message.folderIds.includes(folder.providerFolderId)
-      )) {
+      const folders = await mailService.listFolders(
+        mailContext,
+        input.accountId,
+      );
+      if (
+        !folders.some(
+          (folder) =>
+            folder.type === 'inbox' &&
+            message.folderIds.includes(folder.providerFolderId),
+        )
+      ) {
         throw new ApiError({
           status: 'INVALID_ARGUMENT',
           reason: 'CRM_MAIL_NOT_IN_INBOX',
@@ -930,10 +1020,16 @@ export default defineApiRoutes(async (app: Application) => {
         });
       }
       const sender = message.from.address.toLowerCase().trim().slice(0, 255);
-      const title = (message.subject.trim() || `Email from ${sender}`).slice(0, 255);
-      const authorizeCreate = () => requirePolicies(
-        c.get('authz'), 'crm.leads', 'create', ['crmLeads', 'crmCompanies', 'crmContacts']
+      const title = (message.subject.trim() || `Email from ${sender}`).slice(
+        0,
+        255,
       );
+      const authorizeCreate = () =>
+        requirePolicies(c.get('authz'), 'crm.leads', 'create', [
+          'crmLeads',
+          'crmCompanies',
+          'crmContacts',
+        ]);
       let run: { data: { id: string }; replayed: boolean };
       try {
         run = await executeIdempotentMutation<{ id: string }>({
@@ -942,31 +1038,49 @@ export default defineApiRoutes(async (app: Application) => {
           principal: `${app.appName}:${actorId}`,
           operation: 'crm/leads/captureMail',
           input,
-          authorize: async () => { await authorizeCreate(); },
+          authorize: async () => {
+            await authorizeCreate();
+          },
           authorizeReplay: async (result) => {
             await authorizeCreate();
             const { decision, policies } = await requirePolicies(
-              c.get('authz'), 'crm.leads', 'view', ['crmLeads']
+              c.get('authz'),
+              'crm.leads',
+              'view',
+              ['crmLeads'],
             );
-            const lead = await connection.repository('crmLeads')
+            const lead = await connection
+              .repository('crmLeads')
               .withPolicy(policies.crmLeads)
               .findOne({ filter: { id: result.id, ownerId: actorId } });
             if (!lead) throw denied(decision);
           },
           execute: async (tx) => {
             const { policies } = await authorizeCreate();
-            const repository = tx.repository('crmLeads').withPolicy(policies.crmLeads);
-            const existing = await repository.findOne({ filter: {
-              ownerId: actorId,
-              sourceMailAccountId: input.accountId,
-              sourceMailMessageId: input.messageId,
-            } });
-            if (existing) return { id: databaseString(existing.id, 'crmLeads.id') };
-            const created = await tx.repository('crmLeads')
-              .withPolicy(allowServerGeneratedCreateFields(policies.crmLeads, [
-                'id', 'ownerId', 'sourceMailAccountId',
-                'sourceMailMessageId', 'sourceMailSender', 'sourceMailReceivedAt',
-              ]) as never)
+            const repository = tx
+              .repository('crmLeads')
+              .withPolicy(policies.crmLeads);
+            const existing = await repository.findOne({
+              filter: {
+                ownerId: actorId,
+                sourceMailAccountId: input.accountId,
+                sourceMailMessageId: input.messageId,
+              },
+            });
+            if (existing)
+              return { id: databaseString(existing.id, 'crmLeads.id') };
+            const created = await tx
+              .repository('crmLeads')
+              .withPolicy(
+                allowServerGeneratedCreateFields(policies.crmLeads, [
+                  'id',
+                  'ownerId',
+                  'sourceMailAccountId',
+                  'sourceMailMessageId',
+                  'sourceMailSender',
+                  'sourceMailReceivedAt',
+                ]) as never,
+              )
               .createOne({
                 values: {
                   id: randomUUID(),
@@ -976,7 +1090,9 @@ export default defineApiRoutes(async (app: Application) => {
                   sourceMailAccountId: input.accountId,
                   sourceMailMessageId: input.messageId,
                   sourceMailSender: sender,
-                  ...(message.receivedAt ? { sourceMailReceivedAt: new Date(message.receivedAt) } : {}),
+                  ...(message.receivedAt
+                    ? { sourceMailReceivedAt: new Date(message.receivedAt) }
+                    : {}),
                 },
                 select: (select) => select.fields('id'),
               });
@@ -988,15 +1104,21 @@ export default defineApiRoutes(async (app: Application) => {
         // A concurrent capture created the same Mail message first. The
         // failed insert rolled back, so return the existing lead.
         const { policies } = await requirePolicies(
-          c.get('authz'), 'crm.leads', 'view', ['crmLeads'],
+          c.get('authz'),
+          'crm.leads',
+          'view',
+          ['crmLeads'],
         );
-        const existing = await connection.repository('crmLeads')
+        const existing = await connection
+          .repository('crmLeads')
           .withPolicy(policies.crmLeads)
-          .findOne({ filter: {
-            ownerId: actorId,
-            sourceMailAccountId: input.accountId,
-            sourceMailMessageId: input.messageId,
-          } });
+          .findOne({
+            filter: {
+              ownerId: actorId,
+              sourceMailAccountId: input.accountId,
+              sourceMailMessageId: input.messageId,
+            },
+          });
         if (!existing) throw error;
         run = {
           data: { id: databaseString(existing.id, 'crmLeads.id') },
@@ -1495,7 +1617,10 @@ export default defineApiRoutes(async (app: Application) => {
           } catch (error) {
             // A concurrent decision won the conditional update; the error
             // below reports which one from a fresh read.
-            if (!(error instanceof RepositoryError && error.code === 'RECORD_NOT_FOUND')) {
+            if (!(
+              error instanceof RepositoryError &&
+              error.code === 'RECORD_NOT_FOUND'
+            )) {
               throw error;
             }
           }
@@ -1503,7 +1628,11 @@ export default defineApiRoutes(async (app: Application) => {
             .repository('crmLeads')
             .withPolicy(leadPolicies.crmLeads)
             .findOne({ filter: { id: leadId } });
-          if (!convertedLead || convertedLead.rejectedAt || convertedLead.convertedOpportunityId !== opportunityId) {
+          if (
+            !convertedLead ||
+            convertedLead.rejectedAt ||
+            convertedLead.convertedOpportunityId !== opportunityId
+          ) {
             if (convertedLead?.rejectedAt) {
               throw new ApiError({
                 status: 'INVALID_ARGUMENT',
@@ -1537,7 +1666,10 @@ export default defineApiRoutes(async (app: Application) => {
       // Resolve the policies before the transaction: authorization reads the
       // database and would otherwise wait for a second pooled connection.
       const { decision, policies } = await requirePolicies(
-        c.get('authz'), 'crm.leads', 'edit', ['crmLeads']
+        c.get('authz'),
+        'crm.leads',
+        'edit',
+        ['crmLeads'],
       );
       const data = await database.transaction(async (tx) => {
         const repository = tx
@@ -1564,7 +1696,10 @@ export default defineApiRoutes(async (app: Application) => {
         } catch (error) {
           // A concurrent decision won the conditional update; the checks
           // below report which one from a fresh read.
-          if (!(error instanceof RepositoryError && error.code === 'RECORD_NOT_FOUND')) {
+          if (!(
+            error instanceof RepositoryError &&
+            error.code === 'RECORD_NOT_FOUND'
+          )) {
             throw error;
           }
         }
@@ -1622,18 +1757,13 @@ export default defineApiRoutes(async (app: Application) => {
           });
         if (!company) throw denied(decision);
       } else {
-        await requirePolicies(
-          c.get('authz'),
-          'crm.companies',
-          'create',
-          ['crmCompanies'],
-        );
+        await requirePolicies(c.get('authz'), 'crm.companies', 'create', [
+          'crmCompanies',
+        ]);
       }
       try {
         return c.json({
-          data: companyLookupData(
-            await vatRegistry.lookup(normalizeNip(nip)),
-          ),
+          data: companyLookupData(await vatRegistry.lookup(normalizeNip(nip))),
         });
       } catch (error) {
         throw vatRegistryApiError(error);
@@ -1853,7 +1983,9 @@ export default defineApiRoutes(async (app: Application) => {
           });
           if (!current) throw denied(decision);
 
-          const previousNip = normalizeNip(String((current.nip as string) ?? ''));
+          const previousNip = normalizeNip(
+            String((current.nip as string) ?? ''),
+          );
           const normalizedNextNip =
             nextNip === undefined ? previousNip : normalizeNip(nextNip);
           const updateValues = {
@@ -1863,8 +1995,8 @@ export default defineApiRoutes(async (app: Application) => {
           const manualFields = companyManualFields(
             current,
             updateValues,
-            (current as Record<string, unknown>)
-              .vatLookupManualFields as string[] | undefined,
+            (current as Record<string, unknown>).vatLookupManualFields as
+              string[] | undefined,
           );
           await repository.updateOne({
             filter: { id },
@@ -1881,22 +2013,17 @@ export default defineApiRoutes(async (app: Application) => {
                 ...updateValues,
                 vatLookupManualFields: manualFields,
               };
-              await runtime.fire(
-                COMPANY_VAT_LIFECYCLE,
-                id,
-                'requestLookup',
-                {
-                  actor,
-                  manual: false,
-                  input: vatLookupInput(
-                    normalizedNextNip,
-                    nextRecord,
-                    manualFields,
-                  ),
-                  requestId: crypto.randomUUID(),
-                  transaction: tx,
-                },
-              );
+              await runtime.fire(COMPANY_VAT_LIFECYCLE, id, 'requestLookup', {
+                actor,
+                manual: false,
+                input: vatLookupInput(
+                  normalizedNextNip,
+                  nextRecord,
+                  manualFields,
+                ),
+                requestId: crypto.randomUUID(),
+                transaction: tx,
+              });
             } else {
               await runtime.fire(COMPANY_VAT_LIFECYCLE, id, 'clearNip', {
                 actor,
@@ -1962,12 +2089,9 @@ export default defineApiRoutes(async (app: Application) => {
         operation: `crm.companies.refreshVat:${id}`,
         input: { id },
         authorize: async () => {
-          await requirePolicies(
-            c.get('authz'),
-            'crm.companies',
-            'refreshVat',
-            ['crmCompanies'],
-          );
+          await requirePolicies(c.get('authz'), 'crm.companies', 'refreshVat', [
+            'crmCompanies',
+          ]);
         },
         authorizeReplay: async () => {
           const { decision, policies } = await requirePolicies(
@@ -2021,8 +2145,8 @@ export default defineApiRoutes(async (app: Application) => {
             input: vatLookupInput(
               nip,
               company,
-              (company as Record<string, unknown>)
-                .vatLookupManualFields as string[] | undefined,
+              (company as Record<string, unknown>).vatLookupManualFields as
+                string[] | undefined,
             ),
             requestId: crypto.randomUUID(),
             transaction: tx,
@@ -2677,7 +2801,1270 @@ export default defineApiRoutes(async (app: Application) => {
     },
   );
 
-  // Generated repository routes are mounted after the custom CRM routes so
+  // Customer 360: one read model over the Client Identity and every module
+  // that records a relationship with it. Companies and contacts stay the only
+  // customer registry; the supporting notes, legal matters and attachments
+  // point at them.
+  const customerNotFound = (): ApiError =>
+    new ApiError({
+      status: 'NOT_FOUND',
+      reason: 'CRM_CUSTOMER_NOT_FOUND',
+      domain: 'crm',
+      message: 'Customer not found.',
+    });
+
+  const isoValue = (value: unknown): string | null => {
+    if (value instanceof Date) return value.toISOString();
+    if (typeof value === 'string' && value.length > 0) return value;
+    return null;
+  };
+
+  /** A column value that is known to be text, without stringifying an object. */
+  const stringValue = (value: unknown, fallback = ''): string => {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'bigint') {
+      return String(value);
+    }
+    return fallback;
+  };
+
+  // Only the fields the Customer 360 grants may leave the server. A policy
+  // limits what may be requested; selecting explicitly keeps private columns
+  // (a company's VAT snapshot, a file's disk and key) out of the answer.
+  const customerCompanyFields = [
+    'id',
+    'name',
+    'industry',
+    'website',
+    'phone',
+    'email',
+    'address',
+    'ownerId',
+    'nip',
+    'regon',
+    'krs',
+    'vatStatus',
+    'workingAddress',
+    'residenceAddress',
+  ] as const;
+  const customerContactFields = [
+    'id',
+    'companyId',
+    'firstName',
+    'lastName',
+    'email',
+    'phone',
+    'title',
+    'ownerId',
+  ] as const;
+  const customerOpportunityFields = [
+    'id',
+    'companyId',
+    'contactId',
+    'title',
+    'amountCents',
+    'expectedCloseDate',
+    'currency',
+    'stage',
+    'statusChangedAt',
+    'lifecycleVersion',
+    'ownerId',
+  ] as const;
+  const customerLeadFields = [
+    'id',
+    'title',
+    'companyId',
+    'contactId',
+    'labels',
+    'ownerId',
+    'convertedOpportunityId',
+    'convertedAt',
+    'sourceMailAccountId',
+    'sourceMailMessageId',
+    'sourceMailSender',
+    'sourceMailReceivedAt',
+    'rejectedAt',
+  ] as const;
+  const customerTaskFields = [
+    'id',
+    'subject',
+    'description',
+    'dueAt',
+    'status',
+    'statusChangedAt',
+    'ownerId',
+    'companyId',
+    'opportunityId',
+    'contactId',
+    'leadId',
+  ] as const;
+  const customerTimeEntryFields = [
+    'id',
+    'taskId',
+    'userId',
+    'startedAt',
+    'endedAt',
+    'durationSeconds',
+    'note',
+    'tags',
+  ] as const;
+  const customerNoteFields = [
+    'id',
+    'companyId',
+    'contactId',
+    'opportunityId',
+    'leadId',
+    'matterId',
+    'kind',
+    'title',
+    'body',
+    'direction',
+    'address',
+    'occurredAt',
+    'ownerId',
+    'createdAt',
+  ] as const;
+  const customerMatterFields = [
+    'id',
+    'companyId',
+    'contactId',
+    'title',
+    'reference',
+    'status',
+    'description',
+    'openedAt',
+    'closedAt',
+    'ownerId',
+    'createdAt',
+  ] as const;
+  const customerAttachmentFields = [
+    'id',
+    'filename',
+    'ext',
+    'mimeType',
+    'size',
+    'createdAt',
+    'updatedAt',
+    'companyId',
+    'contactId',
+    'ownerId',
+  ] as const;
+  const customerTransitionFields = [
+    'id',
+    'lifecycle',
+    'recordId',
+    'transition',
+    'from',
+    'to',
+    'actorId',
+    'at',
+    'version',
+  ] as const;
+
+  const readCustomer = async (
+    policies: Record<string, never>,
+    type: 'company' | 'contact',
+    id: string,
+  ): Promise<{
+    company: Record<string, unknown> | null;
+    contact: Record<string, unknown> | null;
+  }> => {
+    const companies = connection
+      .repository('crmCompanies')
+      .withPolicy(policies.crmCompanies);
+    const contacts = connection
+      .repository('crmContacts')
+      .withPolicy(policies.crmContacts);
+    if (type === 'company') {
+      const company = await companies.findOne({
+        filter: { id },
+        select: (select) => select.fields(...customerCompanyFields),
+      });
+      if (!company) throw customerNotFound();
+      return { company, contact: null };
+    }
+    const contact = await contacts.findOne({
+      filter: { id },
+      select: (select) => select.fields(...customerContactFields),
+    });
+    if (!contact) throw customerNotFound();
+    const companyId = contact.companyId;
+    const company =
+      typeof companyId === 'string'
+        ? await companies.findOne({
+            filter: { id: companyId },
+            select: (select) => select.fields(...customerCompanyFields),
+          })
+        : undefined;
+    return {
+      company: company ?? null,
+      contact,
+    };
+  };
+
+  const customerLabel = (
+    company: Record<string, unknown> | null,
+    contact: Record<string, unknown> | null,
+  ): string => {
+    if (contact) {
+      return [contact.firstName, contact.lastName]
+        .filter((part): part is string => typeof part === 'string' && !!part)
+        .join(' ');
+    }
+    return typeof company?.name === 'string' ? company.name : '';
+  };
+
+  const customerIdsOf = async (
+    policies: Record<string, never>,
+    type: 'company' | 'contact',
+    id: string,
+    company: Record<string, unknown> | null,
+    contact: Record<string, unknown> | null,
+  ): Promise<{
+    companyIds: string[];
+    contactIds: string[];
+    contacts: Record<string, unknown>[];
+  }> => {
+    const contacts =
+      type === 'company'
+        ? ((await connection
+            .repository('crmContacts')
+            .withPolicy(policies.crmContacts)
+            .findMany({
+              filter: { companyId: id },
+              limit: 100,
+              select: (select) => select.fields(...customerContactFields),
+            })) as Record<string, unknown>[])
+        : contact
+          ? [contact]
+          : [];
+    const companyIds = [
+      ...new Set([
+        ...(company && typeof company.id === 'string' ? [company.id] : []),
+        ...contacts
+          .map((row) => row.companyId)
+          .filter((value): value is string => typeof value === 'string'),
+      ]),
+    ];
+    const contactIds = [
+      ...new Set(
+        contacts
+          .map((row) => row.id)
+          .filter((value): value is string => typeof value === 'string'),
+      ),
+    ];
+    return { companyIds, contactIds, contacts };
+  };
+
+  const customerScopeFilter =
+    (fields: readonly string[], companyIds: string[], contactIds: string[]) =>
+    (filter: FilterBuilder) =>
+      filter.or(
+        fields.flatMap((field) =>
+          [...companyIds, ...contactIds].map((value) =>
+            filter.string(field).eq(value),
+          ),
+        ),
+      );
+
+  router.get(
+    '/crmCustomers/:type/:id/360',
+    info(
+      'crmCustomer360',
+      'Read the unified Customer 360 profile and relationship timeline',
+      z.unknown(),
+      'The Customer 360 profile is a signed-in CRM view; agents read the scoped CRM records through their own repositories.',
+    ),
+    apiValidator('param', customerParamSchema),
+    async (c) => {
+      const { type, id } = c.req.valid('param');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'view',
+        [
+          'crmCompanies',
+          'crmContacts',
+          'crmOpportunities',
+          'crmLeads',
+          'crmTasks',
+          'crmTaskTimeEntries',
+          'crmNotes',
+          'crmMatters',
+          'crmAttachments',
+          'lifecycleTransitions',
+        ],
+      );
+      const { company, contact } = await readCustomer(policies, type, id);
+      const { companyIds, contactIds, contacts } = await customerIdsOf(
+        policies,
+        type,
+        id,
+        company,
+        contact,
+      );
+      const scopeValues = [...companyIds, ...contactIds];
+      const related = async <T>(
+        repository: string,
+        fields: readonly string[],
+        options: {
+          sort?: string;
+          limit?: number;
+          select: readonly string[];
+        },
+      ): Promise<T[]> => {
+        if (scopeValues.length === 0) return Promise.resolve([]);
+        const sortField = options.sort;
+        const rows = await connection
+          .repository(repository)
+          .withPolicy(policies[repository])
+          .findMany({
+            filter: customerScopeFilter(fields, companyIds, contactIds),
+            ...(sortField
+              ? { sort: (sort) => sort.field(sortField).desc() }
+              : {}),
+            limit: options.limit ?? 100,
+            select: (select) => select.fields(...options.select),
+          });
+        return rows as T[];
+      };
+      const [opportunities, leads, notes, matters, attachments] =
+        await Promise.all([
+          related<Record<string, unknown>>(
+            'crmOpportunities',
+            ['companyId', 'contactId'],
+            { select: customerOpportunityFields },
+          ),
+          related<Record<string, unknown>>(
+            'crmLeads',
+            ['companyId', 'contactId'],
+            { select: customerLeadFields },
+          ),
+          related<Record<string, unknown>>(
+            'crmNotes',
+            ['companyId', 'contactId'],
+            {
+              sort: 'occurredAt',
+              limit: 200,
+              select: customerNoteFields,
+            },
+          ),
+          related<Record<string, unknown>>(
+            'crmMatters',
+            ['companyId', 'contactId'],
+            {
+              sort: 'openedAt',
+              limit: 100,
+              select: customerMatterFields,
+            },
+          ),
+          related<Record<string, unknown>>(
+            'crmAttachments',
+            ['companyId', 'contactId'],
+            {
+              sort: 'createdAt',
+              limit: 100,
+              select: customerAttachmentFields,
+            },
+          ),
+        ]);
+      const opportunityIds = opportunities
+        .map((row) => row.id)
+        .filter((value): value is string => typeof value === 'string');
+      const leadIds = leads
+        .map((row) => row.id)
+        .filter((value): value is string => typeof value === 'string');
+
+      const tasks =
+        scopeValues.length === 0 &&
+        opportunityIds.length === 0 &&
+        leadIds.length === 0
+          ? []
+          : await connection
+              .repository('crmTasks')
+              .withPolicy(policies.crmTasks)
+              .findMany({
+                filter: (filter) =>
+                  filter.or([
+                    ...scopeValues.flatMap((value) => [
+                      filter.string('companyId').eq(value),
+                      filter.string('contactId').eq(value),
+                    ]),
+                    ...opportunityIds.map((value) =>
+                      filter.string('opportunityId').eq(value),
+                    ),
+                    ...leadIds.map((value) =>
+                      filter.string('leadId').eq(value),
+                    ),
+                  ]),
+                sort: (sort) => sort.field('statusChangedAt').desc(),
+                limit: 200,
+                select: (select) => select.fields(...customerTaskFields),
+              });
+      const taskIds = tasks
+        .map((row) => row.id)
+        .filter((value): value is string => typeof value === 'string');
+      const timeEntries =
+        taskIds.length === 0
+          ? []
+          : await connection
+              .repository('crmTaskTimeEntries')
+              .withPolicy(policies.crmTaskTimeEntries)
+              .findMany({
+                filter: (filter) =>
+                  filter.or(
+                    taskIds.map((value) => filter.string('taskId').eq(value)),
+                  ),
+                sort: (sort) => sort.field('startedAt').desc(),
+                limit: 200,
+                select: (select) => select.fields(...customerTimeEntryFields),
+              });
+      const transitions =
+        opportunityIds.length === 0
+          ? []
+          : await connection
+              .repository('lifecycleTransitions')
+              .withPolicy(policies.lifecycleTransitions)
+              .findMany({
+                filter: (filter) =>
+                  filter.and([
+                    filter.string('lifecycle').eq('crmOpportunities'),
+                    filter.or(
+                      opportunityIds.map((value) =>
+                        filter.string('recordId').eq(value),
+                      ),
+                    ),
+                  ]),
+                sort: (sort) => sort.field('at').desc(),
+                limit: 200,
+                select: (select) => select.fields(...customerTransitionFields),
+              });
+
+      const labelOf = (
+        row: Record<string, unknown>,
+        fallback: string,
+      ): string =>
+        typeof row.title === 'string'
+          ? row.title
+          : typeof row.subject === 'string'
+            ? row.subject
+            : typeof row.filename === 'string'
+              ? row.filename
+              : fallback;
+
+      const timeline: Array<{
+        id: string;
+        kind: string;
+        at: string;
+        record: { type: string; id: string; label: string };
+        detail: Record<string, string | number | null>;
+      }> = [];
+      const add = (
+        entry: Omit<(typeof timeline)[number], 'id'> & { id: string },
+      ): void => {
+        timeline.push(entry);
+      };
+      for (const opportunity of opportunities) {
+        const recordId = String(opportunity.id);
+        const label = labelOf(opportunity, recordId);
+        const at = isoValue(opportunity.statusChangedAt);
+        if (at) {
+          add({
+            id: `opportunity:${recordId}:state`,
+            kind: 'opportunity.state',
+            at,
+            record: { type: 'opportunity', id: recordId, label },
+            detail: {
+              stage:
+                typeof opportunity.stage === 'string'
+                  ? opportunity.stage
+                  : null,
+              amountCents:
+                typeof opportunity.amountCents === 'number'
+                  ? opportunity.amountCents
+                  : null,
+              currency:
+                typeof opportunity.currency === 'string'
+                  ? opportunity.currency
+                  : null,
+            },
+          });
+        }
+      }
+      const opportunityById = new Map(
+        opportunities.map((row) => [stringValue(row.id), row]),
+      );
+      for (const transition of transitions) {
+        const recordId = stringValue(transition.recordId);
+        const opportunity = opportunityById.get(recordId);
+        const at = isoValue(transition.at);
+        if (!at) continue;
+        add({
+          id: `opportunity:${recordId}:transition:${stringValue(transition.id)}`,
+          kind: 'opportunity.stage',
+          at,
+          record: {
+            type: 'opportunity',
+            id: recordId,
+            label: opportunity ? labelOf(opportunity, recordId) : recordId,
+          },
+          detail: {
+            from: typeof transition.from === 'string' ? transition.from : null,
+            to: typeof transition.to === 'string' ? transition.to : null,
+            transition:
+              typeof transition.transition === 'string'
+                ? transition.transition
+                : null,
+          },
+        });
+      }
+      for (const lead of leads) {
+        const recordId = String(lead.id);
+        const label = labelOf(lead, recordId);
+        const received = isoValue(lead.sourceMailReceivedAt);
+        if (received) {
+          add({
+            id: `lead:${recordId}:received`,
+            kind: 'lead.received',
+            at: received,
+            record: { type: 'lead', id: recordId, label },
+            detail: {
+              sender:
+                typeof lead.sourceMailSender === 'string'
+                  ? lead.sourceMailSender
+                  : null,
+            },
+          });
+        }
+        const converted = isoValue(lead.convertedAt);
+        if (converted) {
+          add({
+            id: `lead:${recordId}:converted`,
+            kind: 'lead.converted',
+            at: converted,
+            record: { type: 'lead', id: recordId, label },
+            detail: {
+              opportunityId:
+                typeof lead.convertedOpportunityId === 'string'
+                  ? lead.convertedOpportunityId
+                  : null,
+            },
+          });
+        }
+        const rejected = isoValue(lead.rejectedAt);
+        if (rejected) {
+          add({
+            id: `lead:${recordId}:rejected`,
+            kind: 'lead.rejected',
+            at: rejected,
+            record: { type: 'lead', id: recordId, label },
+            detail: {},
+          });
+        }
+      }
+      for (const task of tasks) {
+        const recordId = stringValue(task.id);
+        const label = labelOf(task, recordId);
+        const at = isoValue(task.statusChangedAt);
+        if (at) {
+          add({
+            id: `task:${recordId}:state`,
+            kind: 'task.state',
+            at,
+            record: { type: 'task', id: recordId, label },
+            detail: {
+              status: typeof task.status === 'string' ? task.status : null,
+            },
+          });
+        }
+        const dueAt = isoValue(task.dueAt);
+        if (dueAt) {
+          add({
+            id: `task:${recordId}:due`,
+            kind: 'task.due',
+            at: dueAt,
+            record: { type: 'task', id: recordId, label },
+            detail: {
+              status: typeof task.status === 'string' ? task.status : null,
+            },
+          });
+        }
+      }
+      const taskById = new Map(tasks.map((row) => [stringValue(row.id), row]));
+      for (const entry of timeEntries) {
+        const at = isoValue(entry.startedAt);
+        if (!at) continue;
+        const taskId = stringValue(entry.taskId);
+        const task = taskById.get(taskId);
+        add({
+          id: `time:${stringValue(entry.id)}`,
+          kind: 'time.recorded',
+          at,
+          record: {
+            type: 'timeEntry',
+            id: stringValue(entry.id),
+            label: task ? labelOf(task, taskId) : taskId,
+          },
+          detail: {
+            taskId,
+            durationSeconds:
+              typeof entry.durationSeconds === 'number'
+                ? entry.durationSeconds
+                : null,
+          },
+        });
+      }
+      for (const note of notes) {
+        const at = isoValue(note.occurredAt);
+        if (!at) continue;
+        const recordId = String(note.id);
+        const kind = typeof note.kind === 'string' ? note.kind : 'note';
+        add({
+          id: `note:${recordId}`,
+          kind: `note.${kind}`,
+          at,
+          record: {
+            type: 'note',
+            id: recordId,
+            label: labelOf(note, recordId),
+          },
+          detail: {
+            noteKind: kind,
+            title: typeof note.title === 'string' ? note.title : null,
+            direction:
+              typeof note.direction === 'string' ? note.direction : null,
+            address: typeof note.address === 'string' ? note.address : null,
+          },
+        });
+      }
+      for (const matter of matters) {
+        const recordId = String(matter.id);
+        const label = labelOf(matter, recordId);
+        const openedAt = isoValue(matter.openedAt);
+        if (openedAt) {
+          add({
+            id: `matter:${recordId}:opened`,
+            kind: 'matter.opened',
+            at: openedAt,
+            record: { type: 'matter', id: recordId, label },
+            detail: {
+              status: typeof matter.status === 'string' ? matter.status : null,
+              reference:
+                typeof matter.reference === 'string' ? matter.reference : null,
+            },
+          });
+        }
+        const closedAt = isoValue(matter.closedAt);
+        if (closedAt) {
+          add({
+            id: `matter:${recordId}:closed`,
+            kind: 'matter.closed',
+            at: closedAt,
+            record: { type: 'matter', id: recordId, label },
+            detail: {
+              status: typeof matter.status === 'string' ? matter.status : null,
+            },
+          });
+        }
+      }
+      for (const attachment of attachments) {
+        const at = isoValue(attachment.createdAt);
+        if (!at) continue;
+        const recordId = String(attachment.id);
+        add({
+          id: `attachment:${recordId}`,
+          kind: 'attachment.added',
+          at,
+          record: {
+            type: 'attachment',
+            id: recordId,
+            label: labelOf(attachment, recordId),
+          },
+          detail: {
+            filename:
+              typeof attachment.filename === 'string'
+                ? attachment.filename
+                : null,
+            mimeType:
+              typeof attachment.mimeType === 'string'
+                ? attachment.mimeType
+                : null,
+            size:
+              typeof attachment.size === 'number'
+                ? attachment.size
+                : Number(attachment.size ?? 0) || null,
+          },
+        });
+      }
+      timeline.sort((left, right) =>
+        left.at === right.at
+          ? left.id.localeCompare(right.id)
+          : right.at.localeCompare(left.at),
+      );
+
+      const basePath = app.publicBasePath;
+      return c.json({
+        data: {
+          customer: {
+            kind: type,
+            id,
+            label: customerLabel(company, contact),
+            company,
+            contact,
+            contacts,
+          },
+          opportunities,
+          leads,
+          tasks,
+          timeEntries,
+          notes,
+          matters,
+          attachments: attachments.map((attachment) => ({
+            id: attachment.id,
+            filename: attachment.filename,
+            ext: attachment.ext,
+            mimeType: attachment.mimeType,
+            size: attachment.size,
+            createdAt: attachment.createdAt,
+            updatedAt: attachment.updatedAt,
+            companyId: attachment.companyId,
+            contactId: attachment.contactId,
+            ownerId: attachment.ownerId,
+            contentUrl: `${basePath}/api/crmAttachments/${String(attachment.id)}/content`,
+          })),
+          timeline: timeline.slice(0, 300),
+          meta: {
+            counts: {
+              opportunities: opportunities.length,
+              leads: leads.length,
+              tasks: tasks.length,
+              notes: notes.length,
+              matters: matters.length,
+              attachments: attachments.length,
+              timeline: timeline.length,
+            },
+          },
+        },
+      });
+    },
+  );
+
+  // Customer-owned records. Every write checks the Customer 360 action and
+  // keeps the record inside the customer named by the URL.
+  const customerRecordVisitor = (
+    record: Record<string, unknown>,
+    type: 'company' | 'contact',
+    id: string,
+  ): boolean =>
+    type === 'company'
+      ? stringValue(record.companyId) === id
+      : stringValue(record.contactId) === id;
+
+  router.post(
+    '/crmCustomers/:type/:id/notes',
+    info(
+      'crmCreateCustomerNote',
+      'Create a note, email, meeting, decision or arrangement for a customer',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator('param', customerParamSchema),
+    apiValidator('json', customerNoteValuesSchema),
+    async (c) => {
+      const { type, id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      const actorId = signedInId(c);
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'create',
+        ['crmCompanies', 'crmContacts', 'crmNotes', 'crmMatters'],
+      );
+      const { company, contact } = await readCustomer(policies, type, id);
+      const companyId = company
+        ? String(company.id)
+        : typeof contact?.companyId === 'string'
+          ? contact.companyId
+          : null;
+      const contactId = type === 'contact' ? id : (input.contactId ?? null);
+      if (contactId) {
+        const relatedContact = await connection
+          .repository('crmContacts')
+          .withPolicy(policies.crmContacts)
+          .findOne({ filter: { id: contactId } });
+        if (
+          !relatedContact ||
+          (companyId && stringValue(relatedContact.companyId) !== companyId)
+        ) {
+          throw denied(decision);
+        }
+      }
+      const matterId = input.matterId ?? null;
+      if (matterId) {
+        const matter = await connection
+          .repository('crmMatters')
+          .withPolicy(policies.crmMatters)
+          .findOne({ filter: { id: matterId } });
+        if (
+          !matter ||
+          !(
+            (companyId && stringValue(matter.companyId) === companyId) ||
+            (contactId && stringValue(matter.contactId) === contactId)
+          )
+        ) {
+          throw denied(decision);
+        }
+      }
+      const noteId = randomUUID();
+      await connection
+        .repository('crmNotes')
+        .withPolicy(policies.crmNotes)
+        .createOne({
+          values: {
+            id: noteId,
+            companyId,
+            contactId,
+            matterId,
+            kind: input.kind,
+            title: input.title,
+            body: input.body ?? null,
+            direction: input.direction ?? null,
+            address: input.address ?? null,
+            occurredAt: new Date(input.occurredAt),
+            ownerId: actorId,
+            createdAt: new Date(),
+          },
+          select: (select) => select.fields('id'),
+        });
+      return c.json({ data: { id: noteId } });
+    },
+  );
+
+  router.patch(
+    '/crmCustomers/:type/:id/notes/:noteId',
+    info(
+      'crmUpdateCustomerNote',
+      'Update a customer note',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator(
+      'param',
+      customerParamSchema.extend({ noteId: z.string().min(1).max(64) }),
+    ),
+    apiValidator('json', customerNotePatchSchema),
+    async (c) => {
+      const { type, id, noteId } = c.req.valid('param');
+      const input = c.req.valid('json');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'edit',
+        ['crmNotes'],
+      );
+      const repository = connection
+        .repository('crmNotes')
+        .withPolicy(policies.crmNotes);
+      const existing = await repository.findOne({ filter: { id: noteId } });
+      if (!existing || !customerRecordVisitor(existing, type, id)) {
+        throw denied(decision);
+      }
+      await repository.updateOne({
+        filter: { id: noteId },
+        values: {
+          ...input,
+          ...(input.occurredAt
+            ? { occurredAt: new Date(input.occurredAt) }
+            : {}),
+        },
+      });
+      return c.json({ data: { id: noteId } });
+    },
+  );
+
+  router.delete(
+    '/crmCustomers/:type/:id/notes/:noteId',
+    info(
+      'crmDeleteCustomerNote',
+      'Delete a customer note',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator(
+      'param',
+      customerParamSchema.extend({ noteId: z.string().min(1).max(64) }),
+    ),
+    async (c) => {
+      const { type, id, noteId } = c.req.valid('param');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'delete',
+        ['crmNotes'],
+      );
+      const repository = connection
+        .repository('crmNotes')
+        .withPolicy(policies.crmNotes);
+      const existing = await repository.findOne({ filter: { id: noteId } });
+      if (!existing || !customerRecordVisitor(existing, type, id)) {
+        throw denied(decision);
+      }
+      await repository.deleteOne({ filter: { id: noteId } });
+      return c.json({ data: { id: noteId } });
+    },
+  );
+
+  router.post(
+    '/crmCustomers/:type/:id/matters',
+    info(
+      'crmCreateCustomerMatter',
+      'Open a legal matter for a customer',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator('param', customerParamSchema),
+    apiValidator('json', customerMatterValuesSchema),
+    async (c) => {
+      const { type, id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      const actorId = signedInId(c);
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'create',
+        ['crmCompanies', 'crmContacts', 'crmMatters'],
+      );
+      const { company, contact } = await readCustomer(policies, type, id);
+      const companyId = company
+        ? String(company.id)
+        : typeof contact?.companyId === 'string'
+          ? contact.companyId
+          : null;
+      const matterId = randomUUID();
+      await connection
+        .repository('crmMatters')
+        .withPolicy(policies.crmMatters)
+        .createOne({
+          values: {
+            id: matterId,
+            companyId,
+            contactId: type === 'contact' ? id : null,
+            title: input.title,
+            reference: input.reference ?? null,
+            status: input.status ?? 'open',
+            description: input.description ?? null,
+            openedAt: new Date(input.openedAt ?? Date.now()),
+            closedAt: input.closedAt ? new Date(input.closedAt) : null,
+            ownerId: actorId,
+            createdAt: new Date(),
+          },
+          select: (select) => select.fields('id'),
+        });
+      return c.json({ data: { id: matterId } });
+    },
+  );
+
+  router.patch(
+    '/crmCustomers/:type/:id/matters/:matterId',
+    info(
+      'crmUpdateCustomerMatter',
+      'Update a customer legal matter',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator(
+      'param',
+      customerParamSchema.extend({ matterId: z.string().min(1).max(64) }),
+    ),
+    apiValidator('json', customerMatterPatchSchema),
+    async (c) => {
+      const { type, id, matterId } = c.req.valid('param');
+      const input = c.req.valid('json');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'edit',
+        ['crmMatters'],
+      );
+      const repository = connection
+        .repository('crmMatters')
+        .withPolicy(policies.crmMatters);
+      const existing = await repository.findOne({ filter: { id: matterId } });
+      if (!existing || !customerRecordVisitor(existing, type, id)) {
+        throw denied(decision);
+      }
+      await repository.updateOne({
+        filter: { id: matterId },
+        values: {
+          ...input,
+          ...(input.openedAt ? { openedAt: new Date(input.openedAt) } : {}),
+          ...(input.closedAt ? { closedAt: new Date(input.closedAt) } : {}),
+          ...(input.status === 'closed' && !input.closedAt
+            ? { closedAt: new Date() }
+            : {}),
+        },
+      });
+      return c.json({ data: { id: matterId } });
+    },
+  );
+
+  router.delete(
+    '/crmCustomers/:type/:id/matters/:matterId',
+    info(
+      'crmDeleteCustomerMatter',
+      'Delete a customer legal matter',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator(
+      'param',
+      customerParamSchema.extend({ matterId: z.string().min(1).max(64) }),
+    ),
+    async (c) => {
+      const { type, id, matterId } = c.req.valid('param');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'delete',
+        ['crmMatters'],
+      );
+      const repository = connection
+        .repository('crmMatters')
+        .withPolicy(policies.crmMatters);
+      const existing = await repository.findOne({ filter: { id: matterId } });
+      if (!existing || !customerRecordVisitor(existing, type, id)) {
+        throw denied(decision);
+      }
+      await repository.deleteOne({ filter: { id: matterId } });
+      return c.json({ data: { id: matterId } });
+    },
+  );
+
+  router.post(
+    '/crmCustomers/:type/:id/attachments',
+    info(
+      'crmUploadCustomerAttachment',
+      'Upload a file attachment for a customer',
+      z.object({ id: z.string(), filename: z.string() }),
+    ),
+    apiValidator('param', customerParamSchema),
+    bodyLimit({
+      maxSize: 20 * 1024 * 1024,
+      onError: (c) =>
+        apiErrorHandler(
+          new ApiError({
+            status: 'INVALID_ARGUMENT',
+            reason: 'BODY_TOO_LARGE',
+            domain: 'crm',
+            message: 'The attachment is too large.',
+          }),
+          c,
+        ),
+    }),
+    async (c) => {
+      const { type, id } = c.req.valid('param');
+      const actorId = signedInId(c);
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'create',
+        ['crmCompanies', 'crmContacts', 'crmAttachments'],
+      );
+      const { company, contact } = await readCustomer(policies, type, id);
+      const companyId = company
+        ? String(company.id)
+        : typeof contact?.companyId === 'string'
+          ? contact.companyId
+          : null;
+      const contactId = type === 'contact' ? id : null;
+      let body: Record<string, unknown>;
+      try {
+        body = await c.req.parseBody();
+      } catch {
+        throw new ApiError({
+          status: 'INVALID_ARGUMENT',
+          reason: 'INVALID_MULTIPART',
+          domain: 'crm',
+          message: 'Send one file as multipart form data, as `file`.',
+        });
+      }
+      const file = body.file;
+      if (!(file instanceof File)) {
+        throw new ApiError({
+          status: 'INVALID_ARGUMENT',
+          reason: 'INVALID_FILE',
+          domain: 'crm',
+          message: 'Send one file as multipart form data, as `file`.',
+        });
+      }
+      const repository = app.container
+        .resolve(serverFileRepositoryManagerToken)
+        .repository('crmAttachments', {
+          disk: 'local',
+          accessPath: '/uploads/crm-attachments',
+          policy: {
+            read: { scope: true, fields: [...attachmentFileFields] },
+            create: {
+              scope: true,
+              fields: [
+                ...attachmentFileFields,
+                'companyId',
+                'contactId',
+                'ownerId',
+              ],
+              defaults: {
+                ownerId: actorId,
+                ...(companyId ? { companyId } : {}),
+                ...(contactId ? { contactId } : {}),
+              },
+            },
+            update: false,
+            delete: false,
+          },
+        });
+      const { record } = await repository.uploadOne({ file });
+      return c.json({
+        data: {
+          id: record.id,
+          filename: record.filename,
+          ext: record.ext,
+          mimeType: record.mimeType,
+          size: Number(record.size),
+          createdAt: record.createdAt,
+          contentUrl: `${app.publicBasePath}/api/crmAttachments/${String(record.id)}/content`,
+        },
+      });
+    },
+  );
+
+  router.delete(
+    '/crmCustomers/:type/:id/attachments/:attachmentId',
+    info(
+      'crmDeleteCustomerAttachment',
+      'Delete a customer attachment',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator('param', customerAttachmentParamSchema),
+    async (c) => {
+      const { type, id, attachmentId } = c.req.valid('param');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'delete',
+        ['crmAttachments'],
+      );
+      const repository = connection
+        .repository('crmAttachments')
+        .withPolicy(
+          allowServerInternalReadFields(policies.crmAttachments, [
+            'disk',
+            'key',
+          ]) as never,
+        );
+      const existing = await repository.findOne({
+        filter: { id: attachmentId },
+      });
+      if (!existing || !customerRecordVisitor(existing, type, id)) {
+        throw denied(decision);
+      }
+      await repository.deleteOne({ filter: { id: attachmentId } });
+      try {
+        const disk = app.container
+          .resolve(driveManagerToken)
+          .use(stringValue(existing.disk));
+        await disk.delete(stringValue(existing.key));
+      } catch {
+        // The metadata is gone; a leftover object is reported by the storage
+        // page's usage figures rather than failing the user's delete.
+      }
+      return c.json({ data: { id: attachmentId } });
+    },
+  );
+
+  router.get(
+    '/crmAttachments/:id/content',
+    info(
+      'crmCustomerAttachmentContent',
+      'Download a customer attachment',
+      z.unknown(),
+      'Attachment bytes are served only to the signed-in customer UI; agents do not receive files.',
+    ),
+    apiValidator('param', z.object({ id: z.string().uuid() })),
+    async (c) => {
+      const id = c.req.valid('param').id;
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'view',
+        ['crmAttachments', 'crmCompanies', 'crmContacts'],
+      );
+      const record = await connection
+        .repository('crmAttachments')
+        .withPolicy(
+          allowServerInternalReadFields(policies.crmAttachments, [
+            'disk',
+            'key',
+          ]) as never,
+        )
+        .findOne({ filter: { id } });
+      if (!record) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'CRM_ATTACHMENT_NOT_FOUND',
+          domain: 'crm',
+          message: 'Attachment not found.',
+        });
+      }
+      const companyId =
+        typeof record.companyId === 'string' ? record.companyId : null;
+      const contactId =
+        typeof record.contactId === 'string' ? record.contactId : null;
+      const [company, contact] = await Promise.all([
+        companyId
+          ? connection
+              .repository('crmCompanies')
+              .withPolicy(policies.crmCompanies)
+              .findOne({ filter: { id: companyId } })
+          : Promise.resolve(undefined),
+        contactId
+          ? connection
+              .repository('crmContacts')
+              .withPolicy(policies.crmContacts)
+              .findOne({ filter: { id: contactId } })
+          : Promise.resolve(undefined),
+      ]);
+      if (!company && !contact) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'CRM_ATTACHMENT_NOT_FOUND',
+          domain: 'crm',
+          message: 'Attachment not found.',
+        });
+      }
+      const disk = app.container
+        .resolve(driveManagerToken)
+        .use(stringValue(record.disk));
+      if (!(await disk.exists(stringValue(record.key)))) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'CRM_ATTACHMENT_NOT_FOUND',
+          domain: 'crm',
+          message: 'Attachment not found.',
+        });
+      }
+      c.header(
+        'Content-Type',
+        stringValue(record.mimeType, 'application/octet-stream'),
+      );
+      c.header('Content-Length', stringValue(record.size, '0'));
+      c.header('X-Content-Type-Options', 'nosniff');
+      c.header('Content-Security-Policy', "sandbox; default-src 'none'");
+      c.header(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent(stringValue(record.filename, 'attachment'))}`,
+      );
+      return c.body(
+        Readable.toWeb(
+          await disk.getStream(stringValue(record.key)),
+        ) as unknown as ReadableStream,
+      );
+    },
+  );
+
   // authorizeRepository only intercepts repository endpoints, never the
   // custom create/lifecycle routes registered above.
   router.use(

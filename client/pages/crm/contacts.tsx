@@ -1,9 +1,11 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo, useState, type ReactElement } from 'react';
+import { Link } from 'react-router';
 import { DataTable } from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
+import { RecordLink } from '#components/record-link';
 import { RowActions } from '#components/row-actions';
 import { Button } from '#components/ui/button';
 import {
@@ -76,7 +78,13 @@ export default function CrmContactsPage(): ReactElement {
     {
       accessorKey: 'lastName',
       header: t('crm.contacts.name'),
-      cell: ({ row }) => `${row.original.firstName} ${row.original.lastName}`,
+      cell: ({ row }) => (
+        <RecordLink
+          to={`/crm/customers/contact/${encodeURIComponent(row.original.id)}`}
+        >
+          {row.original.firstName} {row.original.lastName}
+        </RecordLink>
+      ),
     },
     {
       accessorKey: 'email',
@@ -113,6 +121,15 @@ export default function CrmContactsPage(): ReactElement {
                 key: 'view',
                 label: t('crm.view'),
                 onClick: () => setViewing(contact),
+              },
+              {
+                key: 'profile',
+                label: t('crm.customers.open'),
+                render: (
+                  <Link
+                    to={`/crm/customers/contact/${encodeURIComponent(contact.id)}`}
+                  />
+                ),
               },
               {
                 key: 'edit',
