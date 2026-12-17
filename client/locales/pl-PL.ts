@@ -40,6 +40,8 @@ const plPL = {
       vatRequestId: 'Identyfikator zapytania',
       refreshVat: 'Odśwież dane VAT',
       vatInvalidNip: 'Nieprawidłowy NIP',
+      vatDuplicateNip: 'Firma z tym NIP-em lub KRS-em już istnieje',
+      vatNotFound: 'Nie znaleziono danych rejestrowych dla tego NIP-u',
       vatFetching: 'Pobieranie danych firmy…',
       vatEnriched: 'Dane firmy zostały uzupełnione',
       vatFailed: 'Nie udało się pobrać danych VAT',

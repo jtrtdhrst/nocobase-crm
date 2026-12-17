@@ -19,7 +19,6 @@ Istniejące pola `name`, `nip`, `regon`, `krs`, `legalForm`, `vatStatus`, `worki
 
 `pkdCodes` i `activityAddresses` są listami JSON. `pkdCodes` przechowuje kody PKD jako tablicę tekstów (np. `["6201Z","6202Z"]`), a `activityAddresses` pełne adresy wykonywania działalności, po jednym adresie w elemencie. W formularzu firmy kody wpisuje się po jednym w wierszu lub oddzielone przecinkami, a adresy po jednym w wierszu; szczegóły firmy pokazują obie listy. Wartości są przycinane, a puste pozycje pomijane.
 
-
 ## Walidacja NIP i automatyczne uzupełnianie danych
 
 NIP pozostaje polem opcjonalnym. Pusty NIP jest dozwolony, ale każda niepusta
@@ -79,23 +78,23 @@ wartość musi przejść walidację przed zapisem.
 
 ### Definition of Done
 
-- [ ] Testy jednostkowe NIP obejmują poprawną sumę kontrolną, błędną sumę,
+- [x] Testy jednostkowe NIP obejmują poprawną sumę kontrolną, błędną sumę,
       nieprawidłową długość, niedozwolone znaki, format ze spacjami /
       łącznikami oraz pustą wartość.
-- [ ] Formularz tworzenia i edycji blokuje submit dla błędnego NIP-u i
+- [x] Formularz tworzenia i edycji blokuje submit dla błędnego NIP-u i
       pokazuje błąd przy polu.
-- [ ] Serwer odrzuca błędny NIP przy create i update; poprawny NIP jest
+- [x] Serwer odrzuca błędny NIP przy create i update; poprawny NIP jest
       normalizowany do 10 cyfr, a duplikat jest obsługiwany zgodnie z
       istniejącym ograniczeniem.
-- [ ] Testy lookupu sprawdzają automatyczne uzupełnienie pól, brak
+- [x] Testy lookupu sprawdzają automatyczne uzupełnienie pól, brak
       nadpisywania wartości pustymi danymi, błąd dostawcy, zmianę NIP-u
       podczas trwającego żądania i ochronę przed spóźnioną odpowiedzią.
-- [ ] Testy potwierdzają, że usunięcie NIP-u czyści utrwalone dane
+- [x] Testy potwierdzają, że usunięcie NIP-u czyści utrwalone dane
       pochodzące z lookupu, ale zachowuje wartości ręczne i dane z innych
       źródeł.
 - [ ] Playwright E2E przechodzi przez utworzenie firmy, edycję NIP-u,
       pobranie danych, odrzucenie błędnego NIP-u i usunięcie NIP-u.
-- [ ] Przechodzą typecheck, lint, testy dotkniętych modułów, kontrola OpenAPI
+- [x] Przechodzą typecheck, lint, testy dotkniętych modułów, kontrola OpenAPI
       oraz build.
 
 ## Nowe kolekcje

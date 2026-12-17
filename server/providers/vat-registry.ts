@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { createServiceToken, type ServiceToken } from '@nocobase/service-provider';
+import {
+  createServiceToken,
+  type ServiceToken,
+} from '@nocobase/service-provider';
 
 export interface VatRegistrySubject {
   readonly nip?: string;
@@ -64,7 +67,9 @@ const responseSchema = z
   .passthrough();
 
 export function normalizeNip(value: string): string {
-  return value.replace(/[\s-]/gu, '');
+  // Spaces and every dash punctuation character (hyphen, en dash, em dash,
+  // non-breaking hyphen) are formatting; only the digits identify a NIP.
+  return value.replace(/[\s\p{Pd}]/gu, '');
 }
 
 export function isValidPolishNip(value: string): boolean {
@@ -96,17 +101,30 @@ export interface VatRegistryServiceOptions {
   readonly minimumIntervalMs?: number;
   readonly cacheTtlMs?: number;
   readonly cacheSize?: number;
+  /**
+   * Overrides the Ministry endpoint. Production keeps the official fixed
+   * HTTPS address; an isolated end-to-end test may point at its own stub.
+   */
+  readonly endpoint?: string;
 }
 
+export const VAT_REGISTRY_ENDPOINT =
+  'https://wykazpodatnikowvat.mf.gov.pl/api/search/nip';
+
 /**
- * Uses the official fixed HTTPS endpoint only. `address` is intentionally
- * CRM-owned: the registry's working and residence addresses are retained in
- * their own fields and neither is copied over the existing generic address.
+ * Uses the official fixed HTTPS endpoint unless an explicit endpoint is
+ * configured for an isolated test. `address` is intentionally CRM-owned: the
+ * registry's working and residence addresses are retained in their own fields
+ * and neither is copied over the existing generic address.
  */
 export function createVatRegistryService(
   options: VatRegistryServiceOptions = {},
 ): VatRegistryService {
   const request = options.fetch ?? globalThis.fetch;
+  const endpoint = (options.endpoint ?? VAT_REGISTRY_ENDPOINT).replace(
+    /\/$/u,
+    '',
+  );
   const now = options.now ?? (() => new Date());
   const minimumIntervalMs = options.minimumIntervalMs ?? 2_200;
   const cacheTtlMs = options.cacheTtlMs ?? 5 * 60_000;
@@ -124,10 +142,7 @@ export function createVatRegistryService(
     });
     await previous;
     try {
-      const delay = Math.max(
-        0,
-        lastStartedAt + minimumIntervalMs - Date.now(),
-      );
+      const delay = Math.max(0, lastStartedAt + minimumIntervalMs - Date.now());
       if (!delay) {
         signal?.throwIfAborted();
         lastStartedAt = Date.now();
@@ -138,7 +153,11 @@ export function createVatRegistryService(
         const aborted = () => {
           clearTimeout(timer);
           signal?.removeEventListener('abort', aborted);
-          reject(signal?.reason instanceof Error ? signal.reason : new Error('Request aborted.'));
+          reject(
+            signal?.reason instanceof Error
+              ? signal.reason
+              : new Error('Request aborted.'),
+          );
         };
         function finish(): void {
           signal?.removeEventListener('abort', aborted);
@@ -180,7 +199,7 @@ export function createVatRegistryService(
         try {
           await waitForRateLimit(signal);
           const response = await request(
-            `https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/${encodeURIComponent(nip)}?date=${date}`,
+            `${endpoint}/${encodeURIComponent(nip)}?date=${date}`,
             {
               method: 'GET',
               headers: { accept: 'application/json' },

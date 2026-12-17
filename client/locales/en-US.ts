@@ -81,6 +81,8 @@ const enUS = {
       vatRequestId: 'VAT request ID',
       refreshVat: 'Refresh VAT data',
       vatInvalidNip: 'Invalid NIP',
+      vatDuplicateNip: 'A company with this NIP or KRS already exists',
+      vatNotFound: 'No registry data found for this NIP',
       vatFetching: 'Fetching company data…',
       vatEnriched: 'Company data enriched',
       vatFailed: 'VAT lookup failed',
