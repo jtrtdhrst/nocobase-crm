@@ -47,6 +47,8 @@ export default defineApiRoutes(async (app: Application) => {
       summary: 'Read company intelligence available to the current CRM user',
       operationId: 'crmGetCompanyIntelligence',
       security: [{ cookieAuth: [] }, { apiKeyAuth: [] }],
+      'x-agent-read-opt-out':
+        'Company intelligence is part of the CRM company profile; agents read company data through the CRM company commands.',
       responses: { 200: dataResponse(z.unknown()), ...apiErrorResponses },
     }),
     async (c) => {
@@ -82,14 +84,23 @@ export default defineApiRoutes(async (app: Application) => {
         await Promise.all([
           database.repository('crmCompanySourceSyncs').findMany({
             filter: { companyId: id },
+            sort: (sort) => sort.field('source').asc(),
             limit: 50,
           }),
           database.repository('crmCompanyFinancialSnapshots').findMany({
             filter: { companyId: id },
+            sort: (sort) => [
+              sort.field('financialYear').desc(),
+              sort.field('fetchedAt').desc(),
+            ],
             limit: 100,
           }),
           database.repository('crmCompanyProcurementEvents').findMany({
             filter: { companyId: id },
+            sort: (sort) => [
+              sort.field('publishedAt').desc(),
+              sort.field('awardedAt').desc(),
+            ],
             limit: 100,
           }),
         ]);
