@@ -8,7 +8,7 @@ import {
   useState,
   type ReactElement,
 } from 'react';
-import { Outlet, useNavigate } from 'react-router';
+import { Outlet, useNavigate, useSearchParams } from 'react-router';
 import { DataTable } from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
@@ -86,6 +86,24 @@ export default function CrmTasksPage(): ReactElement {
     (value: string): void =>
       setForm((current) => ({ ...current, [key]: value }));
   const [viewing, setViewing] = useState<CrmTask | null>(null);
+  // A Customer 360 timeline links a task as /crm/tasks?taskId=…, which opens
+  // the same detail dialog a row action does.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const taskIdParam = searchParams.get('taskId');
+  useEffect(() => {
+    if (!taskIdParam) return;
+    const match = rows.find((task) => task.id === taskIdParam);
+    // oxlint-disable-next-line react/set-state-in-effect -- Opening the record named by the URL is the effect's job.
+    if (match) setViewing(match);
+  }, [rows, taskIdParam]);
+  const closeTask = (): void => {
+    setViewing(null);
+    if (taskIdParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('taskId');
+      setSearchParams(next, { replace: true });
+    }
+  };
   const [editing, setEditing] = useState<CrmTask | null>(null);
   const [editForm, setEditForm] = useState({
     subject: '',
@@ -371,7 +389,7 @@ export default function CrmTasksPage(): ReactElement {
         open={viewing !== null}
         onOpenChange={(next) => {
           if (!next) {
-            setViewing(null);
+            closeTask();
           }
         }}
         title={viewing?.subject ?? ''}

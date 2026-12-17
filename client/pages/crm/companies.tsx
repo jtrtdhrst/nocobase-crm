@@ -1,10 +1,12 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useRef, useState, type ReactElement } from 'react';
+import { Link } from 'react-router';
 import { createUuid, useApiClient } from '@nocobase/app-client';
 import { DataTable } from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
+import { RecordLink } from '#components/record-link';
 import { RowActions } from '#components/row-actions';
 import { Button } from '#components/ui/button';
 import {
@@ -92,7 +94,17 @@ export default function CrmCompaniesPage(): ReactElement {
   };
 
   const columns: ColumnDef<CrmCompany>[] = [
-    { accessorKey: 'name', header: t('crm.companies.name') },
+    {
+      accessorKey: 'name',
+      header: t('crm.companies.name'),
+      cell: ({ row }) => (
+        <RecordLink
+          to={`/crm/customers/company/${encodeURIComponent(row.original.id)}`}
+        >
+          {row.original.name}
+        </RecordLink>
+      ),
+    },
     {
       accessorKey: 'industry',
       header: t('crm.companies.industry'),
@@ -126,6 +138,15 @@ export default function CrmCompaniesPage(): ReactElement {
                 key: 'view',
                 label: t('crm.view'),
                 onClick: () => setViewing(company),
+              },
+              {
+                key: 'profile',
+                label: t('crm.customers.open'),
+                render: (
+                  <Link
+                    to={`/crm/customers/company/${encodeURIComponent(company.id)}`}
+                  />
+                ),
               },
               {
                 key: 'edit',
