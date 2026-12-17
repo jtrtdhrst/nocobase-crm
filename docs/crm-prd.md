@@ -127,9 +127,12 @@ unique `matterNumber`, a `title`, an optional `description`, a `status`
 
 ### Workspace
 
-The sidebar groups the CRM into Inbox, Leads, Clients (organizations and
-people), Legal matters, Opportunities and Tasks. Inbox and Leads open the same
-workspace: Inbox preselects the queue of leads that still need a decision.
+The sidebar groups the CRM into Leads, Clients (organizations and people),
+Legal matters, Opportunities and Tasks. Leads is one workspace with two views:
+"All leads" (the full list, the default) and "Needs decision" (only leads that
+still need a human decision). The view is URL state (`/crm/leads?queue=inbox`
+for the review view), and `/crm/inbox` redirects there so old bookmarks and
+links keep working.
 
 ## Permissions
 
@@ -160,6 +163,6 @@ Migrations: `202612150002_crm_person_and_organization_clients` and
 - Invalid non-empty NIP is rejected in company create/edit forms and on the server; a valid NIP triggers the existing lookup, and clearing it removes only values sourced from that lookup.
 - Foreign-record and unauthorized-access rejection on every write path.
 - A lead can hold several matters; linking an existing matter inherits its
-  client; the workspace reaches Inbox, Leads, Clients, Legal matters,
-  Opportunities and Tasks.
+  client; the workspace reaches Leads, Clients, Legal matters, Opportunities
+  and Tasks.
 - No regressions in the existing CRM test suites.

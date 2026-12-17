@@ -13,7 +13,6 @@ const enUS = {
   // written here replaces the system group of the same name rather than merging with it.
   navigation: {
     ...systemEnUS.navigation,
-    crmInbox: 'Inbox',
     crmLeads: 'Leads',
     crmClients: 'Clients',
     crmMatters: 'Legal matters',
@@ -237,13 +236,14 @@ const enUS = {
       owner: 'Owner',
       everyone: 'Everyone',
       myLeads: 'My leads',
-      queue: 'Queue',
+      views: 'Lead views',
       queueAll: 'All leads',
       queueInbox: 'Needs decision',
       you: 'You',
       otherOwner: 'Another team member',
       search: 'Search title, contact, organization or labels',
       empty: 'No leads yet.',
+      inboxEmpty: 'No leads need a decision.',
       noResults: 'No leads match these filters.',
       emptyValue: 'Not provided',
       noOrganization: 'No organization',
