@@ -50,7 +50,6 @@ test('the workspace reaches every CRM module and a matter survives a refresh', a
     name: 'Application navigation',
   });
   for (const entry of [
-    'Inbox',
     'Leads',
     'Companies',
     'Contacts',
@@ -60,14 +59,34 @@ test('the workspace reaches every CRM module and a matter survives a refresh', a
   ]) {
     await expect(navigation.getByRole('link', { name: entry })).toBeVisible();
   }
+  // The review queue is a view of Leads, not a second navigation entry.
+  await expect(navigation.getByRole('link', { name: 'Inbox' })).toHaveCount(0);
   await capture(page, 'crm-workspace-navigation');
 
-  // Inbox and Leads are one workspace; Inbox preselects the review queue.
-  await navigation.getByRole('link', { name: 'Inbox' }).click();
+  // Leads opens on the full list; the review queue is the other view.
+  await navigation.getByRole('link', { name: 'Leads' }).click();
+  await expect(page).toHaveURL(/\/crm\/leads$/);
+  const leadViews = page.getByRole('tablist', { name: 'Lead views' });
+  await expect(
+    leadViews.getByRole('tab', { name: 'All leads' }),
+  ).toHaveAttribute('aria-selected', 'true');
+  await capture(page, 'crm-leads-all');
+
+  await leadViews.getByRole('tab', { name: 'Needs decision' }).click();
   await expect(page).toHaveURL(/\/crm\/leads\?queue=inbox/);
-  await expect(page.locator('#crm-leads-queue-filter')).toContainText(
-    'Needs decision',
-  );
+  await expect(
+    leadViews.getByRole('tab', { name: 'Needs decision' }),
+  ).toHaveAttribute('aria-selected', 'true');
+  await capture(page, 'crm-leads-review');
+
+  // The old Inbox URL redirects to the review view.
+  await page.goto(new URL('crm/inbox', appRoot).toString());
+  await expect(page).toHaveURL(/\/crm\/leads\?queue=inbox/);
+  await expect(
+    page
+      .getByRole('tablist', { name: 'Lead views' })
+      .getByRole('tab', { name: 'Needs decision' }),
+  ).toHaveAttribute('aria-selected', 'true');
 
   const matterTitle = `Trademark filing ${Date.now()}`;
   await page.goto(new URL('crm/matters', appRoot).toString());
