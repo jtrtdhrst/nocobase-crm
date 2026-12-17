@@ -88,6 +88,8 @@ describe('app client routes', () => {
       { name: 'crmMatters', authorizedAs: null },
       { name: 'crmOpportunities', authorizedAs: null },
       { name: 'crmOpportunityPreview', authorizedAs: null },
+      { name: 'crmCustomers', authorizedAs: null },
+      { name: 'crmCustomerRecord', authorizedAs: null },
       { name: 'crmTasks', authorizedAs: 'crm.tasks' },
       { name: 'crmTaskTimeEntry', authorizedAs: null },
       { name: 'crmLegalDeadlines', authorizedAs: null },
@@ -172,6 +174,19 @@ describe('app client routes', () => {
       });
   });
 
+  it('keeps one Leads navigation entry and the Inbox URL as a redirect', () => {
+    const routes = applicationRoutes[0].routes;
+    const navigationTitles = navigationTitlesIn(routes);
+    expect(
+      navigationTitles.filter((title) => title === 'navigation.crmLeads'),
+    ).toHaveLength(1);
+    expect(navigationTitles).not.toContain('navigation.crmInbox');
+
+    const inbox = routes.find((route) => route.name === 'crmInbox');
+    expect(inbox?.path).toBe('/crm/inbox');
+    expect(inbox?.navigation).toBeUndefined();
+  });
+
   it('leaves the inbox page to the in-app notification plugin', () => {
     // `@nocobase/app-plugin-notification-in-app/client` registers the route `inbox` and the header button.
     expect(
@@ -201,6 +216,19 @@ function pagePaths(routes: readonly AppClientRegisteredRoute[]): string[] {
   return routes.flatMap((route) => [
     ...(route.componentLoader ? [route.path] : []),
     ...pagePaths(route.children ?? []),
+  ]);
+}
+
+interface NavigationRoute {
+  readonly navigation?: { readonly title: string };
+  readonly children?: readonly NavigationRoute[];
+}
+
+/** The navigation titles a route tree declares, at any depth. */
+function navigationTitlesIn(routes: readonly NavigationRoute[]): string[] {
+  return routes.flatMap((route) => [
+    ...(route.navigation ? [route.navigation.title] : []),
+    ...navigationTitlesIn(route.children ?? []),
   ]);
 }
 

@@ -16,7 +16,10 @@ jobs:
       group: nb-studio-nocobase-crm-preview-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     env:
-      APP_ID: 'nocobase-crm-pr-${{ github.event.pull_request.number }}'
+      # The canonical `<app>-pr-<number>` App of PR 37 was made outside CI and is not registered as the
+      # pull request's preview, so CI may not deploy to it. A fresh id lets `app ensure` create and
+      # register the preview itself.
+      APP_ID: 'nocobase-crm-pr-${{ github.event.pull_request.number }}-ci'
       ENVIRONMENT: 'preview'
       LOGS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       NB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -40,7 +43,10 @@ jobs:
           curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
           echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
           printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
+      # Progress reporting only: when the App is not registered for this pull request yet, the
+      # report is refused and must not stop `app ensure` from creating it (PR #37, run 50121167011).
       - run: nb-studio build status --app "$APP_ID" --state building --logs "$LOGS"
+        continue-on-error: true
       # The pull request's own App: Studio records the pull request as its source and removes it once it goes.
       # Studio first decides whether the head gets a preview: not when an issue linked to the pull request needs no
       # preview environment, the pull request is labeled no-preview, or no runtime paths changed. Then the job passes without deploying.

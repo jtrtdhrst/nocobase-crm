@@ -1,13 +1,5 @@
 import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
-import {
-  Building2,
-  Home,
-  Inbox,
-  ListTodo,
-  Scale,
-  Target,
-  Users,
-} from 'lucide-react';
+import { Building2, Home, ListTodo, Scale, Target, Users } from 'lucide-react';
 import personalSettingsRoutes from './pages/me/routes.js';
 import workflowSettingsRoutes from './pages/settings/workflows/routes.js';
 import settingsShellRoutes from './pages/settings/shell-routes.js';
@@ -65,13 +57,12 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     path: '/device',
   },
   {
-    // The review queue is the leads workspace filtered to leads that still
-    // need a human decision, so the two entries never show different data.
+    // Kept only so old bookmarks and links keep working: the inbox is a view of
+    // the leads workspace now, with no separate navigation entry.
     auth: 'required',
     authz: 'skip',
     componentLoader: () => import('./pages/crm/inbox.js'),
     name: 'crmInbox',
-    navigation: { title: 'navigation.crmInbox', icon: Inbox },
     path: '/crm/inbox',
   },
   {
@@ -184,6 +175,25 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
           kind: 'drawer',
           title: 'crm.opportunities.preview',
         },
+      },
+    ],
+  },
+  {
+    // The Customer 360 profile of a company or a person. It is a detail page of
+    // the Client Identity, so it has no sidebar entry of its own; lists link
+    // into it. The CRM endpoints behind it do their own authorization.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/customer-profile.js'),
+    name: 'crmCustomers',
+    path: '/crm/customers/:customerType/:customerId',
+    children: [
+      {
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/customer-record.js'),
+        name: 'crmCustomerRecord',
+        path: 'record/:recordKind/:recordId',
+        presentation: { kind: 'drawer', title: 'crm.customers.record' },
       },
     ],
   },

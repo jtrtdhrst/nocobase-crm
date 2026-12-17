@@ -105,6 +105,29 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
     },
     {
       type: 'composite',
+      id: 'crm.customers',
+      actions: ['view', 'create', 'edit', 'delete'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.customers.view' },
+        create: { key: 'crm.permissions.customers.create' },
+        edit: { key: 'crm.permissions.customers.edit' },
+        delete: { key: 'crm.permissions.customers.delete' },
+      },
+      scopeTitles: {
+        crmCompanies: { key: 'crm.companies.title' },
+        crmContacts: { key: 'crm.contacts.title' },
+        crmOpportunities: { key: 'crm.opportunities.title' },
+        crmLeads: { key: 'crm.leads.title' },
+        crmTasks: { key: 'crm.tasks.title' },
+        crmTaskTimeEntries: { key: 'crm.tasks.timeEntries' },
+        crmNotes: { key: 'crm.customers.notesAndDecisions' },
+        crmMatters: { key: 'crm.customers.matters' },
+        crmAttachments: { key: 'crm.customers.attachments' },
+        lifecycleTransitions: { key: 'crm.customers.stageHistory' },
+      },
+    },
+    {
+      type: 'composite',
       id: 'crm.legalDeadlines',
       actions: ['view', 'create', 'edit', 'delete'],
       actionDescriptions: {

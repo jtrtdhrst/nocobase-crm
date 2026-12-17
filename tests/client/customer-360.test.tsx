@@ -1,0 +1,276 @@
+import { apiClientToken } from '@nocobase/app-client';
+import {
+  AuthenticationProvider,
+  authenticationClientToken,
+} from '@nocobase/app-plugin-authentication/client';
+import {
+  AuthorizationClient,
+  authorizationClientToken,
+  type AuthorizationSnapshot,
+} from '@nocobase/app-plugin-authorization/client';
+import {
+  answerApi,
+  renderWithApp,
+  type ApiCall,
+} from '@nocobase/app-testing/client';
+import { screen } from '@testing-library/react';
+import { Route, Routes } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import locales from '../../client/locales/index.js';
+import Customer360Page from '../../client/pages/crm/customer-profile.js';
+import packageMetadata from '../../package.json' with { type: 'json' };
+
+const namespace = packageMetadata.name;
+const namespaces = { [namespace]: locales };
+
+const permissions: AuthorizationSnapshot = {
+  unrestricted: false,
+  permissions: [
+    {
+      resource: { type: 'composite', id: 'crm.customers' },
+      actions: ['view', 'create', 'edit', 'delete'],
+    },
+  ],
+};
+
+const profile = {
+  customer: {
+    kind: 'company',
+    id: 'company-1',
+    label: 'Acme Sp. z o.o.',
+    company: {
+      id: 'company-1',
+      name: 'Acme Sp. z o.o.',
+      email: 'office@acme.test',
+      phone: '123',
+    },
+    contact: null,
+    contacts: [
+      {
+        id: 'contact-1',
+        companyId: 'company-1',
+        firstName: 'Jan',
+        lastName: 'Kowalski',
+        title: 'Director',
+        email: 'jan@acme.test',
+      },
+    ],
+  },
+  opportunities: [
+    {
+      id: 'opportunity-1',
+      companyId: 'company-1',
+      title: 'Acme renewal',
+      amountCents: 1250000,
+      currency: 'PLN',
+      stage: 'qualified',
+      statusChangedAt: '2026-12-16T10:00:00.000Z',
+    },
+  ],
+  leads: [
+    {
+      id: 'lead-1',
+      title: 'Acme inbound question',
+      companyId: 'company-1',
+      labels: ['EMAIL'],
+    },
+  ],
+  tasks: [
+    {
+      id: 'task-1',
+      subject: 'Call Acme',
+      status: 'open',
+      dueAt: '2026-12-18T09:00:00.000Z',
+      statusChangedAt: '2026-12-16T09:00:00.000Z',
+    },
+  ],
+  timeEntries: [],
+  notes: [
+    {
+      id: 'note-decision',
+      companyId: 'company-1',
+      kind: 'decision',
+      title: 'Renewal terms accepted',
+      occurredAt: '2026-12-17T09:00:00.000Z',
+    },
+    {
+      id: 'note-email',
+      companyId: 'company-1',
+      kind: 'email',
+      title: 'Pricing question',
+      address: 'jan@acme.test',
+      direction: 'inbound',
+      occurredAt: '2026-12-15T09:00:00.000Z',
+    },
+  ],
+  matters: [
+    {
+      id: 'matter-1',
+      matterNumber: 'MAT-1',
+      clientCompanyId: 'company-1',
+      title: 'Contract dispute',
+      status: 'open',
+      openedAt: '2026-12-14T09:00:00.000Z',
+    },
+  ],
+  attachments: [
+    {
+      id: 'attachment-1',
+      filename: 'contract.pdf',
+      mimeType: 'application/pdf',
+      size: 2048,
+      createdAt: '2026-12-13T09:00:00.000Z',
+      contentUrl: '/main/api/crmAttachments/attachment-1/content',
+    },
+  ],
+  timeline: [
+    {
+      id: 'opportunity:opportunity-1:state',
+      kind: 'opportunity.state',
+      at: '2026-12-16T10:00:00.000Z',
+      record: {
+        type: 'opportunity',
+        id: 'opportunity-1',
+        label: 'Acme renewal',
+      },
+      detail: { stage: 'qualified', amountCents: 1250000, currency: 'PLN' },
+    },
+    {
+      id: 'opportunity:opportunity-1:transition:1',
+      kind: 'opportunity.stage',
+      at: '2026-12-16T10:00:00.000Z',
+      record: {
+        type: 'opportunity',
+        id: 'opportunity-1',
+        label: 'Acme renewal',
+      },
+      detail: { from: 'new', to: 'qualified', transition: 'qualify' },
+    },
+    {
+      id: 'note:note-decision',
+      kind: 'note.decision',
+      at: '2026-12-17T09:00:00.000Z',
+      record: {
+        type: 'note',
+        id: 'note-decision',
+        label: 'Renewal terms accepted',
+      },
+      detail: { noteKind: 'decision', title: 'Renewal terms accepted' },
+    },
+    {
+      id: 'matter:matter-1:opened',
+      kind: 'matter.opened',
+      at: '2026-12-14T09:00:00.000Z',
+      record: { type: 'matter', id: 'matter-1', label: 'Contract dispute' },
+      detail: { status: 'open', reference: 'MAT-1' },
+    },
+  ],
+  meta: { counts: {} },
+};
+
+const getSession = vi.fn(async () => ({
+  data: {
+    user: { id: 'customer-360-user', name: 'Customer 360 User' },
+    session: { id: 'customer-360-session' },
+  },
+}));
+
+const api = vi.fn((call: ApiCall) => {
+  if (
+    call.method === 'GET' &&
+    call.path.includes('authorization/permissions')
+  ) {
+    return { data: permissions };
+  }
+  if (
+    call.method === 'GET' &&
+    call.path.includes('crmCustomers') &&
+    call.path.endsWith('/360')
+  ) {
+    return { data: profile };
+  }
+  return new Response(null, { status: 404 });
+});
+
+async function renderProfile(): Promise<void> {
+  await renderWithApp(
+    <AuthenticationProvider>
+      <Routes>
+        <Route
+          path='/crm/customers/:customerType/:customerId'
+          element={<Customer360Page />}
+        />
+      </Routes>
+    </AuthenticationProvider>,
+    {
+      route: '/crm/customers/company/company-1',
+      locale: 'en-US',
+      namespace,
+      namespaces,
+      fetch: answerApi(api),
+      services: (app) => {
+        app.container.instance(authenticationClientToken, {
+          getSession,
+        } as never);
+        app.container.singleton(
+          authorizationClientToken,
+          (resolver) =>
+            new AuthorizationClient(resolver.resolve(apiClientToken)),
+        );
+      },
+    },
+  );
+}
+
+describe('Customer 360 profile', () => {
+  beforeEach(() => {
+    api.mockClear();
+  });
+
+  it('shows the identity, every relationship section and a linked timeline', async () => {
+    await renderProfile();
+
+    expect(
+      await screen.findByRole('heading', { name: /Acme Sp\. z o\.o\./ }),
+    ).toBeVisible();
+    // The contact person is reachable as its own Client Identity profile.
+    expect(screen.getByRole('link', { name: 'Jan Kowalski' })).toHaveAttribute(
+      'href',
+      '/crm/customers/contact/contact-1',
+    );
+    // A related opportunity opens its own module page.
+    expect(screen.getByRole('link', { name: 'Acme renewal' })).toHaveAttribute(
+      'href',
+      '/crm/opportunities/opportunity-1/drawer',
+    );
+    // A supporting record opens the profile's own record drawer.
+    expect(
+      screen.getByRole('link', { name: 'Contract dispute' }),
+    ).toHaveAttribute(
+      'href',
+      '/crm/customers/company/company-1/record/matter/matter-1',
+    );
+    expect(screen.getByRole('link', { name: 'contract.pdf' })).toHaveAttribute(
+      'href',
+      '/crm/customers/company/company-1/record/attachment/attachment-1',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Pricing question' }),
+    ).toHaveAttribute(
+      'href',
+      '/crm/customers/company/company-1/record/note/note-email',
+    );
+
+    // The timeline mixes areas in one list and each entry describes its source.
+    // Recent activity repeats the newest entries, so each text appears twice.
+    for (const copy of [
+      'Moved from New to Qualified',
+      'Opportunity at stage Qualified',
+      'Decision recorded',
+      'Legal matter opened (Open)',
+    ]) {
+      expect(screen.getAllByText(copy)[0]).toBeVisible();
+    }
+  });
+});

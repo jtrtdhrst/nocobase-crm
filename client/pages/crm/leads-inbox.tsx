@@ -34,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
 import { useTableUrlState } from '#hooks/use-table-url-state';
 import {
   getCrmLeadOptions,
@@ -181,10 +182,7 @@ export default function CrmLeadsInboxPage(): ReactElement {
     userId,
   ]);
   const activeFilters = Boolean(
-    search ||
-    selectedLabel ||
-    queueFilter === 'inbox' ||
-    ownerFilter === 'mine',
+    search || selectedLabel || ownerFilter === 'mine',
   );
   const tableState = useTableUrlState({
     sortColumns: SORT_COLUMNS,
@@ -220,7 +218,6 @@ export default function CrmLeadsInboxPage(): ReactElement {
         const next = new URLSearchParams(previous);
         next.delete('q');
         next.delete('label');
-        next.delete('queue');
         next.delete('owner');
         next.delete('page');
         return next;
@@ -323,6 +320,15 @@ export default function CrmLeadsInboxPage(): ReactElement {
         ) : null}
       </div>
       <MailLeadIntake leads={rows} onCaptured={reload} />
+      <Tabs
+        value={queueFilter}
+        onValueChange={(value) => changeParam('queue', String(value), 'all')}
+      >
+        <TabsList aria-label={t('crm.leads.views')}>
+          <TabsTrigger value='all'>{t('crm.leads.queueAll')}</TabsTrigger>
+          <TabsTrigger value='inbox'>{t('crm.leads.queueInbox')}</TabsTrigger>
+        </TabsList>
+      </Tabs>
       {error ? (
         <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3'>
           <p className='text-sm text-destructive' role='alert'>
@@ -352,35 +358,6 @@ export default function CrmLeadsInboxPage(): ReactElement {
           }
           filters={
             <>
-              <DataTableFilter label={t('crm.leads.queue')}>
-                <Select
-                  value={queueFilter}
-                  onValueChange={(value) =>
-                    changeParam('queue', String(value), 'all')
-                  }
-                >
-                  <SelectTrigger
-                    id='crm-leads-queue-filter'
-                    aria-label={t('crm.leads.queue')}
-                  >
-                    <SelectValue>
-                      {(value: unknown) =>
-                        value === 'inbox'
-                          ? t('crm.leads.queueInbox')
-                          : t('crm.leads.queueAll')
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value='all'>
-                      {t('crm.leads.queueAll')}
-                    </SelectItem>
-                    <SelectItem value='inbox'>
-                      {t('crm.leads.queueInbox')}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </DataTableFilter>
               <DataTableFilter label={t('crm.leads.labels')}>
                 <Select
                   value={selectedLabel || ALL_LABELS}
@@ -446,14 +423,16 @@ export default function CrmLeadsInboxPage(): ReactElement {
             </>
           }
           filterCount={
-            Number(Boolean(selectedLabel)) +
-            Number(ownerFilter === 'mine') +
-            Number(queueFilter === 'inbox')
+            Number(Boolean(selectedLabel)) + Number(ownerFilter === 'mine')
           }
           filtered={activeFilters}
           onClearFilters={clearFilters}
           emptyMessage={
-            activeFilters ? t('crm.leads.noResults') : t('crm.leads.empty')
+            activeFilters
+              ? t('crm.leads.noResults')
+              : queueFilter === 'inbox'
+                ? t('crm.leads.inboxEmpty')
+                : t('crm.leads.empty')
           }
           getColumnLabel={(column) =>
             column.id === 'title'

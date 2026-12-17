@@ -22,6 +22,7 @@ import {
   clientRelationshipResource,
   companyResource,
   contactResource,
+  customerResource,
   leadResource,
   legalDeadlineResource,
   matterResource,
@@ -46,12 +47,22 @@ const COLLECTIONS = [
   { name: 'crmMatters', title: 'Legal matters' },
   { name: 'crmTasks', title: 'Tasks' },
   { name: 'crmTaskTimeEntries', title: 'Task time entries' },
+  { name: 'crmNotes', title: 'Customer notes' },
+  { name: 'crmMatters', title: 'Legal matters' },
+  { name: 'crmAttachments', title: 'Customer attachments' },
+  { name: 'lifecycleTransitions', title: 'Lifecycle transitions' },
   { name: 'crmLegalCases', title: 'Legal cases' },
   { name: 'crmLegalDeadlines', title: 'Legal deadlines' },
   {
     name: 'crmLegalDeadlineEvents',
     title: 'Legal deadline status history',
   },
+  { name: 'crmCompanySourceSyncs', title: 'Synchronizacje źródeł firm' },
+  {
+    name: 'crmCompanyFinancialSnapshots',
+    title: 'Sprawozdania finansowe firm',
+  },
+  { name: 'crmCompanyProcurementEvents', title: 'Przetargi i kontrakty firm' },
 ] as const;
 
 const LIFECYCLE_SETTINGS = [
@@ -166,6 +177,7 @@ export default class CrmProvider extends ServiceProvider<Application> {
       authz.compositeResources.define(opportunityResource),
       authz.compositeResources.define(taskResource),
       authz.compositeResources.define(leadResource),
+      authz.compositeResources.define(customerResource),
       authz.compositeResources.define(clientRelationshipResource),
       authz.compositeResources.define(legalDeadlineResource),
       authz.compositeResources.define(matterResource),
