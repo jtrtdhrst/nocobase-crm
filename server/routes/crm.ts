@@ -341,6 +341,55 @@ const taskCreateSchema = z.strictObject({
   opportunityId: z.string().min(1).max(64).optional(),
   contactId: z.string().min(1).max(64).optional(),
 });
+const LEGAL_DEADLINE_TYPES = [
+  'court_procedural',
+  'statute_of_limitations',
+  'contractual',
+  'document_filing',
+  'response_to_demand',
+  'execution_obligation',
+  'other',
+] as const;
+const LEGAL_VERIFICATION_STATUSES = ['unverified', 'verified'] as const;
+const LEGAL_FULFILLMENT_STATUSES = [
+  'open',
+  'in_progress',
+  'fulfilled',
+  'missed',
+  'cancelled',
+] as const;
+const legalCaseCreateSchema = z.strictObject({
+  caseNumber: z.string().trim().min(1).max(128),
+  title: z.string().trim().min(1).max(255),
+});
+const legalDeadlineCreateSchema = z.strictObject({
+  title: z.string().trim().min(1).max(255),
+  type: z.enum(LEGAL_DEADLINE_TYPES),
+  dueAt: z.string().datetime(),
+  caseId: z.string().min(1).max(64),
+  source: z.string().trim().max(500).optional(),
+  calculationBasis: z.string().max(5000).optional(),
+  responsibleId: z.string().min(1).max(64),
+  verificationStatus: z.enum(LEGAL_VERIFICATION_STATUSES).default('unverified'),
+  fulfillmentStatus: z.enum(LEGAL_FULFILLMENT_STATUSES).default('open'),
+  notes: z.string().max(5000).optional(),
+});
+const legalDeadlineUpdateSchema = z.strictObject({
+  values: z
+    .strictObject({
+      title: z.string().trim().min(1).max(255).optional(),
+      type: z.enum(LEGAL_DEADLINE_TYPES).optional(),
+      dueAt: z.string().datetime().optional(),
+      caseId: z.string().min(1).max(64).optional(),
+      source: z.string().trim().max(500).nullable().optional(),
+      calculationBasis: z.string().max(5000).nullable().optional(),
+      responsibleId: z.string().min(1).max(64).optional(),
+      verificationStatus: z.enum(LEGAL_VERIFICATION_STATUSES).optional(),
+      fulfillmentStatus: z.enum(LEGAL_FULFILLMENT_STATUSES).optional(),
+      notes: z.string().max(5000).nullable().optional(),
+    })
+    .refine((values) => Object.keys(values).length > 0),
+});
 const fireSchema = z.strictObject({
   transition: z.string().min(1).max(64),
   input: z.unknown().optional(),
@@ -728,6 +777,8 @@ export default defineApiRoutes(async (app: Application) => {
     '/crmTasks/*',
     '/crmCustomers/*',
     '/crmAttachments/*',
+    '/crmLegalCases/*',
+    '/crmLegalDeadlines/*',
   ]) {
     router.use(path, auth.required(), authorization.middleware());
   }
@@ -2296,6 +2347,226 @@ export default defineApiRoutes(async (app: Application) => {
           });
       });
       return c.json({ data: record });
+    },
+  );
+
+  router.get(
+    '/crmLegalDeadlines/list',
+    info(
+      'crmLegalDeadlineList',
+      'List legal deadlines with their cases',
+      z.object({
+        deadlines: z.array(z.unknown()),
+        cases: z.array(
+          z.object({
+            id: z.string(),
+            caseNumber: z.string(),
+            title: z.string(),
+            status: z.string(),
+          }),
+        ),
+      }),
+      'This endpoint serves the signed-in deadline page; no agent action is registered for legal deadlines, so Agent reads are not offered.',
+    ),
+    async (c) => {
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'view',
+        ['crmLegalDeadlines', 'crmLegalCases'],
+      );
+      const [deadlines, cases] = await Promise.all([
+        connection
+          .repository('crmLegalDeadlines')
+          .withPolicy(policies.crmLegalDeadlines)
+          .findMany({
+            limit: 100,
+            sort: (sort) => sort.field('dueAt').asc(),
+          }),
+        connection
+          .repository('crmLegalCases')
+          .withPolicy(policies.crmLegalCases)
+          .findMany({
+            limit: 100,
+            sort: (sort) => sort.field('caseNumber').asc(),
+          }),
+      ]);
+      return c.json({ data: { deadlines, cases } });
+    },
+  );
+
+  router.get(
+    '/crmLegalDeadlines/options',
+    info(
+      'crmLegalDeadlineOptions',
+      'List legal cases available to deadlines',
+      z.object({
+        cases: z.array(
+          z.object({
+            id: z.string(),
+            caseNumber: z.string(),
+            title: z.string(),
+            status: z.string(),
+          }),
+        ),
+      }),
+      'This endpoint supplies related-record choices for the signed-in deadline form; no agent action is registered for legal deadlines.',
+    ),
+    async (c) => {
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'view',
+        ['crmLegalCases'],
+      );
+      const cases = await connection
+        .repository('crmLegalCases')
+        .withPolicy(policies.crmLegalCases)
+        .findMany({
+          limit: 100,
+          sort: (sort) => sort.field('caseNumber').asc(),
+        });
+      return c.json({ data: { cases } });
+    },
+  );
+
+  router.post(
+    '/crmLegalCases/create',
+    info('crmCreateLegalCase', 'Create a legal case or matter'),
+    apiValidator('json', legalCaseCreateSchema),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const input = c.req.valid('json');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'create',
+        ['crmLegalCases'],
+      );
+      try {
+        const record = await connection
+          .repository('crmLegalCases')
+          .withPolicy(policies.crmLegalCases)
+          .createOne({
+            values: {
+              ...input,
+              id: randomUUID(),
+              status: 'open',
+              ownerId: actor.id,
+            },
+          });
+        return c.json({ data: record });
+      } catch (error) {
+        if (!isUniqueConstraintViolation(error)) throw error;
+        throw new ApiError({
+          status: 'ALREADY_EXISTS',
+          reason: 'LEGAL_CASE_NUMBER_EXISTS',
+          domain: 'crm',
+          message: 'A legal case with this case number already exists.',
+        });
+      }
+    },
+  );
+
+  router.post(
+    '/crmLegalDeadlines/create',
+    info('crmCreateLegalDeadline', 'Register a legal deadline'),
+    apiValidator('json', legalDeadlineCreateSchema),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const input = c.req.valid('json');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'create',
+        ['crmLegalDeadlines', 'crmLegalCases'],
+      );
+      const legalCase = await connection
+        .repository('crmLegalCases')
+        .withPolicy(policies.crmLegalCases)
+        .findOne({ filter: { id: input.caseId } });
+      if (!legalCase) throw denied(decision);
+      const record = await connection
+        .repository('crmLegalDeadlines')
+        .withPolicy(policies.crmLegalDeadlines)
+        .createOne({
+          values: {
+            ...input,
+            id: randomUUID(),
+            ownerId: actor.id,
+            createdAt: new Date(),
+          },
+        });
+      return c.json({ data: record });
+    },
+  );
+
+  router.post(
+    '/crmLegalDeadlines/:id/update',
+    info('crmUpdateLegalDeadline', 'Update a legal deadline'),
+    apiValidator('param', z.object({ id: z.string().min(1).max(64) })),
+    apiValidator('json', legalDeadlineUpdateSchema),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const { values } = c.req.valid('json');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'edit',
+        ['crmLegalDeadlines', 'crmLegalCases'],
+      );
+      const repository = connection
+        .repository('crmLegalDeadlines')
+        .withPolicy(policies.crmLegalDeadlines);
+      const existing = await repository.findOne({ filter: { id } });
+      if (!existing) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'LEGAL_DEADLINE_NOT_FOUND',
+          domain: 'crm',
+          message: 'Legal deadline not found.',
+        });
+      }
+      if (values.caseId) {
+        const legalCase = await connection
+          .repository('crmLegalCases')
+          .withPolicy(policies.crmLegalCases)
+          .findOne({ filter: { id: values.caseId } });
+        if (!legalCase) throw denied(decision);
+      }
+      const record = await repository.updateOne({
+        filter: { id },
+        values,
+      });
+      return c.json({ data: record });
+    },
+  );
+
+  router.post(
+    '/crmLegalDeadlines/:id/delete',
+    info('crmDeleteLegalDeadline', 'Delete a legal deadline'),
+    apiValidator('param', z.object({ id: z.string().min(1).max(64) })),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'delete',
+        ['crmLegalDeadlines'],
+      );
+      const deleted = await connection
+        .repository('crmLegalDeadlines')
+        .withPolicy(policies.crmLegalDeadlines)
+        .deleteOne({ filter: { id } });
+      if (!deleted) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'LEGAL_DEADLINE_NOT_FOUND',
+          domain: 'crm',
+          message: 'Legal deadline not found.',
+        });
+      }
+      return c.json({ data: { deleted: true } });
     },
   );
 

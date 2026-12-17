@@ -236,6 +236,65 @@ const taskTimeLookupData = defineDatabasePermission((p) =>
   p.collection('crmTasks').read(['id']),
 );
 
+const legalCaseFields = [
+  'id',
+  'caseNumber',
+  'title',
+  'status',
+  'ownerId',
+] as const;
+
+const legalCasePickerData = defineDatabasePermission((p) =>
+  p.collection('crmLegalCases').read(legalCaseFields),
+);
+
+const legalCaseManageData = defineDatabasePermission((p) =>
+  p
+    .collection('crmLegalCases')
+    .read(legalCaseFields)
+    .create(['id', 'caseNumber', 'title', 'status', 'ownerId']),
+);
+
+const legalDeadlineFields = [
+  'id',
+  'title',
+  'type',
+  'dueAt',
+  'caseId',
+  'source',
+  'calculationBasis',
+  'responsibleId',
+  'verificationStatus',
+  'fulfillmentStatus',
+  'notes',
+  'ownerId',
+  'createdAt',
+] as const;
+
+const legalDeadlineEditFields = [
+  'title',
+  'type',
+  'dueAt',
+  'caseId',
+  'source',
+  'calculationBasis',
+  'responsibleId',
+  'verificationStatus',
+  'fulfillmentStatus',
+  'notes',
+] as const;
+
+const legalDeadlineData = defineDatabasePermission((p) =>
+  p
+    .collection('crmLegalDeadlines')
+    .read(legalDeadlineFields)
+    // The application-owned create route derives these values; its strict
+    // request schema controls what the caller may supply.
+    .create(legalDeadlineFields)
+    .update(legalDeadlineEditFields)
+    .delete(),
+);
+
 const taskTimeEntryData = defineDatabasePermission((p) =>
   p
     .collection('crmTaskTimeEntries')
@@ -681,4 +740,32 @@ export const leadResource = defineCompositeResource('crm.leads', (resource) =>
         .grant('leads', leadData)
         .grant('tasks', taskPickerData),
     ),
+);
+
+export const legalDeadlineResource = defineCompositeResource(
+  'crm.legalDeadlines',
+  (resource) =>
+    resource
+      .title('Legal deadlines')
+      .action('view', (action) =>
+        action
+          .title('View')
+          .grant('deadlines', legalDeadlineData)
+          .grant('cases', legalCasePickerData),
+      )
+      .action('create', (action) =>
+        action
+          .title('Create')
+          .grant('deadlines', legalDeadlineData)
+          .grant('cases', legalCaseManageData),
+      )
+      .action('edit', (action) =>
+        action
+          .title('Edit')
+          .grant('deadlines', legalDeadlineData)
+          .grant('cases', legalCasePickerData),
+      )
+      .action('delete', (action) =>
+        action.title('Delete').grant('deadlines', legalDeadlineData),
+      ),
 );

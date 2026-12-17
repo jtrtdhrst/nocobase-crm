@@ -23,6 +23,7 @@ import {
   contactResource,
   customerResource,
   leadResource,
+  legalDeadlineResource,
   opportunityResource,
   taskResource,
 } from '../crm-resources.js';
@@ -46,6 +47,8 @@ const COLLECTIONS = [
   { name: 'crmMatters', title: 'Legal matters' },
   { name: 'crmAttachments', title: 'Customer attachments' },
   { name: 'lifecycleTransitions', title: 'Lifecycle transitions' },
+  { name: 'crmLegalCases', title: 'Legal cases' },
+  { name: 'crmLegalDeadlines', title: 'Legal deadlines' },
 ] as const;
 
 const LIFECYCLE_SETTINGS = [
@@ -145,6 +148,7 @@ export default class CrmProvider extends ServiceProvider<Application> {
       authz.compositeResources.define(taskResource),
       authz.compositeResources.define(leadResource),
       authz.compositeResources.define(customerResource),
+      authz.compositeResources.define(legalDeadlineResource),
     ];
 
     authz.ui.sections.add({ name: 'crm', title: 'CRM', parent: 'business' });

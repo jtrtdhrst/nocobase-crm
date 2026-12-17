@@ -112,6 +112,27 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
         lifecycleTransitions: { key: 'crm.customers.stageHistory' },
       },
     },
+    {
+      type: 'composite',
+      id: 'crm.legalDeadlines',
+      actions: ['view', 'create', 'edit', 'delete'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.legalDeadlines.view' },
+        create: { key: 'crm.permissions.legalDeadlines.create' },
+        edit: { key: 'crm.permissions.legalDeadlines.edit' },
+        delete: { key: 'crm.permissions.legalDeadlines.delete' },
+      },
+      scopeTitles: {
+        crmLegalDeadlines: { key: 'crm.legalDeadlines.title' },
+        crmLegalCases: { key: 'crm.legalDeadlines.case' },
+      },
+      hiddenActionScopes: {
+        // The slot key is the grant key from server/crm-resources.ts, not the
+        // collection name: `deadlines` hides the record being created, the
+        // same way `tasks` does for crmTasks.
+        create: ['deadlines'],
+      },
+    },
   ],
   pages: {
     crmOpportunities: {

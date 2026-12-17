@@ -87,6 +87,7 @@ describe('app client routes', () => {
       { name: 'crmCustomerRecord', authorizedAs: null },
       { name: 'crmTasks', authorizedAs: 'crm.tasks' },
       { name: 'crmTaskTimeEntry', authorizedAs: null },
+      { name: 'crmLegalDeadlines', authorizedAs: null },
       { name: 'settingsHome', authorizedAs: null },
       { name: 'settingsUsers', authorizedAs: 'user:*' },
       { name: 'settingsUserCreate', authorizedAs: 'user:*' },
