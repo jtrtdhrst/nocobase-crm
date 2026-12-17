@@ -24,12 +24,14 @@ const test = createAppTest({
 
 const password = 'Company-intel-123!';
 
-const json = (body: unknown) => ({
-  method: 'POST',
+const json = (body: unknown, method = 'POST') => ({
+  method,
   headers: {
     'content-type': 'application/json',
     origin: 'http://localhost',
-    'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
+    ...(method === 'POST' || method === 'PATCH'
+      ? { 'Idempotency-Key': `${Date.now()}.${randomUUID()}` }
+      : {}),
   },
   body: JSON.stringify(body),
 });
@@ -64,6 +66,86 @@ async function createUser(
   );
   expect(response.status).toBe(201);
 }
+
+test('registry profile fields round-trip through company create and update', async ({
+  testApp,
+}) => {
+  const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
+  const dateOnly = (value: unknown) => String(value ?? '').slice(0, 10);
+
+  const created = await admin.fetch(
+    '/crmCompanies/create',
+    json({
+      name: 'Roundtrip Registry sp. z o.o.',
+      legalName: 'Roundtrip Registry spółka z ograniczoną odpowiedzialnością',
+      tradingName: 'Roundtrip',
+      businessStatus: 'active',
+      businessStartDate: '2020-01-02',
+      businessEndDate: '2024-03-04',
+      primaryPkdCode: '6201Z',
+      pkdCodes: ['6201Z', '6202Z'],
+      activityAddresses: ['ul. Przykładowa 1, 00-001 Warszawa'],
+    }),
+  );
+  expect(created.status).toBe(200);
+  const createdBody = (await created.json()) as {
+    data: Record<string, unknown> & { record?: Record<string, unknown> };
+  };
+  const record = createdBody.data.record ?? createdBody.data;
+  const id = String(record.id);
+  expect(record.legalName).toBe(
+    'Roundtrip Registry spółka z ograniczoną odpowiedzialnością',
+  );
+  expect(record.tradingName).toBe('Roundtrip');
+  expect(record.businessStatus).toBe('active');
+  expect(dateOnly(record.businessStartDate)).toBe('2020-01-02');
+  expect(dateOnly(record.businessEndDate)).toBe('2024-03-04');
+  expect(record.primaryPkdCode).toBe('6201Z');
+  expect(record.pkdCodes).toEqual(['6201Z', '6202Z']);
+  expect(record.activityAddresses).toEqual([
+    'ul. Przykładowa 1, 00-001 Warszawa',
+  ]);
+
+  const updated = await admin.fetch(
+    `/crmCompanies/${id}`,
+    json(
+      {
+        values: {
+          legalName: 'Roundtrip Registry S.A.',
+          businessStatus: 'suspended',
+          businessEndDate: null,
+          primaryPkdCode: '6311Z',
+          pkdCodes: ['6311Z'],
+          activityAddresses: [
+            'ul. Nowa 2, 00-002 Kraków',
+            'ul. Druga 3, 00-003 Gdańsk',
+          ],
+        },
+      },
+      'PATCH',
+    ),
+  );
+  expect(updated.status).toBe(200);
+
+  const read = await admin.fetch(
+    '/crmCompanies/findMany',
+    json({ filter: { id } }),
+  );
+  expect(read.status).toBe(200);
+  const readBody = (await read.json()) as {
+    data: Array<Record<string, unknown>>;
+  };
+  const saved = readBody.data.find((row) => row.id === id);
+  expect(saved?.legalName).toBe('Roundtrip Registry S.A.');
+  expect(saved?.businessStatus).toBe('suspended');
+  expect(saved?.businessEndDate).toBeNull();
+  expect(saved?.primaryPkdCode).toBe('6311Z');
+  expect(saved?.pkdCodes).toEqual(['6311Z']);
+  expect(saved?.activityAddresses).toEqual([
+    'ul. Nowa 2, 00-002 Kraków',
+    'ul. Druga 3, 00-003 Gdańsk',
+  ]);
+});
 
 test('company intelligence is readable only for a company the caller may view', async ({
   testApp,
