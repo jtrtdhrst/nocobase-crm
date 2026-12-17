@@ -1,6 +1,8 @@
 import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
 import {
   Building2,
+  Brain,
+  ShieldCheck,
   Home,
   Inbox,
   ListTodo,
@@ -154,6 +156,22 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
         name: 'crmContacts',
         navigation: { title: 'navigation.crmContacts', icon: Users },
         path: '/crm/contacts',
+      },
+      {
+        auth: 'required',
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/company-business-context.js'),
+        name: 'crmCompanyBusinessContext',
+        navigation: { title: 'navigation.crmCompanyBusinessContext', icon: Brain },
+        path: '/crm/company-context',
+      },
+      {
+        auth: 'required',
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/private-data.js'),
+        name: 'crmPrivateData',
+        navigation: { title: 'navigation.crmPrivateData', icon: ShieldCheck },
+        path: '/crm/private-data',
       },
     ],
   },
