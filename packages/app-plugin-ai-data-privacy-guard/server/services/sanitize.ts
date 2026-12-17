@@ -32,7 +32,7 @@ const VALUE_PATTERNS: readonly RegExp[] = [
   // Polish and international phone-like numbers in free text.
   /(?<!\d)(?:\+?48[ .-]?)?(?:\d{3}[ .-]?){2}\d{3}(?!\d)/g,
   // Values explicitly labelled as a passport, ID card or identity document.
-  /\b(?:nr\.?|numer)?\s*(?:dowodu(?:\s+osobistego)?|paszportu|dokumentu\s+tozsamosci|passport(?:\s+number)?|identity\s+document)\s*[:#-]?\s*[A-Z0-9][A-Z0-9 -]{3,18}/gi,
+  /\b(?:nr\.?|numer)?\s*(?:dowod(?:u|\s+osobisty|\s+osobistego)?|paszportu|dokumentu\s+tozsamosci|passport(?:\s+number)?|identity\s+document)\s*[:#-]?\s*[A-Z0-9][A-Z0-9 -]{3,18}/gi,
   // Date of birth only when explicitly labelled (ordinary business dates remain intact).
   /\b(?:data\s+urodzenia|date\s+of\s+birth|dob)\s*[:#-]?\s*\d{1,4}[./-]\d{1,2}[./-]\d{2,4}\b/gi,
   /\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}\b/g,
