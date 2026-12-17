@@ -19,8 +19,8 @@ export interface CrmCompany {
   readonly businessStartDate?: string | null;
   readonly businessEndDate?: string | null;
   readonly primaryPkdCode?: string | null;
-  readonly pkdCodes?: readonly unknown[] | null;
-  readonly activityAddresses?: readonly unknown[] | null;
+  readonly pkdCodes?: readonly string[] | null;
+  readonly activityAddresses?: readonly string[] | null;
   readonly vatStatus?: string | null;
   readonly workingAddress?: string | null;
   readonly residenceAddress?: string | null;

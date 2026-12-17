@@ -10,12 +10,25 @@ import { RecordLink } from '#components/record-link';
 import { RowActions } from '#components/row-actions';
 import { Button } from '#components/ui/button';
 import {
+  companyRegistryPayload,
+  registryListText,
+} from './company-registry.js';
+import {
   createCrmRecord,
   updateCrmRecord,
   useCrmRows,
   type CrmCompany,
 } from './model.js';
-import { CrmDetailDialog, CrmFormDialog, CrmTextField } from './shared.js';
+import {
+  CrmDetailDialog,
+  CrmFormDialog,
+  CrmTextAreaField,
+  CrmTextField,
+} from './shared.js';
+
+function companyPayload(values: typeof EMPTY): Record<string, unknown> {
+  return { ...values, ...companyRegistryPayload(values) };
+}
 
 const EMPTY = {
   name: '',
@@ -34,6 +47,8 @@ const EMPTY = {
   businessStartDate: '',
   businessEndDate: '',
   primaryPkdCode: '',
+  pkdCodes: '',
+  activityAddresses: '',
   vatStatus: '',
   workingAddress: '',
   residenceAddress: '',
@@ -86,6 +101,8 @@ export default function CrmCompaniesPage(): ReactElement {
       businessStartDate: company.businessStartDate ?? '',
       businessEndDate: company.businessEndDate ?? '',
       primaryPkdCode: company.primaryPkdCode ?? '',
+      pkdCodes: registryListText(company.pkdCodes),
+      activityAddresses: registryListText(company.activityAddresses),
       vatStatus: company.vatStatus ?? '',
       workingAddress: company.workingAddress ?? '',
       residenceAddress: company.residenceAddress ?? '',
@@ -221,7 +238,7 @@ export default function CrmCompaniesPage(): ReactElement {
   };
 
   const submit = async (): Promise<void> => {
-    await createCrmRecord(api, 'crmCompanies', { ...form });
+    await createCrmRecord(api, 'crmCompanies', companyPayload(form));
     setOpen(false);
     setForm(EMPTY);
     setLookupStatus(null);
@@ -246,7 +263,12 @@ export default function CrmCompaniesPage(): ReactElement {
     if (!editing) {
       return;
     }
-    await updateCrmRecord(api, 'crmCompanies', editing.id, { ...editForm });
+    await updateCrmRecord(
+      api,
+      'crmCompanies',
+      editing.id,
+      companyPayload(editForm),
+    );
     setEditing(null);
     await reload();
   };
@@ -426,6 +448,20 @@ export default function CrmCompaniesPage(): ReactElement {
           value={form.primaryPkdCode}
           onChange={set('primaryPkdCode')}
         />
+        <CrmTextAreaField
+          label={t('crm.companies.pkdCodes')}
+          name='pkdCodes'
+          hint={t('crm.companies.listHint')}
+          value={form.pkdCodes}
+          onChange={set('pkdCodes')}
+        />
+        <CrmTextAreaField
+          label={t('crm.companies.activityAddresses')}
+          name='activityAddresses'
+          hint={t('crm.companies.listHint')}
+          value={form.activityAddresses}
+          onChange={set('activityAddresses')}
+        />
       </CrmFormDialog>
       <CrmDetailDialog
         open={viewing !== null}
@@ -482,6 +518,14 @@ export default function CrmCompaniesPage(): ReactElement {
                 {
                   label: t('crm.companies.primaryPkdCode'),
                   value: viewing.primaryPkdCode ?? '',
+                },
+                {
+                  label: t('crm.companies.pkdCodes'),
+                  value: (viewing.pkdCodes ?? []).join(', '),
+                },
+                {
+                  label: t('crm.companies.activityAddresses'),
+                  value: (viewing.activityAddresses ?? []).join('\n'),
                 },
                 {
                   label: t('crm.companies.vatStatus'),
@@ -670,6 +714,20 @@ export default function CrmCompaniesPage(): ReactElement {
           name='edit-primaryPkdCode'
           value={editForm.primaryPkdCode}
           onChange={setEdit('primaryPkdCode')}
+        />
+        <CrmTextAreaField
+          label={t('crm.companies.pkdCodes')}
+          name='edit-pkdCodes'
+          hint={t('crm.companies.listHint')}
+          value={editForm.pkdCodes}
+          onChange={setEdit('pkdCodes')}
+        />
+        <CrmTextAreaField
+          label={t('crm.companies.activityAddresses')}
+          name='edit-activityAddresses'
+          hint={t('crm.companies.listHint')}
+          value={editForm.activityAddresses}
+          onChange={setEdit('activityAddresses')}
         />
       </CrmFormDialog>
     </PageContainer>

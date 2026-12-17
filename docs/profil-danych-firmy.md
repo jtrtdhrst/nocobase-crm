@@ -17,6 +17,8 @@ Ten moduł rozszerza istniejący rekord `crmCompanies`. Nie tworzy drugiej bazy 
 
 Istniejące pola `name`, `nip`, `regon`, `krs`, `legalForm`, `vatStatus`, `workingAddress` i `residenceAddress` pozostają bez zmian. Klucze techniczne są w stylu camelCase używanym w tym repozytorium; etykiety widoczne w polskim interfejsie są po polsku.
 
+`pkdCodes` i `activityAddresses` są listami JSON. `pkdCodes` przechowuje kody PKD jako tablicę tekstów (np. `["6201Z","6202Z"]`), a `activityAddresses` pełne adresy wykonywania działalności, po jednym adresie w elemencie. W formularzu firmy kody wpisuje się po jednym w wierszu lub oddzielone przecinkami, a adresy po jednym w wierszu; szczegóły firmy pokazują obie listy. Wartości są przycinane, a puste pozycje pomijane.
+
 ## Nowe kolekcje
 
 ### `crmCompanySourceSyncs` — status synchronizacji źródeł

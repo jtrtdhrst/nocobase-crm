@@ -18,6 +18,7 @@ import {
 } from '#components/ui/dialog';
 import { Input } from '#components/ui/input';
 import { Label } from '#components/ui/label';
+import { Textarea } from '#components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -75,6 +76,43 @@ export function CrmTextField({
       {missingRequired ? (
         <p className='text-sm text-destructive' role='alert'>
           {t('crm.required')}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export interface CrmTextAreaFieldProps {
+  readonly label: string;
+  readonly name: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly hint?: string;
+  readonly rows?: number;
+}
+
+export function CrmTextAreaField({
+  label,
+  name,
+  value,
+  onChange,
+  hint,
+  rows = 3,
+}: CrmTextAreaFieldProps): ReactElement {
+  return (
+    <div className='space-y-2'>
+      <Label htmlFor={name}>{label}</Label>
+      <Textarea
+        id={name}
+        name={name}
+        rows={rows}
+        aria-describedby={hint ? `${name}-hint` : undefined}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {hint ? (
+        <p id={`${name}-hint`} className='text-xs text-muted-foreground'>
+          {hint}
         </p>
       ) : null}
     </div>
@@ -214,7 +252,9 @@ export function CrmDetailDialog({
           {fields.map((field) => (
             <div key={field.label} className='grid grid-cols-[8rem_1fr] gap-2'>
               <dt className='text-sm text-muted-foreground'>{field.label}</dt>
-              <dd className='text-sm'>{field.value || '—'}</dd>
+              <dd className='text-sm whitespace-pre-line'>
+                {field.value || '—'}
+              </dd>
             </div>
           ))}
         </dl>

@@ -122,6 +122,8 @@ const companyWriteFields = [
   'businessStartDate',
   'businessEndDate',
   'primaryPkdCode',
+  'pkdCodes',
+  'activityAddresses',
 ];
 const contactFields = [
   'id',
@@ -288,6 +290,14 @@ const taskTimeEntryRecordSchema = z.object({
   tags: z.array(z.string()).optional(),
 });
 
+// Registry list fields are JSON arrays of normalized strings: PKD codes and
+// full activity-address lines. Bounded so a client cannot store an unbounded
+// document in the company record.
+const pkdCodesSchema = z.array(z.string().trim().min(1).max(16)).max(100);
+const activityAddressesSchema = z
+  .array(z.string().trim().min(1).max(500))
+  .max(50);
+
 // Polish identifiers are stored as digits only; spaces and dashes in a
 // formatted value are presentation, not identity.
 const companyCreateSchema = z
@@ -311,6 +321,8 @@ const companyCreateSchema = z
     businessStartDate: z.iso.date().optional(),
     businessEndDate: z.iso.date().optional(),
     primaryPkdCode: z.string().trim().max(16).optional(),
+    pkdCodes: pkdCodesSchema.optional(),
+    activityAddresses: activityAddressesSchema.optional(),
   })
   .superRefine((input, context) => {
     if (input.nip && !isValidPolishNip(input.nip)) {
@@ -344,6 +356,8 @@ const companyUpdateSchema = z
         businessStartDate: z.iso.date().nullable().optional(),
         businessEndDate: z.iso.date().nullable().optional(),
         primaryPkdCode: z.string().trim().max(16).nullable().optional(),
+        pkdCodes: pkdCodesSchema.nullable().optional(),
+        activityAddresses: activityAddressesSchema.nullable().optional(),
       })
       .refine((values) => Object.keys(values).length > 0),
   })
