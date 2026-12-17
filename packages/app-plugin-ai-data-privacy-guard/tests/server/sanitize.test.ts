@@ -90,32 +90,32 @@ describe('AI privacy sanitization', () => {
   it('keeps non-identifying business context while redacting PII in free text', () => {
     const result = sanitizeAiRecords(
       [{
-        businessGoals: 'Reduce purchasing costs by 12 percent.',
-        businessProblems: 'Long order processing cycle.',
-        decisionStructure: 'Operations director recommends; board approves.',
-        negotiationHistory:
+        celeBiznesowe: 'Reduce purchasing costs by 12 percent.',
+        problemyBiznesowe: 'Long order processing cycle.',
+        strukturaDecyzyjna: 'Operations director recommends; board approves.',
+        historiaNegocjacji:
           'The operations director called from +48 600 100 200. PESEL: 92051412345.',
       }],
       rules({
-        businessGoals: { action: 'ALLOW', maskSuffix: null },
-        businessProblems: { action: 'ALLOW', maskSuffix: null },
-        decisionStructure: { action: 'ALLOW', maskSuffix: null },
-        negotiationHistory: { action: 'ALLOW', maskSuffix: null },
+        celeBiznesowe: { action: 'ALLOW', maskSuffix: null },
+        problemyBiznesowe: { action: 'ALLOW', maskSuffix: null },
+        strukturaDecyzyjna: { action: 'ALLOW', maskSuffix: null },
+        historiaNegocjacji: { action: 'ALLOW', maskSuffix: null },
       }),
     );
-    expect(result.records[0]?.businessGoals).toBe(
+    expect(result.records[0]?.celeBiznesowe).toBe(
       'Reduce purchasing costs by 12 percent.',
     );
-    expect(result.records[0]?.businessProblems).toBe(
+    expect(result.records[0]?.problemyBiznesowe).toBe(
       'Long order processing cycle.',
     );
-    expect(result.records[0]?.decisionStructure).toBe(
+    expect(result.records[0]?.strukturaDecyzyjna).toBe(
       'Operations director recommends; board approves.',
     );
-    expect(String(result.records[0]?.negotiationHistory)).not.toContain(
+    expect(String(result.records[0]?.historiaNegocjacji)).not.toContain(
       '+48 600 100 200',
     );
-    expect(String(result.records[0]?.negotiationHistory)).not.toContain(
+    expect(String(result.records[0]?.historiaNegocjacji)).not.toContain(
       '92051412345',
     );
   });
