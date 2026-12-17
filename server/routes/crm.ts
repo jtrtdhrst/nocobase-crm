@@ -3518,7 +3518,12 @@ export default defineApiRoutes(async (app: Application) => {
           .findMany({ filter: { opportunityId: id }, limit: 100 });
         for (const relationship of relationships) {
           await tx.repository('crmClientRelationships').deleteOne({
-            filter: { id: relationship.id },
+            filter: {
+              id: databaseString(
+                relationship.id,
+                'crmClientRelationships.id',
+              ),
+            },
           });
         }
         return tx
