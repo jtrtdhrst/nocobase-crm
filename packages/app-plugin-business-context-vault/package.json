@@ -1,0 +1,90 @@
+{
+  "name": "@nocobase/app-plugin-business-context-vault",
+  "private": true,
+  "displayName": "Business Context Vault",
+  "description": "Encrypted restricted commercial context for CRM companies.",
+  "version": "0.0.1",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./server": {
+      "types": "./server/index.ts",
+      "import": "./server/index.ts"
+    },
+    "./client": {
+      "types": "./client/index.ts",
+      "import": "./client/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "exports": {
+      "./server": {
+        "types": "./dist/server/index.d.ts",
+        "import": "./dist/server/index.js"
+      },
+      "./client": {
+        "types": "./dist/client/index.d.ts",
+        "import": "./dist/client/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && nocobase-db-manifests",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "lint": "oxlint --type-aware --deny-warnings",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "peerDependencies": {
+    "@nocobase/app-client": "4.0.0-beta.19",
+    "@nocobase/app-plugin-authentication": "2.0.0-beta.31",
+    "@nocobase/app-plugin-authorization": "1.0.0-beta.46",
+    "@nocobase/app-server": "5.0.0-beta.18",
+    "@nocobase/authorization": "1.0.0-beta.19",
+    "@nocobase/db": "1.0.0-beta.33",
+    "@nocobase/i18n": "2.0.0-beta.3",
+    "@nocobase/service-provider": "0.1.0-beta.3",
+    "hono": "4.13.24",
+    "lucide-react": "^0.487.0",
+    "react": "19.3.1",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@nocobase/app-client": "4.0.0-beta.19",
+    "@nocobase/app-plugin-authentication": "2.0.0-beta.31",
+    "@nocobase/app-plugin-authorization": "1.0.0-beta.46",
+    "@nocobase/app-server": "5.0.0-beta.18",
+    "@nocobase/app-skills": "0.1.0-beta.83",
+    "@nocobase/app-testing": "0.1.0-beta.13",
+    "@nocobase/authorization": "1.0.0-beta.19",
+    "@nocobase/db": "1.0.0-beta.33",
+    "@nocobase/dev-config": "0.1.0-beta.30",
+    "@nocobase/i18n": "2.0.0-beta.3",
+    "@nocobase/service-provider": "0.1.0-beta.3",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "oxlint": "1.95.0",
+    "prettier": "3.10.2",
+    "react": "19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "4.1.12",
+    "hono": "4.13.24",
+    "lucide-react": "^0.487.0",
+    "zod": "^4.6.6"
+  },
+  "nocobase": {
+    "title": {
+      "en-US": "Business Context Vault",
+      "pl-PL": "Szyfrowany kontekst biznesowy"
+    },
+    "description": {
+      "en-US": "Encrypted restricted context for CRM companies.",
+      "pl-PL": "Szyfrowane, poufne informacje handlowe o firmach."
+    }
+  }
+}
