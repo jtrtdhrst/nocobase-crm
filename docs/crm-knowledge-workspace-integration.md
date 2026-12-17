@@ -6,8 +6,8 @@ This file is the documentation to add to the CRM Knowledge tab (`/crm/knowledge`
 
 ### Przestrzeń robocza CRM
 
-- Menu boczne prowadzi do modułów: Skrzynka (Inbox), Leady, Klienci (Firmy i Kontakty), Sprawy prawne, Szanse sprzedaży, Zadania, Mail i Knowledge. Widok szans korzysta z pełnej szerokości okna, a wszystkie strony CRM używają tych samych komponentów shadcn/ui i motywu co reszta aplikacji.
-- Skrzynka i Leady otwierają ten sam widok: Skrzynka ustawia kolejkę „Do decyzji” (leady bez decyzji), a Leady pokazują wszystkie. Lead z maila przechowuje nadawcę, datę i link do oryginalnej wiadomości.
+- Menu boczne prowadzi do modułów: Leady, Klienci (Firmy i Kontakty), Sprawy prawne, Szanse sprzedaży, Zadania, Mail i Knowledge. Widok szans korzysta z pełnej szerokości okna, a wszystkie strony CRM używają tych samych komponentów shadcn/ui i motywu co reszta aplikacji.
+- Leady to jedna przestrzeń robocza z dwiema zakładkami: „Wszystkie” (pełna lista, domyślna) i „Do obsłużenia” (tylko leady czekające na decyzję człowieka). Wybór zakładki jest w adresie (`/crm/leads?queue=inbox` dla widoku do obsłużenia), a stary adres `/crm/inbox` przekierowuje do tego widoku. Lead z maila przechowuje nadawcę, datę i link do oryginalnej wiadomości.
 - Szanse sprzedaży otwierają się domyślnie jako tablica kanban: kolumna na etap, liczba szans i suma wartości na etapie (każda waluta osobno), wyszukiwanie, filtr „Moje szanse” i planowana data zamknięcia. Można przełączyć na listę, przeciągać karty między etapami i otworzyć podgląd szansy.
 - Cykl leada: mail → lead po zatwierdzeniu przez człowieka → przegląd (nadawca, data, link do maila, etykiety, podsumowanie intake) → edycja, odrzucenie albo konwersja do szansy. Konwersja wymaga osoby kontaktowej albo firmy; obsługuje też klienta prywatnego (B2C) bez firmy.
 - Wspólny kontekst klienta: klient to osoba, firma albo osoba powiązana z firmą. Firmy i kontakty współdzielą leady, szanse, zadania i sprawy prawne; każdy odczyt i zapis sprawdza uprawnienia osoby, łącznie ze scope uprawnień i dostępem do powiązanych obiektów.
@@ -18,9 +18,9 @@ This file is the documentation to add to the CRM Knowledge tab (`/crm/knowledge`
 
 ## PRD delta (append to the PRD file in the Knowledge tab)
 
-- Przestrzeń robocza: jeden spójny interfejs CRM z modułami Skrzynka, Leady, Klienci, Sprawy prawne, Szanse sprzedaży i Zadania; widok szans zajmuje pełną szerokość.
+- Przestrzeń robocza: jeden spójny interfejs CRM z modułami Leady, Klienci, Sprawy prawne, Szanse sprzedaży i Zadania; widok szans zajmuje pełną szerokość.
 - Pipeline: domyślny widok kanban, liczba i suma wartości na etapie osobno dla każdej waluty, wyszukiwanie, filtr moich szans, priorytet planowanej daty zamknięcia, przejścia etapów i podgląd szansy.
-- Skrzynka: mail → lead po zatwierdzeniu przez człowieka → przegląd (nadawca, data, link do maila, etykiety, intake) → edycja, odrzucenie albo konwersja → zadania powiązane z leadem.
+- Leady: dwie zakładki jednej przestrzeni („Wszystkie” domyślnie i „Do obsłużenia”), adres `/crm/inbox` przekierowuje do widoku do obsłużenia; mail → lead po zatwierdzeniu przez człowieka → przegląd (nadawca, data, link do maila, etykiety, intake) → edycja, odrzucenie albo konwersja → zadania powiązane z leadem.
 - Klient: osoba, firma albo osoba powiązana z firmą; identyfikatory NIP/KRS są unikalne, a konwersja i sprawy zachowują tego samego klienta.
 - Sprawy prawne: numer sprawy (unikalny), tytuł, opis, status, klient, lead i szansa; wiele spraw na jednego leada; tworzenie i podlinkowanie z leada; widoczność wg uprawnień.
 - VAT: weryfikacja po NIP z zachowaniem dowodu i błędów; potwierdzone dane nie są nadpisywane po cichu.

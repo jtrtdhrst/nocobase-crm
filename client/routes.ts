@@ -1,13 +1,5 @@
 import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
-import {
-  Building2,
-  Home,
-  Inbox,
-  ListTodo,
-  Scale,
-  Target,
-  Users,
-} from 'lucide-react';
+import { Building2, Home, ListTodo, Scale, Target, Users } from 'lucide-react';
 import personalSettingsRoutes from './pages/me/routes.js';
 import workflowSettingsRoutes from './pages/settings/workflows/routes.js';
 import settingsShellRoutes from './pages/settings/shell-routes.js';
@@ -65,13 +57,12 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     path: '/device',
   },
   {
-    // The review queue is the leads workspace filtered to leads that still
-    // need a human decision, so the two entries never show different data.
+    // Kept only so old bookmarks and links keep working: the inbox is a view of
+    // the leads workspace now, with no separate navigation entry.
     auth: 'required',
     authz: 'skip',
     componentLoader: () => import('./pages/crm/inbox.js'),
     name: 'crmInbox',
-    navigation: { title: 'navigation.crmInbox', icon: Inbox },
     path: '/crm/inbox',
   },
   {
