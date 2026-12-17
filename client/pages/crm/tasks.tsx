@@ -2,13 +2,12 @@ import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
-  useCallback,
   useEffect,
   useMemo,
   useState,
   type ReactElement,
 } from 'react';
-import { Outlet, useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { DataTable } from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
@@ -17,9 +16,9 @@ import { StatusBadge } from '#components/status-badge';
 import { Button } from '#components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
 import {
+  CRM_TASK_ACTIVITY_TYPES,
   CRM_TASK_STATUSES,
   createCrmRecord,
-  getCrmTaskTimeTotals,
   updateCrmRecord,
   useCrmRows,
   type CrmCompany,
@@ -27,17 +26,16 @@ import {
   type CrmTask,
 } from './model.js';
 import { TasksKanban } from './tasks-kanban.js';
-import { formatTrackedDuration } from './task-time-utils.js';
 import {
   CrmDetailDialog,
   CrmFormDialog,
   CrmSelectField,
   CrmTextField,
 } from './shared.js';
-import type { TaskTimeEntryOutletContext } from './task-time-entry-dialog.js';
 
 const EMPTY = {
   subject: '',
+  activityType: 'task',
   description: '',
   dueAt: '',
   companyId: '',
@@ -56,7 +54,6 @@ const STATUS_TONES: Readonly<
 
 export default function CrmTasksPage(): ReactElement {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { api, rows, loading, error, reload } = useCrmRows<CrmTask>('crmTasks');
   const companies = useCrmRows<CrmCompany>('crmCompanies');
   const opportunities = useCrmRows<CrmOpportunity>('crmOpportunities');
@@ -68,19 +65,12 @@ export default function CrmTasksPage(): ReactElement {
     resource: { type: 'composite', id: 'crm.tasks' },
     action: 'edit',
   });
-  const { can: canTrackTime } = useCan({
-    resource: { type: 'composite', id: 'crm.tasks' },
-    action: 'trackTime',
-  });
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [actionError, setActionError] = useState<string | null>(null);
   const [view, setView] = useState<'list' | 'kanban'>('list');
+  const [activityTypeFilter, setActivityTypeFilter] = useState('all');
   const [movingId, setMovingId] = useState<string | null>(null);
-  const [timeTotals, setTimeTotals] = useState<ReadonlyMap<string, number>>(
-    new Map(),
-  );
-  const [totalsRevision, setTotalsRevision] = useState(0);
   const set =
     (key: keyof typeof EMPTY) =>
     (value: string): void =>
@@ -107,17 +97,19 @@ export default function CrmTasksPage(): ReactElement {
   const [editing, setEditing] = useState<CrmTask | null>(null);
   const [editForm, setEditForm] = useState({
     subject: '',
+    activityType: 'task',
     description: '',
     dueAt: '',
     status: 'open',
   });
   const setEdit =
-    (key: 'subject' | 'description' | 'dueAt' | 'status') =>
+    (key: 'subject' | 'activityType' | 'description' | 'dueAt' | 'status') =>
     (value: string): void =>
       setEditForm((current) => ({ ...current, [key]: value }));
   const startEdit = (task: CrmTask): void => {
     setEditForm({
       subject: task.subject ?? '',
+      activityType: task.activityType ?? 'task',
       description: task.description ?? '',
       dueAt: task.dueAt ? task.dueAt.slice(0, 10) : '',
       status: task.status ?? 'open',
@@ -154,41 +146,30 @@ export default function CrmTasksPage(): ReactElement {
     [t],
   );
 
-  const refreshTimeTotals = useCallback(() => {
-    setTotalsRevision((revision) => revision + 1);
-  }, []);
-  const openTimeEntry = useCallback(
-    (task: CrmTask) => {
-      void navigate(`time/${encodeURIComponent(task.id)}`);
-    },
-    [navigate],
+  const activityTypeOptions = useMemo(
+    () =>
+      CRM_TASK_ACTIVITY_TYPES.map((activityType) => ({
+        value: activityType,
+        label: t(`crm.tasks.activityTypes.${activityType}`),
+      })),
+    [t],
   );
-
-  useEffect(() => {
-    if (!canTrackTime) return;
-    let active = true;
-    void getCrmTaskTimeTotals(api).then(
-      (totals) => {
-        if (!active) return;
-        setTimeTotals(
-          new Map(
-            totals.map(({ taskId, totalSeconds }) => [taskId, totalSeconds]),
+  const activityTypeFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: t('crm.tasks.allActivityTypes') },
+      ...activityTypeOptions,
+    ],
+    [activityTypeOptions, t],
+  );
+  const filteredRows = useMemo(
+    () =>
+      activityTypeFilter === 'all'
+        ? rows
+        : rows.filter(
+            (task) => (task.activityType ?? 'task') === activityTypeFilter,
           ),
-        );
-      },
-      () => {
-        if (active) setActionError(t('crm.tasks.timeEntriesLoadFailed'));
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [api, canTrackTime, totalsRevision, t]);
-
-  const formatDuration = (seconds: number): string =>
-    formatTrackedDuration(seconds, (unit, count) =>
-      t(`crm.tasks.${unit}`, { count }),
-    );
+    [activityTypeFilter, rows],
+  );
 
   const moveTask = async (task: CrmTask, status: string): Promise<void> => {
     if (task.status === status || !canEdit) return;
@@ -208,6 +189,15 @@ export default function CrmTasksPage(): ReactElement {
   const columns: ColumnDef<CrmTask>[] = [
     { accessorKey: 'subject', header: t('crm.tasks.subject') },
     {
+      accessorKey: 'activityType',
+      header: t('crm.tasks.activityType'),
+      cell: ({ row }) => (
+        <StatusBadge tone='neutral'>
+          {t(`crm.tasks.activityTypes.${row.original.activityType ?? 'task'}`)}
+        </StatusBadge>
+      ),
+    },
+    {
       accessorKey: 'status',
       header: t('crm.tasks.status'),
       cell: ({ row }) => (
@@ -216,16 +206,6 @@ export default function CrmTasksPage(): ReactElement {
         </StatusBadge>
       ),
     },
-    ...(canTrackTime
-      ? [
-          {
-            id: 'trackedTime',
-            header: t('crm.tasks.trackedTime'),
-            cell: ({ row }) =>
-              formatDuration(timeTotals.get(row.original.id) ?? 0),
-          } satisfies ColumnDef<CrmTask>,
-        ]
-      : []),
     {
       accessorKey: 'dueAt',
       header: t('crm.tasks.dueAt'),
@@ -259,11 +239,6 @@ export default function CrmTasksPage(): ReactElement {
                 label: t('crm.edit'),
                 onClick: () => startEdit(task),
               },
-              canTrackTime && {
-                key: 'addTime',
-                label: t('crm.tasks.addTime'),
-                onClick: () => openTimeEntry(task),
-              },
             ]}
           />
         );
@@ -274,6 +249,7 @@ export default function CrmTasksPage(): ReactElement {
   const submit = async (): Promise<void> => {
     await createCrmRecord(api, 'crmTasks', {
       subject: form.subject,
+      activityType: form.activityType,
       description: form.description || undefined,
       dueAt: form.dueAt || undefined,
       companyId: form.companyId || undefined,
@@ -282,7 +258,6 @@ export default function CrmTasksPage(): ReactElement {
     setOpen(false);
     setForm(EMPTY);
     await reload();
-    refreshTimeTotals();
   };
 
   const submitEdit = async (): Promise<void> => {
@@ -291,6 +266,7 @@ export default function CrmTasksPage(): ReactElement {
     }
     await updateCrmRecord(api, 'crmTasks', editing.id, {
       subject: editForm.subject,
+      activityType: editForm.activityType,
       description: editForm.description || undefined,
       dueAt: editForm.dueAt || undefined,
       status: editForm.status,
@@ -315,6 +291,15 @@ export default function CrmTasksPage(): ReactElement {
           {actionError}
         </p>
       ) : null}
+      <div className='mb-3 max-w-xs'>
+        <CrmSelectField
+          label={t('crm.tasks.activityTypeFilter')}
+          name='task-activity-type-filter'
+          value={activityTypeFilter}
+          onChange={setActivityTypeFilter}
+          options={activityTypeFilterOptions}
+        />
+      </div>
       <Tabs
         value={view}
         onValueChange={(next: string) => {
@@ -328,21 +313,17 @@ export default function CrmTasksPage(): ReactElement {
       </Tabs>
       {view === 'kanban' ? (
         <TasksKanban
-          rows={rows}
+          rows={filteredRows}
           loading={loading}
           companyNames={companyNames}
-          trackedSeconds={timeTotals}
           movingId={movingId}
           canMove={canEdit}
-          canTrackTime={canTrackTime}
-          formatDuration={formatDuration}
           onMove={(task, status) => void moveTask(task, status)}
           onView={setViewing}
           onEdit={startEdit}
-          onTrackTime={openTimeEntry}
         />
       ) : (
-        <DataTable columns={columns} data={rows} loading={loading} />
+        <DataTable columns={columns} data={filteredRows} loading={loading} />
       )}
       <CrmFormDialog
         open={open}
@@ -356,6 +337,13 @@ export default function CrmTasksPage(): ReactElement {
           required
           value={form.subject}
           onChange={set('subject')}
+        />
+        <CrmSelectField
+          label={t('crm.tasks.activityType')}
+          name='activityType'
+          value={form.activityType}
+          onChange={set('activityType')}
+          options={activityTypeOptions}
         />
         <CrmTextField
           label={t('crm.tasks.description')}
@@ -397,6 +385,10 @@ export default function CrmTasksPage(): ReactElement {
           viewing
             ? [
                 {
+                  label: t('crm.tasks.activityType'),
+                  value: t(`crm.tasks.activityTypes.${viewing.activityType ?? 'task'}`),
+                },
+                {
                   label: t('crm.tasks.status'),
                   value: t(`crm.status.${viewing.status}`),
                 },
@@ -436,6 +428,13 @@ export default function CrmTasksPage(): ReactElement {
           value={editForm.subject}
           onChange={setEdit('subject')}
         />
+        <CrmSelectField
+          label={t('crm.tasks.activityType')}
+          name='edit-activityType'
+          value={editForm.activityType}
+          onChange={setEdit('activityType')}
+          options={activityTypeOptions}
+        />
         <CrmTextField
           label={t('crm.tasks.description')}
           name='edit-description'
@@ -457,17 +456,6 @@ export default function CrmTasksPage(): ReactElement {
           options={statusOptions}
         />
       </CrmFormDialog>
-      <Outlet
-        context={
-          {
-            api,
-            tasks: rows,
-            loading,
-            timeTotals,
-            onSaved: refreshTimeTotals,
-          } satisfies TaskTimeEntryOutletContext
-        }
-      />
     </PageContainer>
   );
 }

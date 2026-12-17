@@ -3,7 +3,7 @@ import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Search } from 'lucide-react';
 import { useMemo, useState, type ReactElement } from 'react';
-import { useLocation, useNavigate, useOutlet } from 'react-router';
+import { useLocation, useNavigate, useOutlet, useSearchParams } from 'react-router';
 import { DataTable } from '#components/data-table';
 import { DatePicker } from '#components/date-picker';
 import { PageContainer } from '#components/page-container';
@@ -14,7 +14,6 @@ import { StatusBadge } from '#components/status-badge';
 import { Button } from '#components/ui/button';
 import { Label } from '#components/ui/label';
 import { Input } from '#components/ui/input';
-import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
 import {
   createCrmRecord,
   fireOpportunity,
@@ -57,6 +56,8 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const { session } = useAuthentication();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const view = searchParams.get('view') === 'list' ? 'list' : 'kanban';
   const { api, rows, loading, error, reload } =
     useCrmRows<CrmOpportunity>('crmOpportunities');
   const companies = useCrmRows<CrmCompany>('crmCompanies');
@@ -64,7 +65,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [view, setView] = useState<'list' | 'kanban'>('kanban');
   const [query, setQuery] = useState('');
   const [mineOnly, setMineOnly] = useState(false);
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -304,21 +304,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
           </Button>
         </div>
       </div>
-      <Tabs
-        value={view}
-        onValueChange={(next: string) => {
-          if (next === 'list' || next === 'kanban') setView(next);
-        }}
-      >
-        <TabsList>
-          <TabsTrigger value='list'>
-            {t('crm.opportunities.viewList')}
-          </TabsTrigger>
-          <TabsTrigger value='kanban'>
-            {t('crm.opportunities.viewKanban')}
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
       {view === 'kanban' ? (
         <OpportunitiesKanban
           rows={filteredRows}
