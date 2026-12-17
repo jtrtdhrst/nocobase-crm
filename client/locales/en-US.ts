@@ -511,7 +511,8 @@ const enUS = {
         verificationStatus: 'Verification',
       },
       myAlertsTitle: 'You have {{count}} deadlines needing attention',
-      myAlertsDescription: 'Overdue: {{overdue}} · Due soon: {{approaching}}',
+      myAlertsDescription:
+        'Overdue: {{overdue}} · Due soon: {{approaching}} · Other risks: {{other}}',
       openAtRisk: 'Open at-risk deadlines',
       calendar: {
         title: 'Deadline calendar',

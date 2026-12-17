@@ -13,11 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from '#components/ui/card';
-import type {
-  CrmLegalDeadline,
-  CrmLegalDeadlineRisk,
-  CrmLegalRiskSummary,
-} from './model.js';
+import type { CrmLegalDeadline, CrmLegalDeadlineRisk } from './model.js';
 import {
   atRiskDeadlines,
   dueDistanceLabel,
@@ -25,6 +21,7 @@ import {
   LEGAL_FULFILLMENT_STATUSES,
   RISK_FLAG_TONES,
   RISK_LEVEL_TONES,
+  summarizeDeadlineRisk,
 } from './legal-deadline-utils.js';
 
 /** The risk conditions of one deadline as badges, or nothing when it is safe. */
@@ -49,8 +46,6 @@ export function RiskFlags({
 export interface DeadlineRiskViewProps {
   /** The register rows after the page's filters. */
   readonly deadlines: readonly CrmLegalDeadline[];
-  /** Counts over the whole visible register, from the list endpoint. */
-  readonly summary?: CrmLegalRiskSummary;
   readonly caseLabel: (caseId: string) => string;
   readonly responsibleName: (userId: string) => string;
   readonly locale: string;
@@ -68,7 +63,6 @@ export interface DeadlineRiskViewProps {
  */
 export function DeadlineRiskView({
   deadlines,
-  summary,
   caseLabel,
   responsibleName,
   locale,
@@ -79,36 +73,39 @@ export function DeadlineRiskView({
 }: DeadlineRiskViewProps): ReactElement {
   const { t } = useTranslation();
   const rows = useMemo(() => atRiskDeadlines(deadlines), [deadlines]);
+  // Counted from the same filtered rows as the table, so a filter never leaves
+  // the indicators describing a different set of deadlines.
+  const summary = useMemo(() => summarizeDeadlineRisk(deadlines), [deadlines]);
   const metrics = [
     {
       key: 'atRisk',
       label: t('crm.legalDeadlines.riskAtRisk'),
-      value: summary?.atRisk ?? 0,
+      value: summary.atRisk ?? 0,
     },
     {
       key: 'overdue',
       label: t('crm.legalRisk.overdue'),
-      value: summary?.flags.overdue ?? 0,
+      value: summary.flags.overdue ?? 0,
     },
     {
       key: 'approaching',
       label: t('crm.legalRisk.approaching'),
-      value: summary?.flags.approaching ?? 0,
+      value: summary.flags.approaching ?? 0,
     },
     {
       key: 'unfulfilled',
       label: t('crm.legalRisk.unfulfilled'),
-      value: summary?.flags.unfulfilled ?? 0,
+      value: summary.flags.unfulfilled ?? 0,
     },
     {
       key: 'missingVerification',
       label: t('crm.legalRisk.missingVerification'),
-      value: summary?.flags.missingVerification ?? 0,
+      value: summary.flags.missingVerification ?? 0,
     },
     {
       key: 'missingResponsible',
       label: t('crm.legalRisk.missingResponsible'),
-      value: summary?.flags.missingResponsible ?? 0,
+      value: summary.flags.missingResponsible ?? 0,
     },
   ];
   const columns = useMemo<ColumnDef<CrmLegalDeadline>[]>(
@@ -257,22 +254,22 @@ export function DeadlineRiskView({
         <BreakdownCard
           title={t('crm.legalDeadlines.statusBreakdown')}
           description={t('crm.legalDeadlines.statusBreakdownHint')}
-          total={summary?.total ?? 0}
+          total={summary.total ?? 0}
           entries={LEGAL_FULFILLMENT_STATUSES.map((status) => ({
             key: status,
             label: t(`crm.fulfillmentStatus.${status}`),
-            count: summary?.byFulfillmentStatus[status] ?? 0,
+            count: summary.byFulfillmentStatus[status] ?? 0,
           }))}
         />
         <BreakdownCard
           title={t('crm.legalDeadlines.severityBreakdown')}
           description={t('crm.legalDeadlines.severityBreakdownHint')}
-          total={summary?.total ?? 0}
+          total={summary.total ?? 0}
           entries={(['critical', 'warning', 'attention', 'none'] as const).map(
             (level) => ({
               key: level,
               label: t(`crm.legalRiskLevel.${level}`),
-              count: summary?.byLevel[level] ?? 0,
+              count: summary.byLevel[level] ?? 0,
             }),
           )}
         />

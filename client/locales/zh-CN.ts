@@ -482,7 +482,8 @@ const zhCN: AppResource = {
         verificationStatus: '核实状态',
       },
       myAlertsTitle: '有 {{count}} 个期限需要你处理',
-      myAlertsDescription: '已逾期：{{overdue}} · 即将到期：{{approaching}}',
+      myAlertsDescription:
+        '已逾期：{{overdue}} · 即将到期：{{approaching}} · 其他风险：{{other}}',
       openAtRisk: '打开风险期限',
       calendar: {
         title: '期限日历',

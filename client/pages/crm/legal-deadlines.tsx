@@ -77,6 +77,7 @@ import {
   LEGAL_VERIFICATION_STATUSES,
   localDueAt,
   myAtRiskDeadlines,
+  riskCounts,
   RISK_LEVEL_TONES,
 } from './legal-deadline-utils.js';
 
@@ -439,7 +440,6 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
   const {
     deadlines,
     cases,
-    risk: riskSummary,
     loading: registerLoading,
     error: registerError,
     reload: reloadRegister,
@@ -524,9 +524,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
     () => myAtRiskDeadlines(deadlines, currentUserId),
     [deadlines, currentUserId],
   );
-  const myOverdue = myAtRisk.filter((row) =>
-    row.risk?.flags.includes('overdue'),
-  ).length;
+  const myCounts = useMemo(() => riskCounts(myAtRisk), [myAtRisk]);
 
   const loadHistory = useCallback(
     async (id: string): Promise<void> => {
@@ -1013,17 +1011,18 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
           {actionError}
         </p>
       ) : null}
-      {!registerLoading && myAtRisk.length > 0 ? (
+      {!registerLoading && myCounts.total > 0 ? (
         <Alert>
           <TriangleAlertIcon />
           <AlertTitle>
-            {t('crm.legalDeadlines.myAlertsTitle', { count: myAtRisk.length })}
+            {t('crm.legalDeadlines.myAlertsTitle', { count: myCounts.total })}
           </AlertTitle>
           <AlertDescription className='flex flex-wrap items-center gap-2'>
             <span>
               {t('crm.legalDeadlines.myAlertsDescription', {
-                overdue: myOverdue,
-                approaching: myAtRisk.length - myOverdue,
+                overdue: myCounts.overdue,
+                approaching: myCounts.approaching,
+                other: myCounts.other,
               })}
             </span>
             <Button
@@ -1134,7 +1133,6 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
           <div className='flex flex-wrap items-end gap-3'>{filterControls}</div>
           <DeadlineRiskView
             deadlines={filtered}
-            summary={riskSummary}
             caseLabel={caseLabel}
             responsibleName={personLabel}
             locale={locale}

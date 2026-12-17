@@ -18,6 +18,33 @@ async function screenshot(page: import('@playwright/test').Page, name: string) {
   });
 }
 
+/** The reminder's numbers, read from the alert the responsible person sees. */
+async function reminderCounts(page: import('@playwright/test').Page) {
+  const title = await page
+    .getByText(/You have \d+ deadlines needing attention/)
+    .innerText();
+  const detail = await page
+    .getByText(/Overdue: \d+ · Due soon: \d+ · Other risks: \d+/)
+    .innerText();
+  const number = (text: string, pattern: RegExp) =>
+    Number(pattern.exec(text)?.[1] ?? 0);
+  return {
+    total: number(title, /You have (\d+)/),
+    overdue: number(detail, /Overdue: (\d+)/),
+    approaching: number(detail, /Due soon: (\d+)/),
+    other: number(detail, /Other risks: (\d+)/),
+  };
+}
+
+/** The "At risk" indicator card's number on the at-risk tab. */
+function atRiskIndicator(page: import('@playwright/test').Page) {
+  return page
+    .locator('[data-slot="card"]')
+    .filter({ hasText: 'At risk' })
+    .first()
+    .locator('[data-slot="card-title"]');
+}
+
 interface ApiAnswer {
   status: number;
   body: { data?: Record<string, unknown> };
@@ -131,6 +158,7 @@ test('flags at-risk deadlines, controls fulfillment and clears the flags', async
         );
       return {
         userId,
+        caseId,
         caseStatus: legalCase.status,
         overdueId: id(overdue),
         approachingId: id(approaching),
@@ -172,12 +200,62 @@ test('flags at-risk deadlines, controls fulfillment and clears the flags', async
   await search.fill(overdueTitle);
   await expect(row(overdueTitle)).toContainText('Critical');
   await expect(row(overdueTitle)).toContainText('Overdue');
+  await expect(row(approachingTitle)).toBeHidden();
   await search.fill(approachingTitle);
   await expect(row(approachingTitle)).toContainText('Due soon');
+  await expect(row(overdueTitle)).toBeHidden();
   await search.fill('');
   await expect(
     page.getByText(/You have \d+ deadlines needing attention/),
   ).toBeVisible();
+  const reminderBefore = await reminderCounts(page);
+
+  // A far deadline that is only unverified is at risk, but it is not due soon:
+  // the reminder counts it as another risk instead of inflating "Due soon".
+  const unverifiedTitle = `Unverified obligation ${stamp}`;
+  const created = await page.evaluate(
+    async ({ appRoot, caseId, userId, title, stamp }) => {
+      const response = await fetch(
+        new URL('api/crmLegalDeadlines/create', appRoot),
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'Idempotency-Key': `${stamp}.unverified`,
+          },
+          body: JSON.stringify({
+            title,
+            type: 'court_procedural',
+            caseId,
+            dueAt: new Date(
+              Date.now() + 30 * 24 * 60 * 60 * 1000,
+            ).toISOString(),
+            responsibleId: userId,
+            verificationStatus: 'unverified',
+            fulfillmentStatus: 'open',
+          }),
+        },
+      );
+      return response.status;
+    },
+    {
+      appRoot,
+      caseId: seeded.caseId,
+      userId: seeded.userId,
+      title: unverifiedTitle,
+      stamp,
+    },
+  );
+  expect(created).toBe(200);
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { name: 'Legal deadlines' }),
+  ).toBeVisible({ timeout: 120_000 });
+  const reminderAfter = await reminderCounts(page);
+  expect(reminderAfter.total).toBe(reminderBefore.total + 1);
+  expect(reminderAfter.overdue).toBe(reminderBefore.overdue);
+  expect(reminderAfter.approaching).toBe(reminderBefore.approaching);
+  expect(reminderAfter.other).toBe(reminderBefore.other + 1);
   await screenshot(page, 'legal-risk-list-and-reminder.png');
 
   // The at-risk dashboard breaks the register down and lists only flagged rows.
@@ -197,16 +275,22 @@ test('flags at-risk deadlines, controls fulfillment and clears the flags', async
   await page.getByRole('tab', { name: 'List' }).click();
   await search.fill(unassignedTitle);
   await expect(row(unassignedTitle)).toBeVisible();
+  await expect(row(overdueTitle)).toBeHidden();
   await page.getByRole('tab', { name: 'At risk' }).click();
   await expect(row(unassignedTitle)).toContainText('No responsible person');
+  await expect(atRiskIndicator(page)).toHaveText('1');
+  await screenshot(page, 'legal-risk-filtered-indicator.png');
   await page.getByRole('tab', { name: 'List' }).click();
   await search.fill(safeTitle);
   await expect(row(safeTitle)).toBeVisible();
+  await expect(row(overdueTitle)).toBeHidden();
   await page.getByRole('tab', { name: 'At risk' }).click();
   await expect(page.getByText('No deadline is at risk.')).toBeVisible();
+  await expect(atRiskIndicator(page)).toHaveText('0');
   await page.getByRole('tab', { name: 'List' }).click();
   await search.fill(overdueTitle);
   await expect(row(overdueTitle)).toBeVisible();
+  await expect(row(safeTitle)).toBeHidden();
   await page.getByRole('tab', { name: 'At risk' }).click();
 
   // Fulfilling the overdue obligation records history and clears its flags.

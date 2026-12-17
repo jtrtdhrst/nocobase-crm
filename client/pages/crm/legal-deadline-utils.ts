@@ -2,7 +2,9 @@ import {
   dateToDateOnly,
   parseDateOnly,
   type CrmLegalDeadline,
+  type CrmLegalRiskFlag,
   type CrmLegalRiskLevel,
+  type CrmLegalRiskSummary,
 } from './model.js';
 
 /** The legal deadline types, in the order the register offers them. */
@@ -247,4 +249,81 @@ export function dueDistanceLabel(
     return format.format(Math.trunc(milliseconds / hour), 'hour');
   }
   return format.format(Math.trunc(milliseconds / day), 'day');
+}
+
+/** The at-risk deadlines of one person, split by why they are urgent. */
+export interface DeadlineRiskCounts {
+  readonly total: number;
+  readonly overdue: number;
+  readonly approaching: number;
+  /**
+   * At risk for another reason than the due date - missing verification,
+   * missing responsible person or an unfulfilled obligation - so they are
+   * never reported as due soon.
+   */
+  readonly other: number;
+}
+
+/** Splits at-risk deadlines into overdue, due soon and everything else. */
+export function riskCounts(
+  rows: readonly CrmLegalDeadline[],
+): DeadlineRiskCounts {
+  let overdue = 0;
+  let approaching = 0;
+  for (const row of rows) {
+    const flags = row.risk?.flags ?? [];
+    // Overdue and approaching are exclusive: a past due date is overdue.
+    if (flags.includes('overdue')) overdue += 1;
+    else if (flags.includes('approaching')) approaching += 1;
+  }
+  return {
+    total: rows.length,
+    overdue,
+    approaching,
+    other: rows.length - overdue - approaching,
+  };
+}
+
+/**
+ * The register counts for exactly the rows given, so the at-risk indicators
+ * and breakdowns always describe the same rows as the table below them. The
+ * server returns the same shape for the whole register.
+ */
+export function summarizeDeadlineRisk(
+  rows: readonly CrmLegalDeadline[],
+): CrmLegalRiskSummary {
+  const flags: Record<CrmLegalRiskFlag, number> = {
+    overdue: 0,
+    approaching: 0,
+    unfulfilled: 0,
+    missingVerification: 0,
+    missingResponsible: 0,
+  };
+  const byLevel: Record<CrmLegalRiskLevel, number> = {
+    none: 0,
+    attention: 0,
+    warning: 0,
+    critical: 0,
+  };
+  const byFulfillmentStatus: Record<string, number> = {};
+  let fulfilled = 0;
+  for (const row of rows) {
+    const level = riskLevelOf(row);
+    for (const flag of row.risk?.flags ?? []) flags[flag] += 1;
+    byLevel[level] += 1;
+    byFulfillmentStatus[row.fulfillmentStatus] =
+      (byFulfillmentStatus[row.fulfillmentStatus] ?? 0) + 1;
+    if (row.fulfillmentStatus === 'fulfilled') fulfilled += 1;
+  }
+  return {
+    total: rows.length,
+    atRisk: rows.length - byLevel.none,
+    critical: byLevel.critical,
+    warning: byLevel.warning,
+    attention: byLevel.attention,
+    fulfilled,
+    flags,
+    byLevel,
+    byFulfillmentStatus,
+  };
 }

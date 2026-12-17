@@ -6,7 +6,6 @@ import { DeadlineRiskView } from '../../client/pages/crm/legal-deadline-risk.js'
 import type {
   CrmLegalDeadline,
   CrmLegalDeadlineRisk,
-  CrmLegalRiskSummary,
 } from '../../client/pages/crm/model.js';
 import enUS from '../../client/locales/en-US.js';
 
@@ -39,24 +38,6 @@ function deadline(
     ...overrides,
   };
 }
-
-const summary: CrmLegalRiskSummary = {
-  total: 3,
-  atRisk: 2,
-  critical: 1,
-  warning: 1,
-  attention: 0,
-  fulfilled: 0,
-  flags: {
-    overdue: 1,
-    approaching: 1,
-    unfulfilled: 1,
-    missingVerification: 1,
-    missingResponsible: 0,
-  },
-  byLevel: { none: 1, attention: 0, warning: 1, critical: 1 },
-  byFulfillmentStatus: { open: 2, fulfilled: 1 },
-};
 
 const rows = [
   deadline('overdue', 'Overdue reply', '2026-12-16T09:00:00.000Z', {
@@ -91,7 +72,6 @@ describe('DeadlineRiskView', () => {
     await renderWithApp(
       <DeadlineRiskView
         deadlines={rows}
-        summary={summary}
         caseLabel={(id) => `Case ${id}`}
         responsibleName={(id) => `Person ${id}`}
         locale='en-US'
@@ -103,7 +83,7 @@ describe('DeadlineRiskView', () => {
       { namespace, namespaces },
     );
 
-    // The register indicators come from the summary.
+    // The indicators are counted from the listed rows.
     for (const label of [
       'At risk',
       'Overdue',
@@ -140,7 +120,6 @@ describe('DeadlineRiskView', () => {
     await renderWithApp(
       <DeadlineRiskView
         deadlines={rows}
-        summary={summary}
         caseLabel={(id) => `Case ${id}`}
         responsibleName={(id) => `Person ${id}`}
         locale='en-US'

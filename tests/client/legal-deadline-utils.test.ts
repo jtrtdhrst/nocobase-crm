@@ -11,6 +11,8 @@ import {
   localDueAt,
   markedDays,
   myAtRiskDeadlines,
+  riskCounts,
+  summarizeDeadlineRisk,
 } from '../../client/pages/crm/legal-deadline-utils.js';
 import type {
   CrmLegalDeadline,
@@ -208,5 +210,59 @@ describe('legal deadline risk helpers', () => {
       'in 3 hours',
     );
     expect(dueDistanceLabel('not-a-date', now, 'en-US')).toBe('');
+  });
+});
+
+describe('legal deadline risk counts', () => {
+  it('reports non-due-soon risk as other, never as due soon', () => {
+    const rows = [
+      deadline('overdue', '2026-12-10T09:00:00.000Z', {
+        risk: risk('critical', ['overdue', 'missingVerification']),
+      }),
+      deadline('soon', '2026-12-19T09:00:00.000Z', {
+        risk: risk('warning', ['approaching']),
+      }),
+      deadline('unverified', '2027-01-20T09:00:00.000Z', {
+        risk: risk('attention', ['missingVerification']),
+      }),
+      deadline('unassigned', '2027-01-20T09:00:00.000Z', {
+        risk: risk('critical', ['missingResponsible']),
+      }),
+    ];
+    expect(riskCounts(rows)).toEqual({
+      total: 4,
+      overdue: 1,
+      approaching: 1,
+      other: 2,
+    });
+  });
+
+  it('summarizes exactly the rows it is given', () => {
+    const rows = [
+      deadline('critical', '2026-12-10T09:00:00.000Z', {
+        risk: risk('critical', ['overdue', 'unfulfilled']),
+        fulfillmentStatus: 'open',
+      }),
+      deadline('verified', '2027-01-20T09:00:00.000Z', {
+        risk: risk('none'),
+        verificationStatus: 'verified',
+        fulfillmentStatus: 'fulfilled',
+      }),
+    ];
+    expect(summarizeDeadlineRisk(rows)).toMatchObject({
+      total: 2,
+      atRisk: 1,
+      critical: 1,
+      fulfilled: 1,
+      flags: { overdue: 1, unfulfilled: 1 },
+      byLevel: { none: 1, critical: 1 },
+      byFulfillmentStatus: { open: 1, fulfilled: 1 },
+    });
+    // A filtered subset gets its own counts, not the register's.
+    expect(summarizeDeadlineRisk(rows.slice(1))).toMatchObject({
+      total: 1,
+      atRisk: 0,
+      byLevel: { none: 1 },
+    });
   });
 });
