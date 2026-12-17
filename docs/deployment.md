@@ -35,7 +35,7 @@ The archive is unencrypted and contains production data. Restrict its access and
 ## Release procedure
 
 1. Sign in to Studio and confirm the App, environment, repository, and commit. Install/authenticate `nb-studio` using Studio's **Use Studio in your agent** flow; do not invent an install token or app ID.
-2. Switch the Coolify app's git source to `https://github.com/jtrtdhrst/nocobase-crm` at the release tag (repository is public; dockerfile pack, port 13000, and health check unchanged) and trigger a rebuild. Keep the previous git source values for rollback.
+2. Switch the Coolify app's git source to `https://github.com/jtrtdhrst/nocobase-crm` at the release tag — set the app's `git_branch` to the new tag name and trigger a rebuild (repository is public; dockerfile pack, port 13000, and health check unchanged). Tags are immutable: every release gets a new `v*` tag; never move an existing one. Keep the previous git source values for rollback.
 3. Confirm the app-template version from `package.json`/the built `dist/package.json`; do not infer it from the internal `@nocobase/app-server` version.
 4. Create and verify a fresh online backup as above.
 5. Build the committed app source for the production platform:
@@ -65,6 +65,6 @@ The delivery pipeline is Issue → PR → CI → Review → Merge → Staging �
 
 - Pull requests to `main` require the green `Test and build CRM` check (ruleset `protect-main`, 0 approvals). Studio branch rules wake the Lead Agent on failed checks, advance on passed checks, and route conflicts to agent repair.
 - Push to `main` builds, tests, and deploys the exact commit to the Studio Test application (`crm`, environment `test`, public `/crm/`) when runtime files changed. Per-PR preview apps (`nocobase-crm-pr-<n>`) deploy from the generated preview workflow.
-- A release is a `v*` tag on a verified `main` commit plus the artifact built from the same SHA. Production deployment stays blocked until the Studio app/environment mapping to the Coolify runtime above is verified (release gate); after a real production deploy, record it in Studio.
+- A release is a `v*` tag on a verified `main` commit plus the artifact built from the same SHA. The production mapping above was verified and executed on 2026-12-15: Coolify deployment `feqfkjxuvc9k3av9j3cbue6y` finished healthy from tag `v1.1.0`, and Studio production mark `403335484014592` records archive release `98699fea-3f67-427e-9458-7b6f4a4ce3e5` (SHA `381dd8d8347e9b56eed5b4063ae2bc243987f9ab`). Each later release repeats steps 2 and 8 with a new `v*` tag: pushes to `main` deploy only to Test, never to production, and a tag alone deploys nothing until the Coolify app's `git_branch` is switched to it and rebuilt. The Releases hub tabs and this four-gate sequence are defined in [.agents/rules/execution-model.md](../.agents/rules/execution-model.md).
 
 Known execution defects fixed on 2026-12-15: preview workflow post-cache failure on unchanged PRs; duplicate-column crash of migration `202612140002` against declaratively synced databases (now idempotent); stale Lead Agent first-choice agent pointing at a disabled agent.

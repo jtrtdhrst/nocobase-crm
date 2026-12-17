@@ -15,13 +15,28 @@ The delivery pipeline is Issue → PR → CI → Review → Merge → Staging �
 | Lead Agent model routing | First-choice enabled agent, fallback after 120 s, delegation queue timeout 600 s | `nb-studio project-manager get/update` |
 | Runner diagnosis | `nocobase-runner status/logs --run <run-id>`; a stuck worker is stopped by server-side release, never by killing the worker process | WSL runner (`~/.local/bin/nocobase-runner`) |
 | Release | `v*` tag on a verified `main` commit and the artifact built from the same SHA (CI artifact `crm-test-<sha>`, retention 1 day, or local `pnpm build --target linux-x64 --node-version 24 --tar`) | git tags + GitHub Actions |
-| Production | Coolify app `nocobase-v3-beta` rebuilds from git source `https://github.com/jtrtdhrst/nocobase-crm` at the release tag (dockerfile build pack, port 13000, health check `/main/api/healthz`). After verification, record the deployed release with `nb-studio release mark-production`; recording marks the release as production in Studio and never deploys by itself | Coolify + `nb-studio release` |
+| Production | Coolify app `nocobase-v3-beta` builds git source `https://github.com/jtrtdhrst/nocobase-crm` at its configured `git_branch`, which carries the release tag name (currently `v1.1.0`; dockerfile build pack, port 13000, health check `/main/api/healthz`). A new release reaches production only when that value is switched to the new tag and a rebuild is triggered — pushes to `main` never deploy there by themselves. After verification, record the deployed archive release with `nb-studio release mark-production`; recording marks the release as production in Studio and never deploys by itself | Coolify + `nb-studio release` |
 
 ## Environments
 
 - `preview`: one app per pull request (`nocobase-crm-pr-<n>`).
 - `test` (staging): app `crm`, public path `/crm/` through the Cloudflare tunnel.
 - `production`: Coolify app `nocobase-v3-beta` (`qn1dpfiugjny1otkiubo7fiy`), external to Studio. No Studio production app/environment exists by design; the release record is the production mark on the deployed release, not a hosted app.
+
+## Releases hub: what the tabs count, and the production gate
+
+Studio's Releases hub (`nb-studio release hub-counts`, `release pipeline`) puts four stages side by side; a change appears in a later tab only after the earlier gate completes:
+
+| Hub tab | Counts | Advances only when |
+| --- | --- | --- |
+| Previews | Open pull requests with a preview app (`nocobase-crm-pr-<n>`, deleted once the PR is merged or closed) | A PR is opened. A preview proves nothing about staging or production |
+| Staging environments | Studio Test apps (`crm` in `test`, public path `/crm/`) | A push to `main` with runtime changes passes `Test and build CRM` and deploys the exact commit |
+| Releases | Tag versions on the confirmed release line (branch `main`, pattern `v*`) | A `v*` tag is placed on a verified `main` commit. A tag deploys nothing by itself |
+| Pending release | Two distinct lists the CLI reports separately: merged-PR tasks awaiting a tag (`studio deploys pending-version-tasks list`) and finished issues not in production (`release unreleased`) | A merged PR appears as a pending task and clears when its tag is placed; a finished issue clears only after `mark-production` |
+
+Production gate for any change, in order: (1) a human merges the PR to `main` — Studio agents never merge; (2) the `main` push deploys that SHA to Test; (3) a new `v*` tag on the verified `main` SHA creates the tag version; (4) Coolify: switch `nocobase-v3-beta` `git_branch` to the new tag, rebuild, verify (fresh backup, `/main/api/healthz`, login, representative routes), then `nb-studio release mark-production --project <id> --release <archive-release-id>`. Skipping any gate leaves production unchanged: an open PR is visible only under Previews, a merged-but-untagged PR only under Pending release, and a tagged-but-not-rebuilt release only under Releases.
+
+Verified state 2026-12-15: production mark `403335484014592` on archive release `98699fea-3f67-427e-9458-7b6f4a4ce3e5` (SHA `381dd8d8347e9b56eed5b4063ae2bc243987f9ab`, tag `v1.1.0`, Coolify deployment `feqfkjxuvc9k3av9j3cbue6y`); Test app `crm` runs the same SHA. PR #11 (`agent/PM-5`, Leads Inbox) was open with green checks and a live preview, so none of its files existed in `v1.1.0` — its absence from production was the gate working, not a deploy failure.
 
 ## Execution rules
 
@@ -41,3 +56,4 @@ The delivery pipeline is Issue → PR → CI → Review → Merge → Staging �
 - Stale Lead Agent first choice pointed at a disabled agent (2026-12-15); fixed with `nb-studio project-manager update` to enabled agents only. First choice and fallback must always be enabled agents.
 - Zombie runner run `403321221283840`: worker silent since 2026-12-15T13:49:11Z with an expired git credential. The native stop path is server-side release (precedent: run `403325528834050` released by the server).
 - Test database drift: the Test app schema reflects declarative sync from `build/pristine-template`, not the `main` migration history. Treat Test as a runtime environment, not as proof of migration history.
+- Git resource webhook unhealthy (verified 2026-12-15): `webhookHealthy: false`, no recorded deliveries; Studio polls the repository every 60 s (`pollSeconds: 60`) and state stays fresh through polling. Restore the connection webhook through the native GitHub connection settings when it is next touched; do not add a custom poller.
