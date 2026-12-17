@@ -341,7 +341,7 @@ const zhCN: AppResource = {
       legalDeadlines: {
         view: '查看法定期限及其案件。',
         create: '创建法定期限和案件。',
-        edit: '编辑法定期限。',
+        edit: '编辑法定期限并记录第二人确认。',
         delete: '删除法定期限。',
       },
     },
@@ -549,6 +549,26 @@ const zhCN: AppResource = {
       peopleUnavailable: '没有读取用户的权限时无法选择负责人。',
       verificationStatus: '核实状态',
       fulfillmentStatus: '状态',
+      critical: '关键期限',
+      criticalHint: '关键期限需要由负责人以外的人员确认后才能标记为已核实。',
+      criticalYes: '关键',
+      criticalNo: '普通',
+      verificationNeedsConfirmation:
+        '关键期限只有在第二人确认后才能标记为已核实。',
+      secondConfirmation: '第二人确认',
+      confirmedByAt: '{{person}} 于 {{date}}',
+      notConfirmed: '尚未确认',
+      confirmationOutcome: '确认结果',
+      confirmationNote: '确认备注',
+      confirm: '确认',
+      confirmTitle: '第二人确认',
+      confirmDescription:
+        '记录对“{{subject}}”的确认。负责人（{{responsible}}）不能确认自己的期限。',
+      confirmSelfDenied: '你是该期限的负责人，无法确认。',
+      confirmVerified: '该期限已核实，请先改回未核实再修改确认。',
+      confirmNotCritical: '只有关键期限需要第二人确认。',
+      confirmFailed: '确认保存失败，请重试。',
+      secondConfirmationRequired: '关键期限需要第二人确认后才能标记为已核实。',
       notes: '备注',
       titleField: '标题',
       viewList: '列表',
@@ -586,6 +606,10 @@ const zhCN: AppResource = {
     verificationStatus: {
       unverified: '未核实',
       verified: '已核实',
+    },
+    confirmationOutcome: {
+      confirmed: '已确认',
+      rejected: '已拒绝',
     },
     fulfillmentStatus: {
       open: '待处理',
