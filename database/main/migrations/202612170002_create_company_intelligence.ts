@@ -72,9 +72,8 @@ const migration: MigrationDefinition = defineMigration({
         references: { collection: 'crmCompanies', fields: ['id'] },
         name: 'fk_crm_company_financial_snapshots_company',
       });
-      c.index(['companyId', 'financialYear'], {
-        name: 'ix_crm_company_financial_snapshots_company_year',
-      });
+      c.index('companyId', { name: 'ix_crm_company_financial_snapshots_company' });
+      c.index('financialYear', { name: 'ix_crm_company_financial_snapshots_year' });
     });
 
     await builder.createCollection('crmCompanyProcurementEvents', (c) => {
@@ -105,9 +104,8 @@ const migration: MigrationDefinition = defineMigration({
       c.unique(['source', 'noticeId', 'companyId', 'companyRole'], {
         name: 'uq_crm_company_procurement_events_notice_company_role',
       });
-      c.index(['companyId', 'publishedAt'], {
-        name: 'ix_crm_company_procurement_events_company_date',
-      });
+      c.index('companyId', { name: 'ix_crm_company_procurement_events_company' });
+      c.index('publishedAt', { name: 'ix_crm_company_procurement_events_date' });
       c.index('supplierNip', { name: 'ix_crm_company_procurement_events_supplier_nip' });
     });
   },
