@@ -32,6 +32,10 @@ Kolekcja `crmContactPrivateData`:
 
 Dostęp człowieka wymaga równocześnie uprawnienia do konkretnego kontaktu (`crm.contacts/view` lub `crm.contacts/edit`) i uprawnienia `crmContactPrivateData.access/read` albo `configure`. Odszyfrowanie odbywa się wyłącznie po stronie serwera. Każdy odczyt, zapis, nieudane odszyfrowanie i rotacja klucza zapisują zdarzenie audytowe bez wartości PII.
 
+## Istniejące dane rejestrowe firmy
+
+W tej wersji istniejące pola `crmCompanies.nip`, `regon` i `krs` pozostają w dotychczasowych kolumnach, ponieważ są używane przez rejestry i procesy weryfikacji firmy. Nie są przenoszone do PII Vault ani szyfrowane w spoczynku. AI Privacy Guard nie udostępnia ich domyślnie, a pola `nip` i `regon` są dodatkowo bezwarunkowo blokowane przez regułę nazwy pola. Oznacza to, że numer NIP jednoosobowej działalności nie jest w tej wersji zaszyfrowany w bazie, mimo że nie powinien trafić do narzędzi AI.
+
 ## Pozostałe standardowe pola kontaktu
 
 Dotychczasowe `crmContacts.firstName`, `lastName`, `email` i `phone` pozostają w głównej kartotece CRM, ponieważ obecny interfejs, korespondencja i powiązania kontaktów z nich korzystają. Nie są jednak przekazywane modelom:
