@@ -4,22 +4,23 @@ Ten moduł rozszerza istniejący rekord `crmCompanies`. Nie tworzy drugiej bazy 
 
 ## Pola profilu firmy
 
-| Etykieta w CRM | Klucz techniczny | Źródło / sposób uzupełniania |
-|---|---|---|
-| Nazwa prawna | `legalName` | KRS / CEIDG / REGON |
-| Nazwa handlowa | `tradingName` | CEIDG / źródła firmowe |
-| Status działalności | `businessStatus` | CEIDG / KRS / REGON |
-| Data rozpoczęcia działalności | `businessStartDate` | CEIDG / REGON |
-| Data zakończenia działalności | `businessEndDate` | CEIDG / REGON |
-| Główny kod PKD | `primaryPkdCode` | CEIDG / REGON |
-| Pozostałe kody PKD | `pkdCodes` | CEIDG / REGON |
-| Adresy wykonywania działalności | `activityAddresses` | CEIDG / REGON |
+| Etykieta w CRM                  | Klucz techniczny    | Źródło / sposób uzupełniania |
+| ------------------------------- | ------------------- | ---------------------------- |
+| Nazwa prawna                    | `legalName`         | KRS / CEIDG / REGON          |
+| Nazwa handlowa                  | `tradingName`       | CEIDG / źródła firmowe       |
+| Status działalności             | `businessStatus`    | CEIDG / KRS / REGON          |
+| Data rozpoczęcia działalności   | `businessStartDate` | CEIDG / REGON                |
+| Data zakończenia działalności   | `businessEndDate`   | CEIDG / REGON                |
+| Główny kod PKD                  | `primaryPkdCode`    | CEIDG / REGON                |
+| Pozostałe kody PKD              | `pkdCodes`          | CEIDG / REGON                |
+| Adresy wykonywania działalności | `activityAddresses` | CEIDG / REGON                |
 
 Istniejące pola `name`, `nip`, `regon`, `krs`, `legalForm`, `vatStatus`, `workingAddress` i `residenceAddress` pozostają bez zmian. Klucze techniczne są w stylu camelCase używanym w tym repozytorium; etykiety widoczne w polskim interfejsie są po polsku.
 
 ## Nowe kolekcje
 
 ### `crmCompanySourceSyncs` — status synchronizacji źródeł
+
 - `companyId`: firma w CRM.
 - `source`: `ceidg`, `regon`, `crbr`, `wl`, `vies`, `ted`, `bzp`, `rdf`.
 - `status`, `lastAttemptAt`, `lastSuccessAt`, `nextSyncAt`.
@@ -28,6 +29,7 @@ Istniejące pola `name`, `nip`, `regon`, `krs`, `legalForm`, `vatStatus`, `worki
 Nie zapisujemy pełnych surowych odpowiedzi API ani tokenów. Błędy przechowujemy jako kody techniczne bez treści odpowiedzi.
 
 ### `crmCompanyFinancialSnapshots` — dane finansowe
+
 - Rok obrotowy, typ sprawozdania, okres sprawozdawczy.
 - Przychody, wynik operacyjny, wynik netto.
 - Aktywa, zobowiązania, kapitał własny, środki pieniężne.
@@ -36,6 +38,7 @@ Nie zapisujemy pełnych surowych odpowiedzi API ani tokenów. Błędy przechowuj
 Kwoty są liczbami całkowitymi w najmniejszych jednostkach waluty (np. grosze), aby uniknąć błędów zmiennoprzecinkowych. RDF jest źródłem dokumentów; moduł nie zakłada istnienia publicznego API RDF do masowego pobierania.
 
 ### `crmCompanyProcurementEvents` — przetargi i kontrakty
+
 - Źródło `ted` / `bzp`, identyfikator ogłoszenia i rola firmy.
 - Przedmiot zamówienia, zamawiający, dostawca, NIP-y, kody CPV.
 - Szacowana wartość, wartość kontraktu, waluta.

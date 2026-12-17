@@ -46,7 +46,9 @@ export default function CrmCompaniesPage(): ReactElement {
   const lookupSeq = useRef(0);
   const [lookupStatus, setLookupStatus] = useState<string | null>(null);
   const editedFields = useRef<Set<string>>(new Set());
-  const [vatPreview, setVatPreview] = useState<Array<{ field: string; old: string; new: string }>>([]);
+  const [vatPreview, setVatPreview] = useState<
+    Array<{ field: string; old: string; new: string }>
+  >([]);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const set =
@@ -142,7 +144,11 @@ export default function CrmCompaniesPage(): ReactElement {
     },
   ];
 
-  const lookupVat = async (nip: string, currentValues: typeof EMPTY, setter: (patch: Partial<typeof EMPTY>) => void): Promise<void> => {
+  const lookupVat = async (
+    nip: string,
+    currentValues: typeof EMPTY,
+    setter: (patch: Partial<typeof EMPTY>) => void,
+  ): Promise<void> => {
     const normalized = nip.replace(/[\s-]/g, '');
     if (!/^[0-9]{10}$/.test(normalized)) {
       setLookupStatus(t('crm.companies.vatInvalidNip'));
@@ -160,7 +166,7 @@ export default function CrmCompaniesPage(): ReactElement {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nip: normalized }),
       });
-      const data = (body)?.data ?? {};
+      const data = body?.data ?? {};
       if (seq !== lookupSeq.current) return;
       const patch: Partial<typeof EMPTY> = {
         name: (data.name as string) ?? '',
@@ -363,12 +369,42 @@ export default function CrmCompaniesPage(): ReactElement {
           value={form.legalForm}
           onChange={set('legalForm')}
         />
-        <CrmTextField label={t('crm.companies.legalName')} name='legalName' value={form.legalName} onChange={set('legalName')} />
-        <CrmTextField label={t('crm.companies.tradingName')} name='tradingName' value={form.tradingName} onChange={set('tradingName')} />
-        <CrmTextField label={t('crm.companies.businessStatus')} name='businessStatus' value={form.businessStatus} onChange={set('businessStatus')} />
-        <CrmTextField label={t('crm.companies.businessStartDate')} name='businessStartDate' value={form.businessStartDate} onChange={set('businessStartDate')} />
-        <CrmTextField label={t('crm.companies.businessEndDate')} name='businessEndDate' value={form.businessEndDate} onChange={set('businessEndDate')} />
-        <CrmTextField label={t('crm.companies.primaryPkdCode')} name='primaryPkdCode' value={form.primaryPkdCode} onChange={set('primaryPkdCode')} />
+        <CrmTextField
+          label={t('crm.companies.legalName')}
+          name='legalName'
+          value={form.legalName}
+          onChange={set('legalName')}
+        />
+        <CrmTextField
+          label={t('crm.companies.tradingName')}
+          name='tradingName'
+          value={form.tradingName}
+          onChange={set('tradingName')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessStatus')}
+          name='businessStatus'
+          value={form.businessStatus}
+          onChange={set('businessStatus')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessStartDate')}
+          name='businessStartDate'
+          value={form.businessStartDate}
+          onChange={set('businessStartDate')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessEndDate')}
+          name='businessEndDate'
+          value={form.businessEndDate}
+          onChange={set('businessEndDate')}
+        />
+        <CrmTextField
+          label={t('crm.companies.primaryPkdCode')}
+          name='primaryPkdCode'
+          value={form.primaryPkdCode}
+          onChange={set('primaryPkdCode')}
+        />
       </CrmFormDialog>
       <CrmDetailDialog
         open={viewing !== null}
@@ -402,12 +438,30 @@ export default function CrmCompaniesPage(): ReactElement {
                   label: t('crm.companies.legalForm'),
                   value: viewing.legalForm ?? '',
                 },
-                { label: t('crm.companies.legalName'), value: viewing.legalName ?? '' },
-                { label: t('crm.companies.tradingName'), value: viewing.tradingName ?? '' },
-                { label: t('crm.companies.businessStatus'), value: viewing.businessStatus ?? '' },
-                { label: t('crm.companies.businessStartDate'), value: viewing.businessStartDate ?? '' },
-                { label: t('crm.companies.businessEndDate'), value: viewing.businessEndDate ?? '' },
-                { label: t('crm.companies.primaryPkdCode'), value: viewing.primaryPkdCode ?? '' },
+                {
+                  label: t('crm.companies.legalName'),
+                  value: viewing.legalName ?? '',
+                },
+                {
+                  label: t('crm.companies.tradingName'),
+                  value: viewing.tradingName ?? '',
+                },
+                {
+                  label: t('crm.companies.businessStatus'),
+                  value: viewing.businessStatus ?? '',
+                },
+                {
+                  label: t('crm.companies.businessStartDate'),
+                  value: viewing.businessStartDate ?? '',
+                },
+                {
+                  label: t('crm.companies.businessEndDate'),
+                  value: viewing.businessEndDate ?? '',
+                },
+                {
+                  label: t('crm.companies.primaryPkdCode'),
+                  value: viewing.primaryPkdCode ?? '',
+                },
                 {
                   label: t('crm.companies.vatStatus'),
                   value: viewing.vatStatus ?? '',
@@ -560,12 +614,42 @@ export default function CrmCompaniesPage(): ReactElement {
           value={editForm.legalForm}
           onChange={setEdit('legalForm')}
         />
-        <CrmTextField label={t('crm.companies.legalName')} name='edit-legalName' value={editForm.legalName} onChange={setEdit('legalName')} />
-        <CrmTextField label={t('crm.companies.tradingName')} name='edit-tradingName' value={editForm.tradingName} onChange={setEdit('tradingName')} />
-        <CrmTextField label={t('crm.companies.businessStatus')} name='edit-businessStatus' value={editForm.businessStatus} onChange={setEdit('businessStatus')} />
-        <CrmTextField label={t('crm.companies.businessStartDate')} name='edit-businessStartDate' value={editForm.businessStartDate} onChange={setEdit('businessStartDate')} />
-        <CrmTextField label={t('crm.companies.businessEndDate')} name='edit-businessEndDate' value={editForm.businessEndDate} onChange={setEdit('businessEndDate')} />
-        <CrmTextField label={t('crm.companies.primaryPkdCode')} name='edit-primaryPkdCode' value={editForm.primaryPkdCode} onChange={setEdit('primaryPkdCode')} />
+        <CrmTextField
+          label={t('crm.companies.legalName')}
+          name='edit-legalName'
+          value={editForm.legalName}
+          onChange={setEdit('legalName')}
+        />
+        <CrmTextField
+          label={t('crm.companies.tradingName')}
+          name='edit-tradingName'
+          value={editForm.tradingName}
+          onChange={setEdit('tradingName')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessStatus')}
+          name='edit-businessStatus'
+          value={editForm.businessStatus}
+          onChange={setEdit('businessStatus')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessStartDate')}
+          name='edit-businessStartDate'
+          value={editForm.businessStartDate}
+          onChange={setEdit('businessStartDate')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessEndDate')}
+          name='edit-businessEndDate'
+          value={editForm.businessEndDate}
+          onChange={setEdit('businessEndDate')}
+        />
+        <CrmTextField
+          label={t('crm.companies.primaryPkdCode')}
+          name='edit-primaryPkdCode'
+          value={editForm.primaryPkdCode}
+          onChange={setEdit('primaryPkdCode')}
+        />
       </CrmFormDialog>
     </PageContainer>
   );

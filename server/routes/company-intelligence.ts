@@ -56,16 +56,18 @@ export default defineApiRoutes(async (app: Application) => {
         action: 'view',
       });
       const policies = decision.conditions?.database as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       if (decision.effect === 'deny' || !policies?.crmCompanies) {
-        throw new AuthorizationDeniedError(decision as never);
+        throw new AuthorizationDeniedError(decision);
       }
 
       const visibleCompany = await database
         .repository('crmCompanies')
         .withPolicy(policies.crmCompanies as never)
-        .findOne({ filter: { id }, fields: ['id', 'name'] });
+        .findOne({
+          filter: { id },
+          select: (select) => select.fields('id', 'name'),
+        });
 
       if (!visibleCompany) {
         throw new ApiError({

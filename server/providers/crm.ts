@@ -47,9 +47,12 @@ const COLLECTIONS = [
   { name: 'crmTasks', title: 'Tasks' },
   { name: 'crmTaskTimeEntries', title: 'Task time entries' },
   { name: 'crmLegalCases', title: 'Legal cases' },
-  { name: 'crmLegalDeadlines', title: 'Terminy prawne' },
+  { name: 'crmLegalDeadlines', title: 'Legal deadlines' },
   { name: 'crmCompanySourceSyncs', title: 'Synchronizacje źródeł firm' },
-  { name: 'crmCompanyFinancialSnapshots', title: 'Sprawozdania finansowe firm' },
+  {
+    name: 'crmCompanyFinancialSnapshots',
+    title: 'Sprawozdania finansowe firm',
+  },
   { name: 'crmCompanyProcurementEvents', title: 'Przetargi i kontrakty firm' },
 ] as const;
 
