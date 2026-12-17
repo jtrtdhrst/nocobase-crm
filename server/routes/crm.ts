@@ -2296,6 +2296,7 @@ export default defineApiRoutes(async (app: Application) => {
           }),
         ),
       }),
+      'This endpoint serves the signed-in deadline page; no agent action is registered for legal deadlines, so Agent reads are not offered.',
     ),
     async (c) => {
       const { policies } = await requirePolicies(
@@ -2339,6 +2340,7 @@ export default defineApiRoutes(async (app: Application) => {
           }),
         ),
       }),
+      'This endpoint supplies related-record choices for the signed-in deadline form; no agent action is registered for legal deadlines.',
     ),
     async (c) => {
       const { policies } = await requirePolicies(
