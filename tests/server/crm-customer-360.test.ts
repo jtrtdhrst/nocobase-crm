@@ -26,6 +26,19 @@ const json = (body: unknown, key = idempotencyKey()) => ({
   },
   body: JSON.stringify(body),
 });
+const patch = (body: unknown, key = idempotencyKey()) => ({
+  method: 'PATCH',
+  headers: {
+    'content-type': 'application/json',
+    origin: 'http://localhost',
+    'Idempotency-Key': key,
+  },
+  body: JSON.stringify(body),
+});
+const remove = () => ({
+  method: 'DELETE',
+  headers: { origin: 'http://localhost' },
+});
 
 type Session = Awaited<ReturnType<typeof signIn>>;
 
@@ -222,6 +235,96 @@ test('Customer 360 shows every relationship area of one Client Identity and its 
     }),
   );
   expect(crossLinked.status).toBe(403);
+
+  // A note update revalidates the references it points at, like create does.
+  const otherContactId = await createdId(admin, '/crmContacts/create', {
+    companyId: otherCompanyId,
+    firstName: 'Other',
+    lastName: 'Person',
+  });
+  const movedMatter = await admin.fetch(
+    `/crmCustomers/company/${companyId}/notes/${noteId}`,
+    patch({ matterId: otherMatterId }),
+  );
+  expect(movedMatter.status).toBe(403);
+  const movedContact = await admin.fetch(
+    `/crmCustomers/company/${companyId}/notes/${noteId}`,
+    patch({ contactId: otherContactId }),
+  );
+  expect(movedContact.status).toBe(403);
+
+  // The email rule also holds for the values a patch leaves in place.
+  const emailWithoutAddress = await admin.fetch(
+    `/crmCustomers/company/${companyId}/notes/${noteId}`,
+    patch({ kind: 'email' }),
+  );
+  expect(emailWithoutAddress.status).toBe(400);
+  const addressWithoutEmail = await admin.fetch(
+    `/crmCustomers/company/${companyId}/notes/${noteId}`,
+    patch({ address: 'reply@customer360.test' }),
+  );
+  expect(addressWithoutEmail.status).toBe(400);
+  const validEmail = await admin.fetch(
+    `/crmCustomers/company/${companyId}/notes/${noteId}`,
+    patch({ kind: 'email', address: 'reply@customer360.test' }),
+  );
+  expect(validEmail.status).toBe(200);
+  const clearedAddress = await admin.fetch(
+    `/crmCustomers/company/${companyId}/notes/${noteId}`,
+    patch({ kind: 'decision', address: '' }),
+  );
+  expect(clearedAddress.status).toBe(200);
+
+  // A company-level note and matter are managed from the contact profile of
+  // that company; another contact's note is not.
+  const companyNoteId = await createdId(
+    admin,
+    `/crmCustomers/company/${companyId}/notes`,
+    {
+      kind: 'note',
+      title: 'Company-level note',
+      occurredAt: '2026-12-17T11:00:00.000Z',
+    },
+  );
+  const companyNoteFromContact = await admin.fetch(
+    `/crmCustomers/contact/${contactId}/notes/${companyNoteId}`,
+    patch({ title: 'Company-level note edited from the person' }),
+  );
+  expect(companyNoteFromContact.status).toBe(200);
+  const matterFromContact = await admin.fetch(
+    `/crmCustomers/contact/${contactId}/matters/${matterId}`,
+    patch({ title: 'Company matter edited from the person' }),
+  );
+  expect(matterFromContact.status).toBe(200);
+  const companyNoteDelete = await admin.fetch(
+    `/crmCustomers/contact/${contactId}/notes/${companyNoteId}`,
+    remove(),
+  );
+  expect(companyNoteDelete.status).toBe(200);
+  const attachmentFromContact = await admin.fetch(
+    `/crmCustomers/contact/${contactId}/attachments/${uploaded.data.id}`,
+    remove(),
+  );
+  expect(attachmentFromContact.status).toBe(200);
+  const secondContactId = await createdId(admin, '/crmContacts/create', {
+    companyId,
+    firstName: 'Second',
+    lastName: 'Person',
+  });
+  const secondContactNoteId = await createdId(
+    admin,
+    `/crmCustomers/contact/${secondContactId}/notes`,
+    {
+      kind: 'note',
+      title: 'Second person note',
+      occurredAt: '2026-12-17T12:00:00.000Z',
+    },
+  );
+  const foreignNote = await admin.fetch(
+    `/crmCustomers/contact/${contactId}/notes/${secondContactNoteId}`,
+    remove(),
+  );
+  expect(foreignNote.status).toBe(403);
 
   // The person's profile uses the same Client Identity record.
   const contactProfile = await admin.fetch(

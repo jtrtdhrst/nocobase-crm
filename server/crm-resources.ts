@@ -598,12 +598,16 @@ export const customerResource = defineCompositeResource(
       .action('edit', (action) =>
         action
           .title('Edit')
+          .grant('companies', customerCompanyViewData)
+          .grant('contacts', customerContactViewData)
           .grant('notes', noteEditData)
           .grant('matters', matterEditData),
       )
       .action('delete', (action) =>
         action
           .title('Delete')
+          .grant('companies', customerCompanyViewData)
+          .grant('contacts', customerContactViewData)
           .grant('notes', noteDeleteData)
           .grant('matters', matterDeleteData)
           .grant('attachments', attachmentDeleteData),

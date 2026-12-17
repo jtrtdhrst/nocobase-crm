@@ -438,23 +438,46 @@ const customerNoteFields = {
   contactId: z.string().max(64).optional(),
   matterId: z.string().max(64).optional(),
 };
+/**
+ * The email rule shared by note create and update: an email keeps the other
+ * address, and only an email carries one.
+ */
+function customerNoteEmailIssue(values: {
+  kind?: string;
+  address?: string | null;
+}): { message: string; path: string[] } | null {
+  if (values.kind === 'email' && !values.address) {
+    return {
+      message: 'An email record needs the other address.',
+      path: ['address'],
+    };
+  }
+  if (values.kind !== 'email' && values.address) {
+    return {
+      message: 'Only an email record carries an address.',
+      path: ['address'],
+    };
+  }
+  return null;
+}
+
+/** Rejects a note whose effective values break the email rule. */
+function assertCustomerNoteEmail(kind: string, address: string | null): void {
+  const issue = customerNoteEmailIssue({ kind, address });
+  if (!issue) return;
+  throw new ApiError({
+    status: 'INVALID_ARGUMENT',
+    reason: 'CRM_NOTE_EMAIL_ADDRESS',
+    domain: 'crm',
+    message: issue.message,
+  });
+}
+
 const customerNoteValuesSchema = z
   .strictObject(customerNoteFields)
   .superRefine((values, context) => {
-    if (values.kind === 'email' && !values.address) {
-      context.addIssue({
-        code: 'custom',
-        message: 'An email record needs the other address.',
-        path: ['address'],
-      });
-    }
-    if (values.kind !== 'email' && values.address) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Only an email record carries an address.',
-        path: ['address'],
-      });
-    }
+    const issue = customerNoteEmailIssue(values);
+    if (issue) context.addIssue({ code: 'custom', ...issue });
   });
 const customerNotePatchSchema = z.strictObject(customerNoteFields).partial();
 const customerMatterFields = {
@@ -3822,14 +3845,89 @@ export default defineApiRoutes(async (app: Application) => {
 
   // Customer-owned records. Every write checks the Customer 360 action and
   // keeps the record inside the customer named by the URL.
-  const customerRecordVisitor = (
-    record: Record<string, unknown>,
+  interface CustomerIdentity {
+    readonly companyId: string | null;
+    readonly contactId: string | null;
+  }
+
+  /** The company and person a profile URL names, with the company resolved. */
+  const customerIdentity = async (
+    policies: Record<string, never>,
     type: 'company' | 'contact',
     id: string,
-  ): boolean =>
-    type === 'company'
-      ? stringValue(record.companyId) === id
-      : stringValue(record.contactId) === id;
+  ): Promise<CustomerIdentity> => {
+    const { company, contact } = await readCustomer(policies, type, id);
+    return {
+      companyId:
+        typeof company?.id === 'string'
+          ? company.id
+          : typeof contact?.companyId === 'string'
+            ? contact.companyId
+            : null,
+      contactId: type === 'contact' ? id : null,
+    };
+  };
+
+  /**
+   * Whether the record belongs to the profile named by the URL. A company
+   * profile owns the records of its company; a contact profile shares the
+   * company-level records of that contact's company, because it shows them,
+   * but not another contact's records.
+   */
+  const customerRecordVisitor = (
+    record: Record<string, unknown>,
+    identity: CustomerIdentity,
+  ): boolean => {
+    const recordCompanyId = stringValue(record.companyId) || null;
+    const recordContactId = stringValue(record.contactId) || null;
+    if (identity.contactId && recordContactId === identity.contactId) {
+      return true;
+    }
+    if (!identity.companyId || recordCompanyId !== identity.companyId) {
+      return false;
+    }
+    return !identity.contactId || !recordContactId;
+  };
+
+  /**
+   * A note may reference a contact or a matter only from the same customer;
+   * create and update share this check.
+   */
+  const assertCustomerReferences = async (
+    policies: Record<string, never>,
+    decision: { effect: string },
+    companyId: string | null,
+    contactId: string | null,
+    matterId: string | null,
+  ): Promise<void> => {
+    if (contactId) {
+      const relatedContact = await connection
+        .repository('crmContacts')
+        .withPolicy(policies.crmContacts)
+        .findOne({ filter: { id: contactId } });
+      if (
+        !relatedContact ||
+        (companyId && stringValue(relatedContact.companyId) !== companyId)
+      ) {
+        throw denied(decision);
+      }
+    }
+    if (matterId) {
+      const matter = await connection
+        .repository('crmMatters')
+        .withPolicy(policies.crmMatters)
+        .findOne({ filter: { id: matterId } });
+      if (
+        !matter ||
+        !(
+          (companyId && stringValue(matter.companyId) === companyId) ||
+          (contactId && stringValue(matter.contactId) === contactId)
+        )
+      ) {
+        throw denied(decision);
+      }
+    }
+  };
 
   router.post(
     '/crmCustomers/:type/:id/notes',
@@ -3856,35 +3954,15 @@ export default defineApiRoutes(async (app: Application) => {
         : typeof contact?.companyId === 'string'
           ? contact.companyId
           : null;
-      const contactId = type === 'contact' ? id : (input.contactId ?? null);
-      if (contactId) {
-        const relatedContact = await connection
-          .repository('crmContacts')
-          .withPolicy(policies.crmContacts)
-          .findOne({ filter: { id: contactId } });
-        if (
-          !relatedContact ||
-          (companyId && stringValue(relatedContact.companyId) !== companyId)
-        ) {
-          throw denied(decision);
-        }
-      }
-      const matterId = input.matterId ?? null;
-      if (matterId) {
-        const matter = await connection
-          .repository('crmMatters')
-          .withPolicy(policies.crmMatters)
-          .findOne({ filter: { id: matterId } });
-        if (
-          !matter ||
-          !(
-            (companyId && stringValue(matter.companyId) === companyId) ||
-            (contactId && stringValue(matter.contactId) === contactId)
-          )
-        ) {
-          throw denied(decision);
-        }
-      }
+      const contactId = type === 'contact' ? id : input.contactId || null;
+      const matterId = input.matterId || null;
+      await assertCustomerReferences(
+        policies,
+        decision,
+        companyId,
+        contactId,
+        matterId,
+      );
       const noteId = randomUUID();
       await connection
         .repository('crmNotes')
@@ -3929,19 +4007,48 @@ export default defineApiRoutes(async (app: Application) => {
         c.get('authz'),
         'crm.customers',
         'edit',
-        ['crmNotes'],
+        ['crmCompanies', 'crmContacts', 'crmMatters', 'crmNotes'],
       );
       const repository = connection
         .repository('crmNotes')
         .withPolicy(policies.crmNotes);
       const existing = await repository.findOne({ filter: { id: noteId } });
-      if (!existing || !customerRecordVisitor(existing, type, id)) {
-        throw denied(decision);
-      }
+      if (!existing) throw denied(decision);
+      const identity = await customerIdentity(policies, type, id);
+      if (!customerRecordVisitor(existing, identity)) throw denied(decision);
+      const contactId =
+        input.contactId !== undefined
+          ? input.contactId || null
+          : stringValue(existing.contactId) || null;
+      const matterId =
+        input.matterId !== undefined
+          ? input.matterId || null
+          : stringValue(existing.matterId) || null;
+      await assertCustomerReferences(
+        policies,
+        decision,
+        identity.companyId,
+        contactId ?? identity.contactId,
+        matterId,
+      );
+      assertCustomerNoteEmail(
+        input.kind ?? stringValue(existing.kind, 'note'),
+        input.address !== undefined
+          ? input.address || null
+          : stringValue(existing.address) || null,
+      );
       await repository.updateOne({
         filter: { id: noteId },
         values: {
           ...input,
+          ...(input.contactId !== undefined ? { contactId } : {}),
+          ...(input.matterId !== undefined ? { matterId } : {}),
+          ...(input.address !== undefined
+            ? { address: input.address || null }
+            : {}),
+          ...(input.direction !== undefined
+            ? { direction: input.direction || null }
+            : {}),
           ...(input.occurredAt
             ? { occurredAt: new Date(input.occurredAt) }
             : {}),
@@ -3968,15 +4075,15 @@ export default defineApiRoutes(async (app: Application) => {
         c.get('authz'),
         'crm.customers',
         'delete',
-        ['crmNotes'],
+        ['crmCompanies', 'crmContacts', 'crmNotes'],
       );
       const repository = connection
         .repository('crmNotes')
         .withPolicy(policies.crmNotes);
       const existing = await repository.findOne({ filter: { id: noteId } });
-      if (!existing || !customerRecordVisitor(existing, type, id)) {
-        throw denied(decision);
-      }
+      if (!existing) throw denied(decision);
+      const identity = await customerIdentity(policies, type, id);
+      if (!customerRecordVisitor(existing, identity)) throw denied(decision);
       await repository.deleteOne({ filter: { id: noteId } });
       return c.json({ data: { id: noteId } });
     },
@@ -4050,15 +4157,15 @@ export default defineApiRoutes(async (app: Application) => {
         c.get('authz'),
         'crm.customers',
         'edit',
-        ['crmMatters'],
+        ['crmCompanies', 'crmContacts', 'crmMatters'],
       );
       const repository = connection
         .repository('crmMatters')
         .withPolicy(policies.crmMatters);
       const existing = await repository.findOne({ filter: { id: matterId } });
-      if (!existing || !customerRecordVisitor(existing, type, id)) {
-        throw denied(decision);
-      }
+      if (!existing) throw denied(decision);
+      const identity = await customerIdentity(policies, type, id);
+      if (!customerRecordVisitor(existing, identity)) throw denied(decision);
       await repository.updateOne({
         filter: { id: matterId },
         values: {
@@ -4091,15 +4198,15 @@ export default defineApiRoutes(async (app: Application) => {
         c.get('authz'),
         'crm.customers',
         'delete',
-        ['crmMatters'],
+        ['crmCompanies', 'crmContacts', 'crmMatters'],
       );
       const repository = connection
         .repository('crmMatters')
         .withPolicy(policies.crmMatters);
       const existing = await repository.findOne({ filter: { id: matterId } });
-      if (!existing || !customerRecordVisitor(existing, type, id)) {
-        throw denied(decision);
-      }
+      if (!existing) throw denied(decision);
+      const identity = await customerIdentity(policies, type, id);
+      if (!customerRecordVisitor(existing, identity)) throw denied(decision);
       await repository.deleteOne({ filter: { id: matterId } });
       return c.json({ data: { id: matterId } });
     },
@@ -4216,7 +4323,7 @@ export default defineApiRoutes(async (app: Application) => {
         c.get('authz'),
         'crm.customers',
         'delete',
-        ['crmAttachments'],
+        ['crmAttachments', 'crmCompanies', 'crmContacts'],
       );
       const repository = connection
         .repository('crmAttachments')
@@ -4229,9 +4336,9 @@ export default defineApiRoutes(async (app: Application) => {
       const existing = await repository.findOne({
         filter: { id: attachmentId },
       });
-      if (!existing || !customerRecordVisitor(existing, type, id)) {
-        throw denied(decision);
-      }
+      if (!existing) throw denied(decision);
+      const identity = await customerIdentity(policies, type, id);
+      if (!customerRecordVisitor(existing, identity)) throw denied(decision);
       await repository.deleteOne({ filter: { id: attachmentId } });
       try {
         const disk = app.container
