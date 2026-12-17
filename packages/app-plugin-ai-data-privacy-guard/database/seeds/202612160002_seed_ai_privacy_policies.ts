@@ -5,7 +5,7 @@ import { defineSeed, type SeedDefinition } from '@nocobase/db';
  * Only non-confidential identifiers and grouping values are ALLOWed; names,
  * contact data, addresses, amounts and free text are REDACTED for AI.
  * Administrators can change any row in System settings; the seed never
- * overwrites an existing policy table on replay.
+ * overwrites an existing policy; it only inserts missing global defaults.
  */
 const DEFAULTS: ReadonlyArray<readonly [string, string, string]> = [
   ['crmCompanies', 'id', 'ALLOW'],
@@ -70,10 +70,12 @@ const seed: SeedDefinition = defineSeed({
   async run({ query }) {
     const existing = await query
       .selectFrom('aiPrivacyPolicies')
-      .select(['collection', 'field'])
+      .select(['collection', 'field', 'agentId', 'toolId'])
       .execute();
     const known = new Set(
-      existing.map((row) => `${row.collection}.${row.field}`),
+      existing
+        .filter((row) => row.agentId === null && row.toolId === null)
+        .map((row) => `${row.collection}.${row.field}`),
     );
     const missing = DEFAULTS.filter(
       ([collection, field]) => !known.has(`${collection}.${field}`),
