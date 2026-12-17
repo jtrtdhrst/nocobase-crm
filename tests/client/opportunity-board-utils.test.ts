@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  closeDateState,
+  formatDateOnly,
+  opportunitySummary,
   sortOpportunitiesByCloseDate,
   stageCurrencyTotals,
 } from '../../client/pages/crm/opportunity-board-utils.js';
@@ -69,5 +72,46 @@ describe('Pipedrive-style opportunity pipeline', () => {
         'en-US',
       ),
     ).toEqual([]);
+  });
+
+  it('formats a close date for the interface language and rejects invalid ones', () => {
+    expect(formatDateOnly('2030-05-01', 'en-US')).toBe('May 1, 2030');
+    expect(formatDateOnly('2030-13-05', 'en-US')).toBeNull();
+    expect(formatDateOnly(null, 'en-US')).toBeNull();
+  });
+
+  it('reads an open close date against today, and none for a final stage', () => {
+    const today = new Date(2030, 4, 1);
+    expect(
+      closeDateState({ stage: 'new', expectedCloseDate: '2030-04-30' }, today),
+    ).toBe('overdue');
+    expect(
+      closeDateState({ stage: 'new', expectedCloseDate: '2030-05-01' }, today),
+    ).toBe('today');
+    expect(
+      closeDateState({ stage: 'new', expectedCloseDate: '2030-05-02' }, today),
+    ).toBe('upcoming');
+    expect(
+      closeDateState({ stage: 'won', expectedCloseDate: '2030-04-30' }, today),
+    ).toBeNull();
+    expect(
+      closeDateState({ stage: 'new', expectedCloseDate: null }, today),
+    ).toBeNull();
+  });
+
+  it('summarizes the pipeline while keeping each currency apart', () => {
+    const summary = opportunitySummary(
+      [
+        { ...deal('open', null, 'PLN', 10000), stage: 'new' },
+        { ...deal('won', null, 'PLN', 25000), stage: 'won' },
+        { ...deal('lost', null, 'USD', 50000), stage: 'lost' },
+      ],
+      'en-US',
+    );
+    expect(summary).toMatchObject({ total: 3, active: 1, won: 1, lost: 1 });
+    expect(summary.openValue).toHaveLength(1);
+    expect(summary.openValue[0]).toContain('100');
+    expect(summary.wonValue).toHaveLength(1);
+    expect(summary.wonValue[0]).toContain('250');
   });
 });

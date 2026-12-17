@@ -13,6 +13,14 @@ export interface CrmCompany {
   readonly regon?: string | null;
   readonly krs?: string | null;
   readonly legalForm?: string | null;
+  readonly legalName?: string | null;
+  readonly tradingName?: string | null;
+  readonly businessStatus?: string | null;
+  readonly businessStartDate?: string | null;
+  readonly businessEndDate?: string | null;
+  readonly primaryPkdCode?: string | null;
+  readonly pkdCodes?: readonly string[] | null;
+  readonly activityAddresses?: readonly string[] | null;
   readonly vatStatus?: string | null;
   readonly workingAddress?: string | null;
   readonly residenceAddress?: string | null;
@@ -601,6 +609,27 @@ export async function updateCrmRecord(
       'Idempotency-Key': `${Date.now()}.${createUuid()}`,
     },
     body: JSON.stringify({ filter: { id }, values: data }),
+  });
+}
+
+/**
+ * Updates one company through its own PATCH route, which validates the NIP,
+ * clears lookup-derived data on a NIP change and starts the registry lookup.
+ * The generic `/crmCompanies/updateOne` repository action is not registered.
+ */
+export async function updateCrmCompany(
+  api: ApiClient,
+  id: string,
+  values: Record<string, unknown>,
+): Promise<void> {
+  await api.request({
+    path: `/crmCompanies/${encodeURIComponent(id)}`,
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `${Date.now()}.${createUuid()}`,
+    },
+    body: JSON.stringify({ values }),
   });
 }
 

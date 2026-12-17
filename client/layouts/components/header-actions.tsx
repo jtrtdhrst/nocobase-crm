@@ -222,7 +222,7 @@ function MoreActions({
             ref={triggerRef}
             variant='outline'
             size='icon'
-            className='relative size-10 rounded-xl border-border bg-background/60 text-foreground dark:border-border'
+            className='relative size-9 rounded-xl border-border bg-background/60 text-foreground dark:bg-background/60'
             aria-label={t('navigation.moreActions')}
             data-testid='header-actions-more'
           />
@@ -233,7 +233,7 @@ function MoreActions({
       </PopoverTrigger>
       <PopoverContent
         align='end'
-        className='w-auto flex-row flex-wrap items-center gap-2 p-2'
+        className='w-auto max-w-[calc(100vw-2rem)] flex-row flex-wrap items-center gap-2 p-2'
         aria-label={t('navigation.moreActions')}
       >
         {actions.map((action) => (

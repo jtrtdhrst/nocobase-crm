@@ -1,13 +1,7 @@
 import type { ComponentProps, ReactElement } from 'react';
 import { cn } from 'cn';
+import { statusToneClasses, type StatusTone } from '#components/status-tone';
 import { Badge } from '#components/ui/badge';
-
-const tones = {
-  neutral: 'bg-muted text-muted-foreground',
-  info: 'bg-primary/8 text-primary dark:bg-primary/15',
-  warning: 'bg-(--status-warning-background) text-(--status-warning)',
-  success: 'bg-(--status-success-background) text-(--status-success)',
-};
 
 /**
  * Quiet semantic status labels, a light ground and coloured text without an outline; reserve solid primary fills for
@@ -19,7 +13,7 @@ export function StatusBadge({
   className,
   ...props
 }: Omit<ComponentProps<typeof Badge>, 'variant'> & {
-  readonly tone?: keyof typeof tones;
+  readonly tone?: StatusTone;
   readonly size?: 'sm';
 }): ReactElement {
   return (
@@ -27,7 +21,7 @@ export function StatusBadge({
       {...props}
       data-size={size}
       variant='secondary'
-      className={cn(tones[tone], className)}
+      className={cn(statusToneClasses[tone], className)}
     />
   );
 }

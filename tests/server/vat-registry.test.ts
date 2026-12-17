@@ -24,7 +24,10 @@ function textResponse(text: string, status = 200): Response {
 }
 
 function createRegistry(
-  fetchImpl: (input: string | URL | Request, init?: RequestInit) => Promise<Response>,
+  fetchImpl: (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => Promise<Response>,
   options: { now?: () => Date; minimumIntervalMs?: number } = {},
 ) {
   return createVatRegistryService({
@@ -39,8 +42,20 @@ describe('nip normalization and validation', () => {
     expect(normalizeNip(' 1 2 3 - 4 ')).toBe('1234');
   });
 
+  it('strips every dash punctuation character, not only the hyphen', () => {
+    expect(normalizeNip('100\u2011000\u201300\u201306')).toBe(VALID_NIP);
+    expect(normalizeNip('100\u2014000\u201400\u201406')).toBe(VALID_NIP);
+    expect(normalizeNip('100\u2010000\u201000\u201006')).toBe(VALID_NIP);
+    expect(normalizeNip(' 100 000 00 06 ')).toBe(VALID_NIP);
+  });
+
   it('accepts a NIP with a valid checksum', () => {
     expect(isValidPolishNip(VALID_NIP)).toBe(true);
+  });
+
+  it('accepts a formatted NIP once its separators are normalized', () => {
+    expect(isValidPolishNip('100-000-00-06')).toBe(true);
+    expect(isValidPolishNip('100\u2011000\u201300\u201306')).toBe(true);
   });
 
   it('rejects malformed NIPs and wrong checksums', () => {
@@ -61,7 +76,9 @@ describe('warsawDate', () => {
 
 describe('vat registry service', () => {
   it('rejects an invalid NIP without calling the registry', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ result: { subject: null } }));
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ result: { subject: null } }),
+    );
     const service = createRegistry(fetchMock);
     await expect(service.lookup('abc')).rejects.toMatchObject({
       code: 'INVALID_NIP',
@@ -73,9 +90,13 @@ describe('vat registry service', () => {
   });
 
   it('returns notFound without a subject', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ result: { subject: null } }));
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ result: { subject: null } }),
+    );
     const service = createRegistry(fetchMock);
-    const result = await service.lookup(` ${VALID_NIP.slice(0, 4)}-${VALID_NIP.slice(4, 8)}-${VALID_NIP.slice(8)} `);
+    const result = await service.lookup(
+      ` ${VALID_NIP.slice(0, 4)}-${VALID_NIP.slice(4, 8)}-${VALID_NIP.slice(8)} `,
+    );
     expect(result.kind).toBe('notFound');
     expect(result.nip).toBe(VALID_NIP);
     expect(result.date).toBe(FIXED_DATE);
@@ -120,6 +141,22 @@ describe('vat registry service', () => {
     // Only the documented fixed HTTPS endpoint is used.
     expect(url.startsWith('https://wykazpodatnikowvat.mf.gov.pl/')).toBe(true);
     expect(url).toContain(`/nip/${VALID_NIP}?date=${FIXED_DATE}`);
+  });
+
+  it('uses a configured endpoint instead of the Ministry address', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ result: { subject: null } }),
+    );
+    const service = createVatRegistryService({
+      fetch: fetchMock as typeof fetch,
+      now: () => FIXED_NOW,
+      minimumIntervalMs: 0,
+      endpoint: 'http://127.0.0.1:4010/registry',
+    });
+    await service.lookup(VALID_NIP);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      `http://127.0.0.1:4010/registry/${VALID_NIP}?date=${FIXED_DATE}`,
+    );
   });
 
   it('rejects HTTP 400 as non-retryable', async () => {
@@ -183,7 +220,9 @@ describe('vat registry service', () => {
 
   it('rejects a subject that does not match the requested NIP', async () => {
     const fetchMock = vi.fn(async () =>
-      jsonResponse({ result: { subject: { nip: '9999999999', name: 'Other' } } }),
+      jsonResponse({
+        result: { subject: { nip: '9999999999', name: 'Other' } },
+      }),
     );
     const service = createRegistry(fetchMock);
     await expect(service.lookup(VALID_NIP)).rejects.toMatchObject({
@@ -216,7 +255,9 @@ describe('vat registry service', () => {
 
   it('deduplicates concurrent lookups of the same NIP and date', async () => {
     const fetchMock = vi.fn(async () =>
-      jsonResponse({ result: { subject: { nip: VALID_NIP, name: 'Example SA' } } }),
+      jsonResponse({
+        result: { subject: { nip: VALID_NIP, name: 'Example SA' } },
+      }),
     );
     const service = createRegistry(fetchMock);
     const [first, second] = await Promise.all([
@@ -230,7 +271,9 @@ describe('vat registry service', () => {
 
   it('caches the result for the same NIP and date', async () => {
     const fetchMock = vi.fn(async () =>
-      jsonResponse({ result: { subject: { nip: VALID_NIP, name: 'Example SA' } } }),
+      jsonResponse({
+        result: { subject: { nip: VALID_NIP, name: 'Example SA' } },
+      }),
     );
     const service = createRegistry(fetchMock);
     await service.lookup(VALID_NIP);

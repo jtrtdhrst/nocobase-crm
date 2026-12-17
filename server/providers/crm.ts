@@ -53,6 +53,12 @@ const COLLECTIONS = [
   { name: 'lifecycleTransitions', title: 'Lifecycle transitions' },
   { name: 'crmLegalCases', title: 'Legal cases' },
   { name: 'crmLegalDeadlines', title: 'Legal deadlines' },
+  { name: 'crmCompanySourceSyncs', title: 'Synchronizacje źródeł firm' },
+  {
+    name: 'crmCompanyFinancialSnapshots',
+    title: 'Sprawozdania finansowe firm',
+  },
+  { name: 'crmCompanyProcurementEvents', title: 'Przetargi i kontrakty firm' },
 ] as const;
 
 const LIFECYCLE_SETTINGS = [
@@ -119,7 +125,11 @@ export default class CrmProvider extends ServiceProvider<Application> {
 
   override register(): void {
     this.app.container.singleton(vatRegistryToken, () =>
-      createVatRegistryService(),
+      createVatRegistryService({
+        // An isolated end-to-end environment may point the registry at its
+        // own deterministic stub; production leaves it unset.
+        endpoint: process.env.CRM_VAT_REGISTRY_ENDPOINT,
+      }),
     );
     this.app.container.singleton(crmLifecycleRuntimeToken, () =>
       this.lifecycleRuntime(),

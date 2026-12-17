@@ -46,6 +46,8 @@ import {
   type CrmOpportunity,
   type CrmTask,
 } from './model.js';
+import { formatDateOnly, formatMoney } from './opportunity-board-utils.js';
+import { opportunityStageVisual } from './opportunity-stage.js';
 
 interface OpportunityTransitionEntry {
   readonly id: string;
@@ -111,16 +113,6 @@ const TASK_STATUS_TONES: Readonly<
   done: 'success',
   completed: 'success',
   cancelled: 'neutral',
-};
-const OPPORTUNITY_STAGE_TONES: Readonly<
-  Record<string, 'neutral' | 'info' | 'warning' | 'success'>
-> = {
-  new: 'info',
-  qualified: 'info',
-  proposal: 'warning',
-  negotiation: 'warning',
-  won: 'success',
-  lost: 'neutral',
 };
 
 function responseRows<T>(body: unknown): T[] {
@@ -304,29 +296,6 @@ function formatDateTime(
   return new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
-  }).format(date);
-}
-
-function formatDateOnly(
-  value: string | null | undefined,
-  locale: string,
-): string | null {
-  const match = value ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return null;
-  }
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
   }).format(date);
 }
 
@@ -540,8 +509,7 @@ export default function CrmOpportunityPreview(): ReactElement {
                         <span data-testid='opportunity-stage'>
                           <StatusBadge
                             tone={
-                              OPPORTUNITY_STAGE_TONES[opportunityView.state] ??
-                              'neutral'
+                              opportunityStageVisual(opportunityView.state).tone
                             }
                           >
                             {t(`crm.stage.${opportunityView.state}`)}
@@ -552,12 +520,13 @@ export default function CrmOpportunityPreview(): ReactElement {
                     {
                       label: t('crm.opportunities.amount'),
                       value:
-                        opportunity.amountCents == null
+                        opportunity.amountCents == null || !opportunity.currency
                           ? null
-                          : new Intl.NumberFormat(i18n.language, {
-                              style: 'currency',
-                              currency: opportunity.currency ?? 'PLN',
-                            }).format(opportunity.amountCents / 100),
+                          : formatMoney(
+                              opportunity.amountCents,
+                              opportunity.currency,
+                              i18n.language,
+                            ),
                     },
                     {
                       label: t('crm.opportunities.expectedCloseDate'),

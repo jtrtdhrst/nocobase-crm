@@ -1,6 +1,7 @@
 import { useSyncServerLocale } from '@nocobase/app-plugin-i18n/client';
 import {
   Fragment,
+  useEffect,
   useMemo,
   type CSSProperties,
   type ReactElement,
@@ -66,7 +67,11 @@ export function AppLayout({
   // The browser decides what it renders; this tells the server the same language so its messages match.
   useSyncServerLocale();
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The document's language follows the interface, so assistive technology pronounces the copy it reads.
+  useEffect(() => {
+    document.documentElement.lang = i18n.language;
+  }, [i18n.language]);
   const { pathname } = useLocation();
   const inCrm = pathname.startsWith('/crm/');
   // The router already gathers settings pages under the Settings group; a layout given the registered routes does too.

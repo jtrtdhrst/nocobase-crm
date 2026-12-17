@@ -60,6 +60,7 @@ import {
 import {
   COMPANY_VAT_LIFECYCLE,
   companyVatMappedFields,
+  registryClearValues,
   vatLookupInput,
 } from '../lifecycles/company-vat.js';
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
@@ -87,6 +88,14 @@ const companyFields = [
   'vatStatus',
   'workingAddress',
   'residenceAddress',
+  'legalName',
+  'tradingName',
+  'businessStatus',
+  'businessStartDate',
+  'businessEndDate',
+  'primaryPkdCode',
+  'pkdCodes',
+  'activityAddresses',
   'vatLookupStatus',
   'vatLookupStatusChangedAt',
   'vatLookupDate',
@@ -108,6 +117,14 @@ const companyWriteFields = [
   'vatStatus',
   'workingAddress',
   'residenceAddress',
+  'legalName',
+  'tradingName',
+  'businessStatus',
+  'businessStartDate',
+  'businessEndDate',
+  'primaryPkdCode',
+  'pkdCodes',
+  'activityAddresses',
 ];
 const contactFields = [
   'id',
@@ -274,6 +291,14 @@ const taskTimeEntryRecordSchema = z.object({
   tags: z.array(z.string()).optional(),
 });
 
+// Registry list fields are JSON arrays of normalized strings: PKD codes and
+// full activity-address lines. Bounded so a client cannot store an unbounded
+// document in the company record.
+const pkdCodesSchema = z.array(z.string().trim().min(1).max(16)).max(100);
+const activityAddressesSchema = z
+  .array(z.string().trim().min(1).max(500))
+  .max(50);
+
 // Polish identifiers are stored as digits only; spaces and dashes in a
 // formatted value are presentation, not identity.
 const companyCreateSchema = z
@@ -291,6 +316,17 @@ const companyCreateSchema = z
     vatStatus: z.string().max(32).optional(),
     workingAddress: z.string().max(500).optional(),
     residenceAddress: z.string().max(500).optional(),
+    legalName: z.string().trim().max(255).optional(),
+    tradingName: z.string().trim().max(255).optional(),
+    businessStatus: z.string().trim().max(32).optional(),
+    businessStartDate: z.iso.date().optional(),
+    businessEndDate: z.iso.date().optional(),
+    primaryPkdCode: z.string().trim().max(16).optional(),
+    pkdCodes: pkdCodesSchema.optional(),
+    activityAddresses: activityAddressesSchema.optional(),
+    // Which of the mapped fields above the registry preview filled: the
+    // server records only the rest as manually entered.
+    registryFields: z.array(z.string().max(64)).max(20).optional(),
   })
   .superRefine((input, context) => {
     if (input.nip && !isValidPolishNip(input.nip)) {
@@ -318,6 +354,14 @@ const companyUpdateSchema = z
         vatStatus: z.string().max(32).nullable().optional(),
         workingAddress: z.string().max(500).nullable().optional(),
         residenceAddress: z.string().max(500).nullable().optional(),
+        legalName: z.string().trim().max(255).nullable().optional(),
+        tradingName: z.string().trim().max(255).nullable().optional(),
+        businessStatus: z.string().trim().max(32).nullable().optional(),
+        businessStartDate: z.iso.date().nullable().optional(),
+        businessEndDate: z.iso.date().nullable().optional(),
+        primaryPkdCode: z.string().trim().max(16).nullable().optional(),
+        pkdCodes: pkdCodesSchema.nullable().optional(),
+        activityAddresses: activityAddressesSchema.nullable().optional(),
       })
       .refine((values) => Object.keys(values).length > 0),
   })
@@ -2596,16 +2640,18 @@ export default defineApiRoutes(async (app: Application) => {
       const actor = { id: signedInId(c) };
       const key = c.req.valid('header')['idempotency-key'];
       const input = c.req.valid('json');
-      const values = normalizedCompanyValues(input);
-      const manualFields = companyVatMappedFields().filter((field) =>
-        Object.hasOwn(values, field),
+      const { registryFields = [], ...companyInput } = input;
+      const values = normalizedCompanyValues(companyInput);
+      const manualFields = companyVatMappedFields().filter(
+        (field) =>
+          Object.hasOwn(values, field) && !registryFields.includes(field),
       );
       const run = await executeIdempotentMutation<{ id: string }>({
         connection,
         key,
         principal: `crm:${actor.id}`,
         operation: 'crm.companies.create',
-        input: values,
+        input: { ...values, registryFields },
         authorize: async () => {
           await requirePolicies(c.get('authz'), 'crm.companies', 'create', [
             'crmCompanies',
@@ -2808,29 +2854,49 @@ export default defineApiRoutes(async (app: Application) => {
             (current as Record<string, unknown>).vatLookupManualFields as
               string[] | undefined,
           );
-          await repository.updateOne({
-            filter: { id },
-            values: {
-              ...updateValues,
-              vatLookupManualFields: manualFields,
-            } as never,
-          });
+          await repository
+            .updateOne({
+              filter: { id },
+              values: {
+                ...updateValues,
+                vatLookupManualFields: manualFields,
+              } as never,
+            })
+            .catch((error: unknown) => {
+              if (isUniqueConstraintViolation(error)) {
+                throw new ApiError({
+                  status: 'ALREADY_EXISTS',
+                  reason: 'CRM_COMPANY_IDENTITY_EXISTS',
+                  domain: 'crm',
+                  message: 'A company with this NIP or KRS already exists.',
+                });
+              }
+              throw error;
+            });
 
           if (previousNip !== normalizedNextNip) {
             if (normalizedNextNip) {
+              // The transition clears the previous company's registry-derived
+              // values; the lookup input therefore starts from that cleared
+              // record so the new answer may fill the fields again.
               const nextRecord = {
                 ...(current as Record<string, unknown>),
                 ...updateValues,
+                ...registryClearValues(current),
+                vatLookupSnapshot: null,
                 vatLookupManualFields: manualFields,
               };
               await runtime.fire(COMPANY_VAT_LIFECYCLE, id, 'requestLookup', {
                 actor,
                 manual: false,
-                input: vatLookupInput(
-                  normalizedNextNip,
-                  nextRecord,
-                  manualFields,
-                ),
+                input: {
+                  ...vatLookupInput(
+                    normalizedNextNip,
+                    nextRecord,
+                    manualFields,
+                  ),
+                  clearPrevious: true,
+                },
                 requestId: crypto.randomUUID(),
                 transaction: tx,
               });

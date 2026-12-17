@@ -1,8 +1,12 @@
 import { useTranslation } from '@nocobase/i18n/client';
-import { CalendarDays, Clock3, GripVertical } from 'lucide-react';
+import { CalendarDays, Clock3, GripVertical, Inbox } from 'lucide-react';
 import { useState, type DragEvent, type ReactElement } from 'react';
+import { RowActions } from '#components/row-actions';
+import { StatusBadge } from '#components/status-badge';
+import { statusToneClasses } from '#components/status-tone';
 import { Button } from '#components/ui/button';
 import { Card, CardContent } from '#components/ui/card';
+import { Empty, EmptyMedia, EmptyTitle } from '#components/ui/empty';
 import {
   Select,
   SelectContent,
@@ -10,16 +14,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#components/ui/select';
+import { Skeleton } from '#components/ui/skeleton';
 import {
+  FINAL_STAGES,
   OPPORTUNITY_STAGES,
   parseDateOnly,
+  transitionsForStageMove,
   type CrmOpportunity,
 } from './model.js';
 import {
+  closeDateState,
   formatMoney,
   sortOpportunitiesByCloseDate,
   stageCurrencyTotals,
 } from './opportunity-board-utils.js';
+import { opportunityStageVisual } from './opportunity-stage.js';
 
 export interface OpportunitiesKanbanProps {
   readonly rows: readonly CrmOpportunity[];
@@ -30,23 +39,13 @@ export interface OpportunitiesKanbanProps {
   readonly onView: (opportunity: CrmOpportunity) => void;
 }
 
-// Intentional, static Tailwind classes. The stage indication is independent of
-// the theme's primary colour, and remains distinguishable from the date warning.
-const STAGE_COLOURS: Readonly<Record<string, string>> = {
-  new: 'bg-muted-foreground/60',
-  qualified: 'bg-chart-1',
-  proposal: 'bg-chart-4',
-  negotiation: 'bg-chart-3',
-  won: 'bg-chart-2',
-  lost: 'bg-chart-5',
-};
-
-function localToday(): string {
-  const today = new Date();
-  const year = String(today.getFullYear()).padStart(4, '0');
-  const month = String(today.getMonth() + 1).padStart(2, '0');
-  const day = String(today.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+/** The stage after this one, while a deal can still move forward. */
+function nextStage(stage: string): string | null {
+  if (FINAL_STAGES.has(stage)) return null;
+  const index = OPPORTUNITY_STAGES.indexOf(stage as never);
+  return index >= 0 && index < OPPORTUNITY_STAGES.length - 1
+    ? (OPPORTUNITY_STAGES[index + 1] ?? null)
+    : null;
 }
 
 export function OpportunitiesKanban({
@@ -60,7 +59,6 @@ export function OpportunitiesKanban({
   const { t, i18n } = useTranslation();
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [overStage, setOverStage] = useState<string | null>(null);
-  const today = localToday();
 
   const startDrag = (event: DragEvent, id: string): void => {
     setDraggedId(id);
@@ -81,7 +79,7 @@ export function OpportunitiesKanban({
 
   return (
     <div
-      className='flex min-w-0 gap-3 overflow-x-auto pb-5 pt-1'
+      className='flex min-w-0 gap-3 overflow-x-auto pb-5'
       data-testid='opportunities-kanban'
     >
       {OPPORTUNITY_STAGES.map((stage) => {
@@ -90,6 +88,7 @@ export function OpportunitiesKanban({
         );
         const totals = stageCurrencyTotals(cards, i18n.language);
         const isOver = overStage === stage && draggedId !== null;
+        const visual = opportunityStageVisual(stage);
         return (
           <section
             key={stage}
@@ -100,9 +99,15 @@ export function OpportunitiesKanban({
               event.dataTransfer.dropEffect = 'move';
               setOverStage(stage);
             }}
-            onDragLeave={() =>
-              setOverStage((current) => (current === stage ? null : current))
-            }
+            onDragLeave={(event) => {
+              // Moving over a child fires dragleave on the column too; keep the highlight until the pointer leaves the column.
+              if (
+                event.relatedTarget instanceof Node &&
+                event.currentTarget.contains(event.relatedTarget)
+              )
+                return;
+              setOverStage((current) => (current === stage ? null : current));
+            }}
             onDrop={(event) => dropOnStage(event, stage)}
           >
             <header className='space-y-2 px-0.5'>
@@ -110,7 +115,7 @@ export function OpportunitiesKanban({
                 <h3 className='flex min-w-0 items-center gap-2 text-sm font-semibold'>
                   <span
                     aria-hidden='true'
-                    className={`size-2.5 shrink-0 rounded-full ${STAGE_COLOURS[stage] ?? 'bg-muted-foreground/60'}`}
+                    className={`size-2.5 shrink-0 rounded-full ${visual.accent}`}
                   />
                   <span className='truncate'>{t(`crm.stage.${stage}`)}</span>
                 </h3>
@@ -131,31 +136,32 @@ export function OpportunitiesKanban({
               </div>
             </header>
             <div className='flex min-h-16 flex-col gap-2.5'>
-              {loading && cards.length === 0 ? null : cards.length === 0 ? (
-                <p className='rounded-lg border border-dashed border-border/75 bg-background/50 px-3 py-5 text-center text-xs text-muted-foreground'>
-                  {t('crm.opportunities.kanbanEmpty')}
-                </p>
+              {loading && cards.length === 0 ? (
+                <>
+                  <Skeleton className='h-28 w-full rounded-xl' />
+                  <Skeleton className='h-24 w-full rounded-xl' />
+                </>
+              ) : cards.length === 0 ? (
+                <Empty className='gap-2 border border-dashed border-border/75 bg-background/50 px-3 py-5'>
+                  <EmptyMedia className='mb-0 size-6 rounded-md bg-muted text-muted-foreground'>
+                    <Inbox aria-hidden='true' className='size-3.5' />
+                  </EmptyMedia>
+                  <EmptyTitle className='text-xs font-normal text-muted-foreground'>
+                    {t('crm.opportunities.kanbanEmpty')}
+                  </EmptyTitle>
+                </Empty>
               ) : null}
               {cards.map((opportunity) => {
                 const dueDate = parseDateOnly(opportunity.expectedCloseDate);
-                const isOverdue = Boolean(
-                  dueDate &&
-                  opportunity.expectedCloseDate &&
-                  opportunity.expectedCloseDate < today &&
-                  stage !== 'won' &&
-                  stage !== 'lost',
-                );
-                const isToday = Boolean(
-                  dueDate &&
-                  opportunity.expectedCloseDate === today &&
-                  stage !== 'won' &&
-                  stage !== 'lost',
-                );
+                const dateState = closeDateState(opportunity);
+                const isOverdue = dateState === 'overdue';
+                const isToday = dateState === 'today';
                 const dateLabel = dueDate
                   ? new Intl.DateTimeFormat(i18n.language, {
                       dateStyle: 'medium',
                     }).format(dueDate)
                   : null;
+                const targetStage = nextStage(stage);
                 return (
                   <Card
                     key={opportunity.id}
@@ -170,7 +176,7 @@ export function OpportunitiesKanban({
                     className='group relative gap-0 cursor-grab overflow-hidden rounded-xl border border-border/80 bg-card py-0 shadow-xs transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md active:cursor-grabbing motion-reduce:transform-none'
                   >
                     <span
-                      className={`absolute inset-x-0 top-0 h-0.5 ${STAGE_COLOURS[stage] ?? 'bg-muted-foreground/60'}`}
+                      className={`absolute inset-x-0 top-0 h-0.5 ${visual.accent}`}
                       aria-hidden='true'
                     />
                     <CardContent className='space-y-3 p-3.5'>
@@ -188,8 +194,46 @@ export function OpportunitiesKanban({
                           className='mt-0.5 size-4 shrink-0 text-muted-foreground/35'
                           aria-hidden='true'
                         />
+                        <RowActions
+                          label={t('crm.actionsFor', {
+                            subject: opportunity.title,
+                          })}
+                          actions={[
+                            {
+                              key: 'view',
+                              label: t('crm.view'),
+                              onClick: () => onView(opportunity),
+                            },
+                            targetStage
+                              ? {
+                                  key: 'advance',
+                                  label: t('crm.opportunities.advanceTo', {
+                                    stage: t(`crm.stage.${targetStage}`),
+                                  }),
+                                  onClick: () =>
+                                    onMove(opportunity, targetStage),
+                                }
+                              : null,
+                            !FINAL_STAGES.has(stage)
+                              ? {
+                                  key: 'lose',
+                                  label: t('crm.opportunities.lose'),
+                                  destructive: true,
+                                  onClick: () => onMove(opportunity, 'lost'),
+                                }
+                              : null,
+                          ]}
+                        />
                       </div>
-                      <p className='truncate text-xs text-muted-foreground'>
+                      <p
+                        className='truncate text-xs text-muted-foreground'
+                        title={
+                          opportunity.companyId
+                            ? (companyNames.get(opportunity.companyId) ??
+                              undefined)
+                            : undefined
+                        }
+                      >
                         {opportunity.companyId
                           ? (companyNames.get(opportunity.companyId) ?? '—')
                           : '—'}
@@ -207,7 +251,11 @@ export function OpportunitiesKanban({
                         </span>
                         {dateLabel ? (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${isOverdue ? 'bg-destructive/10 text-destructive' : isToday ? 'bg-[var(--status-warning-background)] text-[var(--status-warning)]' : 'bg-muted text-muted-foreground'}`}
+                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${
+                              isOverdue || isToday
+                                ? statusToneClasses.warning
+                                : 'bg-muted text-muted-foreground'
+                            }`}
                             title={
                               isOverdue
                                 ? t('crm.opportunities.closeOverdue')
@@ -226,7 +274,10 @@ export function OpportunitiesKanban({
                           </span>
                         ) : null}
                       </div>
-                      <div className='border-t border-border/70 pt-2.5'>
+                      <div className='flex items-center justify-between gap-2 border-t border-border/70 pt-2.5'>
+                        <StatusBadge tone={visual.tone}>
+                          {t(`crm.stage.${stage}`)}
+                        </StatusBadge>
                         <Select
                           value={stage}
                           disabled={movingId === opportunity.id}
@@ -237,8 +288,10 @@ export function OpportunitiesKanban({
                           }}
                         >
                           <SelectTrigger
-                            aria-label={t('crm.opportunities.stage')}
-                            className='h-7 w-full rounded-md border-border/70 bg-muted/40 text-xs shadow-none'
+                            aria-label={t('crm.opportunities.stageFor', {
+                              subject: opportunity.title,
+                            })}
+                            className='h-7 w-auto min-w-28 rounded-md border-border/70 bg-muted/40 text-xs shadow-none'
                             data-testid={`stage-select-${opportunity.id}`}
                           >
                             <SelectValue>
@@ -250,7 +303,12 @@ export function OpportunitiesKanban({
                             </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
-                            {OPPORTUNITY_STAGES.map((option) => (
+                            {/* Only the moves the lifecycle allows: no backward step, no way out of won or lost. */}
+                            {OPPORTUNITY_STAGES.filter(
+                              (option) =>
+                                option === stage ||
+                                transitionsForStageMove(stage, option) !== null,
+                            ).map((option) => (
                               <SelectItem key={option} value={option}>
                                 {t(`crm.stage.${option}`)}
                               </SelectItem>
