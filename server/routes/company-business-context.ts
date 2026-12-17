@@ -68,7 +68,7 @@ async function requireCompanyAccess(
   database: DatabaseManager,
   companyId: string,
   action: 'view' | 'edit',
-): Promise<void> {
+): Promise<{ businessContextPolicy: unknown }> {
   const decision = await authorization.authorize({
     resource: { type: 'composite', id: 'crm.companies' },
     action,
@@ -76,7 +76,11 @@ async function requireCompanyAccess(
   const policies = decision.conditions?.database as
     | Record<string, unknown>
     | undefined;
-  if (decision.effect === 'deny' || !policies?.crmCompanies) {
+  if (
+    decision.effect === 'deny' ||
+    !policies?.crmCompanies ||
+    !policies.crmCompanyBusinessContext
+  ) {
     throw new AuthorizationDeniedError(decision as never);
   }
   const company = await database
@@ -91,6 +95,7 @@ async function requireCompanyAccess(
       message: 'Nie znaleziono firmy.',
     });
   }
+  return { businessContextPolicy: policies.crmCompanyBusinessContext };
 }
 
 export default defineApiRoutes((app: Application) => {
@@ -117,15 +122,23 @@ export default defineApiRoutes((app: Application) => {
     apiValidator('param', CompanyParam),
     async (c) => {
       const { companyId } = c.req.valid('param');
-      await requireCompanyAccess(c.get('authz'), database, companyId, 'view');
+      const { businessContextPolicy } = await requireCompanyAccess(
+        c.get('authz'),
+        database,
+        companyId,
+        'view',
+      );
       const record = await database
         .repository('crmCompanyBusinessContext')
+        .withPolicy(businessContextPolicy as never)
         .findOne({ filter: { companyId } });
       const values = record
         ? Object.fromEntries(
             Object.keys(EMPTY_CONTEXT).map((field) => [
               field,
-              (record as Record<string, unknown>)[field] ?? '',
+              field === 'dataNastepnegoKontaktu'
+                ? String((record as Record<string, unknown>)[field] ?? '').slice(0, 10)
+                : (record as Record<string, unknown>)[field] ?? '',
             ]),
           )
         : EMPTY_CONTEXT;
@@ -145,11 +158,22 @@ export default defineApiRoutes((app: Application) => {
     apiValidator('json', BusinessContextInput),
     async (c) => {
       const { companyId } = c.req.valid('param');
-      await requireCompanyAccess(c.get('authz'), database, companyId, 'edit');
+      const { businessContextPolicy } = await requireCompanyAccess(
+        c.get('authz'),
+        database,
+        companyId,
+        'edit',
+      );
       const actorUserId = String(c.get('auth')?.user?.id ?? '');
-      const values = c.req.valid('json');
+      const input = c.req.valid('json');
+      const values = {
+        ...input,
+        dataNastepnegoKontaktu: input.dataNastepnegoKontaktu || null,
+      };
       const now = new Date();
-      const repository = database.repository('crmCompanyBusinessContext');
+      const repository = database
+        .repository('crmCompanyBusinessContext')
+        .withPolicy(businessContextPolicy as never);
       const current = await repository.findOne({ filter: { companyId } });
       if (current) {
         await repository.updateOne({
