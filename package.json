@@ -196,7 +196,8 @@
     "better-auth": "1.7.21",
     "hono": "^4.13.2",
     "zod": "^4.6.6",
-    "@nocobase/app-plugin-ai-data-privacy-guard": "workspace:*"
+    "@nocobase/app-plugin-ai-data-privacy-guard": "workspace:*",
+    "@nocobase/app-plugin-business-context-vault": "workspace:*"
   },
   "imports": {
     "#components/*": "./client/components/*.js",
