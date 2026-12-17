@@ -1,10 +1,12 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useRef, useState, type ReactElement } from 'react';
+import { Link } from 'react-router';
 import { createUuid, useApiClient } from '@nocobase/app-client';
 import { DataTable } from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
+import { RecordLink } from '#components/record-link';
 import { RowActions } from '#components/row-actions';
 import { Button } from '#components/ui/button';
 import {
@@ -40,7 +42,9 @@ export default function CrmCompaniesPage(): ReactElement {
   const lookupSeq = useRef(0);
   const [lookupStatus, setLookupStatus] = useState<string | null>(null);
   const editedFields = useRef<Set<string>>(new Set());
-  const [vatPreview, setVatPreview] = useState<Array<{ field: string; old: string; new: string }>>([]);
+  const [vatPreview, setVatPreview] = useState<
+    Array<{ field: string; old: string; new: string }>
+  >([]);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const set =
@@ -78,7 +82,17 @@ export default function CrmCompaniesPage(): ReactElement {
   };
 
   const columns: ColumnDef<CrmCompany>[] = [
-    { accessorKey: 'name', header: t('crm.companies.name') },
+    {
+      accessorKey: 'name',
+      header: t('crm.companies.name'),
+      cell: ({ row }) => (
+        <RecordLink
+          to={`/crm/customers/company/${encodeURIComponent(row.original.id)}`}
+        >
+          {row.original.name}
+        </RecordLink>
+      ),
+    },
     {
       accessorKey: 'industry',
       header: t('crm.companies.industry'),
@@ -114,6 +128,15 @@ export default function CrmCompaniesPage(): ReactElement {
                 onClick: () => setViewing(company),
               },
               {
+                key: 'profile',
+                label: t('crm.customers.open'),
+                render: (
+                  <Link
+                    to={`/crm/customers/company/${encodeURIComponent(company.id)}`}
+                  />
+                ),
+              },
+              {
                 key: 'edit',
                 label: t('crm.edit'),
                 onClick: () => startEdit(company),
@@ -130,7 +153,11 @@ export default function CrmCompaniesPage(): ReactElement {
     },
   ];
 
-  const lookupVat = async (nip: string, currentValues: typeof EMPTY, setter: (patch: Partial<typeof EMPTY>) => void): Promise<void> => {
+  const lookupVat = async (
+    nip: string,
+    currentValues: typeof EMPTY,
+    setter: (patch: Partial<typeof EMPTY>) => void,
+  ): Promise<void> => {
     const normalized = nip.replace(/[\s-]/g, '');
     if (!/^[0-9]{10}$/.test(normalized)) {
       setLookupStatus(t('crm.companies.vatInvalidNip'));
@@ -148,7 +175,7 @@ export default function CrmCompaniesPage(): ReactElement {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nip: normalized }),
       });
-      const data = (body)?.data ?? {};
+      const data = body?.data ?? {};
       if (seq !== lookupSeq.current) return;
       const patch: Partial<typeof EMPTY> = {
         name: (data.name as string) ?? '',

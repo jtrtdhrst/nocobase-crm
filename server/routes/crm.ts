@@ -28,6 +28,7 @@ import {
   type DatabaseConnection,
   type DatabaseManager,
   type FilterAst,
+  type FilterBuilder,
   type RepositoryPolicy,
   type RepositoryRecord,
 } from '@nocobase/db';
@@ -37,11 +38,14 @@ import {
   type LifecycleRuntime,
 } from '@nocobase/lifecycle';
 import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/server';
+import { serverFileRepositoryManagerToken } from '@nocobase/app-plugin-file/server';
+import { driveManagerToken } from '@nocobase/app-server/drive';
 import { mailServiceToken } from '@nocobase/app-plugin-mail/server';
 import { notificationServiceToken } from '@nocobase/app-plugin-notification/server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { z } from 'zod';
 
 import {
@@ -502,6 +506,81 @@ const opportunityActivityIdempotencyHeaderSchema = z.object({
     .regex(/^\d{13}\.[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu),
 });
 
+// The file plugin's fixed columns. A business collection adds its own columns
+// beside them; the storage disk and key stay server-owned.
+const attachmentFileFields = [
+  'id',
+  'disk',
+  'key',
+  'filename',
+  'ext',
+  'mimeType',
+  'size',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const customerTypeSchema = z.enum(['company', 'contact']);
+const customerParamSchema = z.object({
+  type: customerTypeSchema,
+  id: z.string().min(1).max(64),
+});
+const customerAttachmentParamSchema = customerParamSchema.extend({
+  attachmentId: z.string().uuid(),
+});
+const customerNoteFields = {
+  kind: z.enum(['note', 'decision', 'arrangement', 'meeting', 'email']),
+  title: z.string().trim().min(1).max(255),
+  body: z.string().max(5000).optional(),
+  occurredAt: z.string().datetime(),
+  direction: z.enum(['inbound', 'outbound']).optional(),
+  address: z.string().trim().max(255).optional(),
+  contactId: z.string().max(64).optional(),
+  matterId: z.string().max(64).optional(),
+};
+/**
+ * The email rule shared by note create and update: an email keeps the other
+ * address, and only an email carries one.
+ */
+function customerNoteEmailIssue(values: {
+  kind?: string;
+  address?: string | null;
+}): { message: string; path: string[] } | null {
+  if (values.kind === 'email' && !values.address) {
+    return {
+      message: 'An email record needs the other address.',
+      path: ['address'],
+    };
+  }
+  if (values.kind !== 'email' && values.address) {
+    return {
+      message: 'Only an email record carries an address.',
+      path: ['address'],
+    };
+  }
+  return null;
+}
+
+/** Rejects a note whose effective values break the email rule. */
+function assertCustomerNoteEmail(kind: string, address: string | null): void {
+  const issue = customerNoteEmailIssue({ kind, address });
+  if (!issue) return;
+  throw new ApiError({
+    status: 'INVALID_ARGUMENT',
+    reason: 'CRM_NOTE_EMAIL_ADDRESS',
+    domain: 'crm',
+    message: issue.message,
+  });
+}
+
+const customerNoteValuesSchema = z
+  .strictObject(customerNoteFields)
+  .superRefine((values, context) => {
+    const issue = customerNoteEmailIssue(values);
+    if (issue) context.addIssue({ code: 'custom', ...issue });
+  });
+const customerNotePatchSchema = z.strictObject(customerNoteFields).partial();
+
 const LEGAL_CONFIRMATION_FIELDS = [
   'confirmedById',
   'confirmedAt',
@@ -902,6 +981,8 @@ export default defineApiRoutes(async (app: Application) => {
     '/crmOpportunities/*',
     '/crmLeads/*',
     '/crmTasks/*',
+    '/crmCustomers/*',
+    '/crmAttachments/*',
     '/crmLegalCases/*',
     '/crmLegalDeadlines/*',
     '/crmClientRelationships/*',
@@ -3900,7 +3981,1234 @@ export default defineApiRoutes(async (app: Application) => {
     },
   );
 
-  // Generated repository routes are mounted after the custom CRM routes so
+  // Customer 360: one read model over the Client Identity and every module
+  // that records a relationship with it. Companies and contacts stay the only
+  // customer registry; the supporting notes, legal matters and attachments
+  // point at them.
+  const customerNotFound = (): ApiError =>
+    new ApiError({
+      status: 'NOT_FOUND',
+      reason: 'CRM_CUSTOMER_NOT_FOUND',
+      domain: 'crm',
+      message: 'Customer not found.',
+    });
+
+  const isoValue = (value: unknown): string | null => {
+    if (value instanceof Date) return value.toISOString();
+    if (typeof value === 'string' && value.length > 0) return value;
+    return null;
+  };
+
+  /** A column value that is known to be text, without stringifying an object. */
+  const stringValue = (value: unknown, fallback = ''): string => {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'bigint') {
+      return String(value);
+    }
+    return fallback;
+  };
+
+  // Only the fields the Customer 360 grants may leave the server. A policy
+  // limits what may be requested; selecting explicitly keeps private columns
+  // (a company's VAT snapshot, a file's disk and key) out of the answer.
+  const customerCompanyFields = [
+    'id',
+    'name',
+    'industry',
+    'website',
+    'phone',
+    'email',
+    'address',
+    'ownerId',
+    'nip',
+    'regon',
+    'krs',
+    'vatStatus',
+    'workingAddress',
+    'residenceAddress',
+  ] as const;
+  const customerContactFields = [
+    'id',
+    'companyId',
+    'firstName',
+    'lastName',
+    'email',
+    'phone',
+    'title',
+    'ownerId',
+  ] as const;
+  const customerOpportunityFields = [
+    'id',
+    'companyId',
+    'contactId',
+    'title',
+    'amountCents',
+    'expectedCloseDate',
+    'currency',
+    'stage',
+    'statusChangedAt',
+    'lifecycleVersion',
+    'ownerId',
+  ] as const;
+  const customerLeadFields = [
+    'id',
+    'title',
+    'companyId',
+    'contactId',
+    'labels',
+    'ownerId',
+    'convertedOpportunityId',
+    'convertedAt',
+    'sourceMailAccountId',
+    'sourceMailMessageId',
+    'sourceMailSender',
+    'sourceMailReceivedAt',
+    'rejectedAt',
+  ] as const;
+  const customerTaskFields = [
+    'id',
+    'subject',
+    'description',
+    'dueAt',
+    'status',
+    'statusChangedAt',
+    'ownerId',
+    'companyId',
+    'opportunityId',
+    'contactId',
+    'leadId',
+  ] as const;
+  const customerTimeEntryFields = [
+    'id',
+    'taskId',
+    'userId',
+    'startedAt',
+    'endedAt',
+    'durationSeconds',
+    'note',
+    'tags',
+  ] as const;
+  const customerNoteFields = [
+    'id',
+    'companyId',
+    'contactId',
+    'opportunityId',
+    'leadId',
+    'matterId',
+    'kind',
+    'title',
+    'body',
+    'direction',
+    'address',
+    'occurredAt',
+    'ownerId',
+    'createdAt',
+  ] as const;
+  const customerMatterFields = [
+    'id',
+    'matterNumber',
+    'title',
+    'description',
+    'status',
+    'clientCompanyId',
+    'clientContactId',
+    'leadId',
+    'opportunityId',
+    'ownerId',
+    'openedAt',
+    'closedAt',
+  ] as const;
+  const customerAttachmentFields = [
+    'id',
+    'filename',
+    'ext',
+    'mimeType',
+    'size',
+    'createdAt',
+    'updatedAt',
+    'companyId',
+    'contactId',
+    'ownerId',
+  ] as const;
+  const customerTransitionFields = [
+    'id',
+    'lifecycle',
+    'recordId',
+    'transition',
+    'from',
+    'to',
+    'actorId',
+    'at',
+    'version',
+  ] as const;
+
+  const readCustomer = async (
+    policies: Record<string, never>,
+    type: 'company' | 'contact',
+    id: string,
+  ): Promise<{
+    company: Record<string, unknown> | null;
+    contact: Record<string, unknown> | null;
+  }> => {
+    const companies = connection
+      .repository('crmCompanies')
+      .withPolicy(policies.crmCompanies);
+    const contacts = connection
+      .repository('crmContacts')
+      .withPolicy(policies.crmContacts);
+    if (type === 'company') {
+      const company = await companies.findOne({
+        filter: { id },
+        select: (select) => select.fields(...customerCompanyFields),
+      });
+      if (!company) throw customerNotFound();
+      return { company, contact: null };
+    }
+    const contact = await contacts.findOne({
+      filter: { id },
+      select: (select) => select.fields(...customerContactFields),
+    });
+    if (!contact) throw customerNotFound();
+    const companyId = contact.companyId;
+    const company =
+      typeof companyId === 'string'
+        ? await companies.findOne({
+            filter: { id: companyId },
+            select: (select) => select.fields(...customerCompanyFields),
+          })
+        : undefined;
+    return {
+      company: company ?? null,
+      contact,
+    };
+  };
+
+  const customerLabel = (
+    company: Record<string, unknown> | null,
+    contact: Record<string, unknown> | null,
+  ): string => {
+    if (contact) {
+      return [contact.firstName, contact.lastName]
+        .filter((part): part is string => typeof part === 'string' && !!part)
+        .join(' ');
+    }
+    return typeof company?.name === 'string' ? company.name : '';
+  };
+
+  const customerIdsOf = async (
+    policies: Record<string, never>,
+    type: 'company' | 'contact',
+    id: string,
+    company: Record<string, unknown> | null,
+    contact: Record<string, unknown> | null,
+  ): Promise<{
+    companyIds: string[];
+    contactIds: string[];
+    contacts: Record<string, unknown>[];
+  }> => {
+    const contacts =
+      type === 'company'
+        ? ((await connection
+            .repository('crmContacts')
+            .withPolicy(policies.crmContacts)
+            .findMany({
+              filter: { companyId: id },
+              limit: 100,
+              select: (select) => select.fields(...customerContactFields),
+            })) as Record<string, unknown>[])
+        : contact
+          ? [contact]
+          : [];
+    const companyIds = [
+      ...new Set([
+        ...(company && typeof company.id === 'string' ? [company.id] : []),
+        ...contacts
+          .map((row) => row.companyId)
+          .filter((value): value is string => typeof value === 'string'),
+      ]),
+    ];
+    const contactIds = [
+      ...new Set(
+        contacts
+          .map((row) => row.id)
+          .filter((value): value is string => typeof value === 'string'),
+      ),
+    ];
+    return { companyIds, contactIds, contacts };
+  };
+
+  const customerScopeFilter =
+    (fields: readonly string[], companyIds: string[], contactIds: string[]) =>
+    (filter: FilterBuilder) =>
+      filter.or(
+        fields.flatMap((field) =>
+          [...companyIds, ...contactIds].map((value) =>
+            filter.string(field).eq(value),
+          ),
+        ),
+      );
+
+  router.get(
+    '/crmCustomers/:type/:id/360',
+    info(
+      'crmCustomer360',
+      'Read the unified Customer 360 profile and relationship timeline',
+      z.unknown(),
+      'The Customer 360 profile is a signed-in CRM view; agents read the scoped CRM records through their own repositories.',
+    ),
+    apiValidator('param', customerParamSchema),
+    async (c) => {
+      const { type, id } = c.req.valid('param');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'view',
+        [
+          'crmCompanies',
+          'crmContacts',
+          'crmOpportunities',
+          'crmLeads',
+          'crmTasks',
+          'crmTaskTimeEntries',
+          'crmNotes',
+          'crmMatters',
+          'crmAttachments',
+          'lifecycleTransitions',
+        ],
+      );
+      const { company, contact } = await readCustomer(policies, type, id);
+      const { companyIds, contactIds, contacts } = await customerIdsOf(
+        policies,
+        type,
+        id,
+        company,
+        contact,
+      );
+      const scopeValues = [...companyIds, ...contactIds];
+      const related = async <T>(
+        repository: string,
+        fields: readonly string[],
+        options: {
+          sort?: string;
+          limit?: number;
+          select: readonly string[];
+        },
+      ): Promise<T[]> => {
+        if (scopeValues.length === 0) return Promise.resolve([]);
+        const sortField = options.sort;
+        const rows = await connection
+          .repository(repository)
+          .withPolicy(policies[repository])
+          .findMany({
+            filter: customerScopeFilter(fields, companyIds, contactIds),
+            ...(sortField
+              ? { sort: (sort) => sort.field(sortField).desc() }
+              : {}),
+            limit: options.limit ?? 100,
+            select: (select) => select.fields(...options.select),
+          });
+        return rows as T[];
+      };
+      const [opportunities, leads, notes, matters, attachments] =
+        await Promise.all([
+          related<Record<string, unknown>>(
+            'crmOpportunities',
+            ['companyId', 'contactId'],
+            { select: customerOpportunityFields },
+          ),
+          related<Record<string, unknown>>(
+            'crmLeads',
+            ['companyId', 'contactId'],
+            { select: customerLeadFields },
+          ),
+          related<Record<string, unknown>>(
+            'crmNotes',
+            ['companyId', 'contactId'],
+            {
+              sort: 'occurredAt',
+              limit: 200,
+              select: customerNoteFields,
+            },
+          ),
+          related<Record<string, unknown>>(
+            'crmMatters',
+            ['clientCompanyId', 'clientContactId'],
+            {
+              sort: 'openedAt',
+              limit: 100,
+              select: customerMatterFields,
+            },
+          ),
+          related<Record<string, unknown>>(
+            'crmAttachments',
+            ['companyId', 'contactId'],
+            {
+              sort: 'createdAt',
+              limit: 100,
+              select: customerAttachmentFields,
+            },
+          ),
+        ]);
+      const opportunityIds = opportunities
+        .map((row) => row.id)
+        .filter((value): value is string => typeof value === 'string');
+      const leadIds = leads
+        .map((row) => row.id)
+        .filter((value): value is string => typeof value === 'string');
+
+      const tasks =
+        scopeValues.length === 0 &&
+        opportunityIds.length === 0 &&
+        leadIds.length === 0
+          ? []
+          : await connection
+              .repository('crmTasks')
+              .withPolicy(policies.crmTasks)
+              .findMany({
+                filter: (filter) =>
+                  filter.or([
+                    ...scopeValues.flatMap((value) => [
+                      filter.string('companyId').eq(value),
+                      filter.string('contactId').eq(value),
+                    ]),
+                    ...opportunityIds.map((value) =>
+                      filter.string('opportunityId').eq(value),
+                    ),
+                    ...leadIds.map((value) =>
+                      filter.string('leadId').eq(value),
+                    ),
+                  ]),
+                sort: (sort) => sort.field('statusChangedAt').desc(),
+                limit: 200,
+                select: (select) => select.fields(...customerTaskFields),
+              });
+      const taskIds = tasks
+        .map((row) => row.id)
+        .filter((value): value is string => typeof value === 'string');
+      const timeEntries =
+        taskIds.length === 0
+          ? []
+          : await connection
+              .repository('crmTaskTimeEntries')
+              .withPolicy(policies.crmTaskTimeEntries)
+              .findMany({
+                filter: (filter) =>
+                  filter.or(
+                    taskIds.map((value) => filter.string('taskId').eq(value)),
+                  ),
+                sort: (sort) => sort.field('startedAt').desc(),
+                limit: 200,
+                select: (select) => select.fields(...customerTimeEntryFields),
+              });
+      const transitions =
+        opportunityIds.length === 0
+          ? []
+          : await connection
+              .repository('lifecycleTransitions')
+              .withPolicy(policies.lifecycleTransitions)
+              .findMany({
+                filter: (filter) =>
+                  filter.and([
+                    filter.string('lifecycle').eq('crmOpportunities'),
+                    filter.or(
+                      opportunityIds.map((value) =>
+                        filter.string('recordId').eq(value),
+                      ),
+                    ),
+                  ]),
+                sort: (sort) => sort.field('at').desc(),
+                limit: 200,
+                select: (select) => select.fields(...customerTransitionFields),
+              });
+
+      const labelOf = (
+        row: Record<string, unknown>,
+        fallback: string,
+      ): string =>
+        typeof row.title === 'string'
+          ? row.title
+          : typeof row.subject === 'string'
+            ? row.subject
+            : typeof row.filename === 'string'
+              ? row.filename
+              : fallback;
+
+      const timeline: Array<{
+        id: string;
+        kind: string;
+        at: string;
+        record: { type: string; id: string; label: string };
+        detail: Record<string, string | number | null>;
+      }> = [];
+      const add = (
+        entry: Omit<(typeof timeline)[number], 'id'> & { id: string },
+      ): void => {
+        timeline.push(entry);
+      };
+      for (const opportunity of opportunities) {
+        const recordId = String(opportunity.id);
+        const label = labelOf(opportunity, recordId);
+        const at = isoValue(opportunity.statusChangedAt);
+        if (at) {
+          add({
+            id: `opportunity:${recordId}:state`,
+            kind: 'opportunity.state',
+            at,
+            record: { type: 'opportunity', id: recordId, label },
+            detail: {
+              stage:
+                typeof opportunity.stage === 'string'
+                  ? opportunity.stage
+                  : null,
+              amountCents:
+                typeof opportunity.amountCents === 'number'
+                  ? opportunity.amountCents
+                  : null,
+              currency:
+                typeof opportunity.currency === 'string'
+                  ? opportunity.currency
+                  : null,
+            },
+          });
+        }
+      }
+      const opportunityById = new Map(
+        opportunities.map((row) => [stringValue(row.id), row]),
+      );
+      for (const transition of transitions) {
+        const recordId = stringValue(transition.recordId);
+        const opportunity = opportunityById.get(recordId);
+        const at = isoValue(transition.at);
+        if (!at) continue;
+        add({
+          id: `opportunity:${recordId}:transition:${stringValue(transition.id)}`,
+          kind: 'opportunity.stage',
+          at,
+          record: {
+            type: 'opportunity',
+            id: recordId,
+            label: opportunity ? labelOf(opportunity, recordId) : recordId,
+          },
+          detail: {
+            from: typeof transition.from === 'string' ? transition.from : null,
+            to: typeof transition.to === 'string' ? transition.to : null,
+            transition:
+              typeof transition.transition === 'string'
+                ? transition.transition
+                : null,
+          },
+        });
+      }
+      for (const lead of leads) {
+        const recordId = String(lead.id);
+        const label = labelOf(lead, recordId);
+        const received = isoValue(lead.sourceMailReceivedAt);
+        if (received) {
+          add({
+            id: `lead:${recordId}:received`,
+            kind: 'lead.received',
+            at: received,
+            record: { type: 'lead', id: recordId, label },
+            detail: {
+              sender:
+                typeof lead.sourceMailSender === 'string'
+                  ? lead.sourceMailSender
+                  : null,
+            },
+          });
+        }
+        const converted = isoValue(lead.convertedAt);
+        if (converted) {
+          add({
+            id: `lead:${recordId}:converted`,
+            kind: 'lead.converted',
+            at: converted,
+            record: { type: 'lead', id: recordId, label },
+            detail: {
+              opportunityId:
+                typeof lead.convertedOpportunityId === 'string'
+                  ? lead.convertedOpportunityId
+                  : null,
+            },
+          });
+        }
+        const rejected = isoValue(lead.rejectedAt);
+        if (rejected) {
+          add({
+            id: `lead:${recordId}:rejected`,
+            kind: 'lead.rejected',
+            at: rejected,
+            record: { type: 'lead', id: recordId, label },
+            detail: {},
+          });
+        }
+      }
+      for (const task of tasks) {
+        const recordId = stringValue(task.id);
+        const label = labelOf(task, recordId);
+        const at = isoValue(task.statusChangedAt);
+        if (at) {
+          add({
+            id: `task:${recordId}:state`,
+            kind: 'task.state',
+            at,
+            record: { type: 'task', id: recordId, label },
+            detail: {
+              status: typeof task.status === 'string' ? task.status : null,
+            },
+          });
+        }
+        const dueAt = isoValue(task.dueAt);
+        if (dueAt) {
+          add({
+            id: `task:${recordId}:due`,
+            kind: 'task.due',
+            at: dueAt,
+            record: { type: 'task', id: recordId, label },
+            detail: {
+              status: typeof task.status === 'string' ? task.status : null,
+            },
+          });
+        }
+      }
+      const taskById = new Map(tasks.map((row) => [stringValue(row.id), row]));
+      for (const entry of timeEntries) {
+        const at = isoValue(entry.startedAt);
+        if (!at) continue;
+        const taskId = stringValue(entry.taskId);
+        const task = taskById.get(taskId);
+        add({
+          id: `time:${stringValue(entry.id)}`,
+          kind: 'time.recorded',
+          at,
+          record: {
+            type: 'timeEntry',
+            id: stringValue(entry.id),
+            label: task ? labelOf(task, taskId) : taskId,
+          },
+          detail: {
+            taskId,
+            durationSeconds:
+              typeof entry.durationSeconds === 'number'
+                ? entry.durationSeconds
+                : null,
+          },
+        });
+      }
+      for (const note of notes) {
+        const at = isoValue(note.occurredAt);
+        if (!at) continue;
+        const recordId = String(note.id);
+        const kind = typeof note.kind === 'string' ? note.kind : 'note';
+        add({
+          id: `note:${recordId}`,
+          kind: `note.${kind}`,
+          at,
+          record: {
+            type: 'note',
+            id: recordId,
+            label: labelOf(note, recordId),
+          },
+          detail: {
+            noteKind: kind,
+            title: typeof note.title === 'string' ? note.title : null,
+            direction:
+              typeof note.direction === 'string' ? note.direction : null,
+            address: typeof note.address === 'string' ? note.address : null,
+          },
+        });
+      }
+      for (const matter of matters) {
+        const recordId = String(matter.id);
+        const label = labelOf(matter, recordId);
+        const openedAt = isoValue(matter.openedAt);
+        if (openedAt) {
+          add({
+            id: `matter:${recordId}:opened`,
+            kind: 'matter.opened',
+            at: openedAt,
+            record: { type: 'matter', id: recordId, label },
+            detail: {
+              status: typeof matter.status === 'string' ? matter.status : null,
+              reference:
+                typeof matter.matterNumber === 'string'
+                  ? matter.matterNumber
+                  : null,
+            },
+          });
+        }
+        const closedAt = isoValue(matter.closedAt);
+        if (closedAt) {
+          add({
+            id: `matter:${recordId}:closed`,
+            kind: 'matter.closed',
+            at: closedAt,
+            record: { type: 'matter', id: recordId, label },
+            detail: {
+              status: typeof matter.status === 'string' ? matter.status : null,
+            },
+          });
+        }
+      }
+      for (const attachment of attachments) {
+        const at = isoValue(attachment.createdAt);
+        if (!at) continue;
+        const recordId = String(attachment.id);
+        add({
+          id: `attachment:${recordId}`,
+          kind: 'attachment.added',
+          at,
+          record: {
+            type: 'attachment',
+            id: recordId,
+            label: labelOf(attachment, recordId),
+          },
+          detail: {
+            filename:
+              typeof attachment.filename === 'string'
+                ? attachment.filename
+                : null,
+            mimeType:
+              typeof attachment.mimeType === 'string'
+                ? attachment.mimeType
+                : null,
+            size:
+              typeof attachment.size === 'number'
+                ? attachment.size
+                : Number(attachment.size ?? 0) || null,
+          },
+        });
+      }
+      timeline.sort((left, right) =>
+        left.at === right.at
+          ? left.id.localeCompare(right.id)
+          : right.at.localeCompare(left.at),
+      );
+
+      const basePath = app.publicBasePath;
+      return c.json({
+        data: {
+          customer: {
+            kind: type,
+            id,
+            label: customerLabel(company, contact),
+            company,
+            contact,
+            contacts,
+          },
+          opportunities,
+          leads,
+          tasks,
+          timeEntries,
+          notes,
+          matters,
+          attachments: attachments.map((attachment) => ({
+            id: attachment.id,
+            filename: attachment.filename,
+            ext: attachment.ext,
+            mimeType: attachment.mimeType,
+            size: attachment.size,
+            createdAt: attachment.createdAt,
+            updatedAt: attachment.updatedAt,
+            companyId: attachment.companyId,
+            contactId: attachment.contactId,
+            ownerId: attachment.ownerId,
+            contentUrl: `${basePath}/api/crmAttachments/${String(attachment.id)}/content`,
+          })),
+          timeline: timeline.slice(0, 300),
+          meta: {
+            counts: {
+              opportunities: opportunities.length,
+              leads: leads.length,
+              tasks: tasks.length,
+              notes: notes.length,
+              matters: matters.length,
+              attachments: attachments.length,
+              timeline: timeline.length,
+            },
+          },
+        },
+      });
+    },
+  );
+
+  // Customer-owned records. Every write checks the Customer 360 action and
+  // keeps the record inside the customer named by the URL.
+  interface CustomerIdentity {
+    readonly companyId: string | null;
+    readonly contactId: string | null;
+  }
+
+  /** The company and person a profile URL names, with the company resolved. */
+  const customerIdentity = async (
+    policies: Record<string, never>,
+    type: 'company' | 'contact',
+    id: string,
+  ): Promise<CustomerIdentity> => {
+    const { company, contact } = await readCustomer(policies, type, id);
+    return {
+      companyId:
+        typeof company?.id === 'string'
+          ? company.id
+          : typeof contact?.companyId === 'string'
+            ? contact.companyId
+            : null,
+      contactId: type === 'contact' ? id : null,
+    };
+  };
+
+  /**
+   * Whether the record belongs to the profile named by the URL. A company
+   * profile owns the records of its company; a contact profile shares the
+   * company-level records of that contact's company, because it shows them,
+   * but not another contact's records.
+   */
+  const customerRecordVisitor = (
+    record: Record<string, unknown>,
+    identity: CustomerIdentity,
+  ): boolean => {
+    const recordCompanyId = stringValue(record.companyId) || null;
+    const recordContactId = stringValue(record.contactId) || null;
+    if (identity.contactId && recordContactId === identity.contactId) {
+      return true;
+    }
+    if (!identity.companyId || recordCompanyId !== identity.companyId) {
+      return false;
+    }
+    return !identity.contactId || !recordContactId;
+  };
+
+  /**
+   * A note may reference a contact or a matter only from the same customer;
+   * create and update share this check.
+   */
+  const assertCustomerReferences = async (
+    policies: Record<string, never>,
+    decision: { effect: string },
+    companyId: string | null,
+    contactId: string | null,
+    matterId: string | null,
+  ): Promise<void> => {
+    if (contactId) {
+      const relatedContact = await connection
+        .repository('crmContacts')
+        .withPolicy(policies.crmContacts)
+        .findOne({ filter: { id: contactId } });
+      if (
+        !relatedContact ||
+        (companyId && stringValue(relatedContact.companyId) !== companyId)
+      ) {
+        throw denied(decision);
+      }
+    }
+    if (matterId) {
+      const matter = await connection
+        .repository('crmMatters')
+        .withPolicy(policies.crmMatters)
+        .findOne({ filter: { id: matterId } });
+      if (
+        !matter ||
+        !(
+          (companyId && stringValue(matter.clientCompanyId) === companyId) ||
+          (contactId && stringValue(matter.clientContactId) === contactId)
+        )
+      ) {
+        throw denied(decision);
+      }
+    }
+  };
+
+  router.post(
+    '/crmCustomers/:type/:id/notes',
+    info(
+      'crmCreateCustomerNote',
+      'Create a note, email, meeting, decision or arrangement for a customer',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator('param', customerParamSchema),
+    apiValidator('json', customerNoteValuesSchema),
+    async (c) => {
+      const { type, id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      const actorId = signedInId(c);
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'create',
+        ['crmCompanies', 'crmContacts', 'crmNotes', 'crmMatters'],
+      );
+      const { company, contact } = await readCustomer(policies, type, id);
+      const companyId = company
+        ? String(company.id)
+        : typeof contact?.companyId === 'string'
+          ? contact.companyId
+          : null;
+      const contactId = type === 'contact' ? id : input.contactId || null;
+      const matterId = input.matterId || null;
+      await assertCustomerReferences(
+        policies,
+        decision,
+        companyId,
+        contactId,
+        matterId,
+      );
+      const noteId = randomUUID();
+      await connection
+        .repository('crmNotes')
+        .withPolicy(policies.crmNotes)
+        .createOne({
+          values: {
+            id: noteId,
+            companyId,
+            contactId,
+            matterId,
+            kind: input.kind,
+            title: input.title,
+            body: input.body ?? null,
+            direction: input.direction ?? null,
+            address: input.address ?? null,
+            occurredAt: new Date(input.occurredAt),
+            ownerId: actorId,
+            createdAt: new Date(),
+          },
+          select: (select) => select.fields('id'),
+        });
+      return c.json({ data: { id: noteId } });
+    },
+  );
+
+  router.patch(
+    '/crmCustomers/:type/:id/notes/:noteId',
+    info(
+      'crmUpdateCustomerNote',
+      'Update a customer note',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator(
+      'param',
+      customerParamSchema.extend({ noteId: z.string().min(1).max(64) }),
+    ),
+    apiValidator('json', customerNotePatchSchema),
+    async (c) => {
+      const { type, id, noteId } = c.req.valid('param');
+      const input = c.req.valid('json');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'edit',
+        ['crmCompanies', 'crmContacts', 'crmMatters', 'crmNotes'],
+      );
+      const repository = connection
+        .repository('crmNotes')
+        .withPolicy(policies.crmNotes);
+      const existing = await repository.findOne({ filter: { id: noteId } });
+      if (!existing) throw denied(decision);
+      const identity = await customerIdentity(policies, type, id);
+      if (!customerRecordVisitor(existing, identity)) throw denied(decision);
+      const contactId =
+        input.contactId !== undefined
+          ? input.contactId || null
+          : stringValue(existing.contactId) || null;
+      const matterId =
+        input.matterId !== undefined
+          ? input.matterId || null
+          : stringValue(existing.matterId) || null;
+      await assertCustomerReferences(
+        policies,
+        decision,
+        identity.companyId,
+        contactId ?? identity.contactId,
+        matterId,
+      );
+      assertCustomerNoteEmail(
+        input.kind ?? stringValue(existing.kind, 'note'),
+        input.address !== undefined
+          ? input.address || null
+          : stringValue(existing.address) || null,
+      );
+      await repository.updateOne({
+        filter: { id: noteId },
+        values: {
+          ...input,
+          ...(input.contactId !== undefined ? { contactId } : {}),
+          ...(input.matterId !== undefined ? { matterId } : {}),
+          ...(input.address !== undefined
+            ? { address: input.address || null }
+            : {}),
+          ...(input.direction !== undefined
+            ? { direction: input.direction || null }
+            : {}),
+          ...(input.occurredAt
+            ? { occurredAt: new Date(input.occurredAt) }
+            : {}),
+        },
+      });
+      return c.json({ data: { id: noteId } });
+    },
+  );
+
+  router.delete(
+    '/crmCustomers/:type/:id/notes/:noteId',
+    info(
+      'crmDeleteCustomerNote',
+      'Delete a customer note',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator(
+      'param',
+      customerParamSchema.extend({ noteId: z.string().min(1).max(64) }),
+    ),
+    async (c) => {
+      const { type, id, noteId } = c.req.valid('param');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'delete',
+        ['crmCompanies', 'crmContacts', 'crmNotes'],
+      );
+      const repository = connection
+        .repository('crmNotes')
+        .withPolicy(policies.crmNotes);
+      const existing = await repository.findOne({ filter: { id: noteId } });
+      if (!existing) throw denied(decision);
+      const identity = await customerIdentity(policies, type, id);
+      if (!customerRecordVisitor(existing, identity)) throw denied(decision);
+      await repository.deleteOne({ filter: { id: noteId } });
+      return c.json({ data: { id: noteId } });
+    },
+  );
+
+  router.post(
+    '/crmCustomers/:type/:id/attachments',
+    info(
+      'crmUploadCustomerAttachment',
+      'Upload a file attachment for a customer',
+      z.object({ id: z.string(), filename: z.string() }),
+    ),
+    apiValidator('param', customerParamSchema),
+    bodyLimit({
+      maxSize: 20 * 1024 * 1024,
+      onError: (c) =>
+        apiErrorHandler(
+          new ApiError({
+            status: 'INVALID_ARGUMENT',
+            reason: 'BODY_TOO_LARGE',
+            domain: 'crm',
+            message: 'The attachment is too large.',
+          }),
+          c,
+        ),
+    }),
+    async (c) => {
+      const { type, id } = c.req.valid('param');
+      const actorId = signedInId(c);
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'create',
+        ['crmCompanies', 'crmContacts', 'crmAttachments'],
+      );
+      const { company, contact } = await readCustomer(policies, type, id);
+      const companyId = company
+        ? String(company.id)
+        : typeof contact?.companyId === 'string'
+          ? contact.companyId
+          : null;
+      const contactId = type === 'contact' ? id : null;
+      let body: Record<string, unknown>;
+      try {
+        body = await c.req.parseBody();
+      } catch {
+        throw new ApiError({
+          status: 'INVALID_ARGUMENT',
+          reason: 'INVALID_MULTIPART',
+          domain: 'crm',
+          message: 'Send one file as multipart form data, as `file`.',
+        });
+      }
+      const file = body.file;
+      if (!(file instanceof File)) {
+        throw new ApiError({
+          status: 'INVALID_ARGUMENT',
+          reason: 'INVALID_FILE',
+          domain: 'crm',
+          message: 'Send one file as multipart form data, as `file`.',
+        });
+      }
+      const repository = app.container
+        .resolve(serverFileRepositoryManagerToken)
+        .repository('crmAttachments', {
+          disk: 'local',
+          accessPath: '/uploads/crm-attachments',
+          policy: {
+            read: { scope: true, fields: [...attachmentFileFields] },
+            create: {
+              scope: true,
+              fields: [
+                ...attachmentFileFields,
+                'companyId',
+                'contactId',
+                'ownerId',
+              ],
+              defaults: {
+                ownerId: actorId,
+                ...(companyId ? { companyId } : {}),
+                ...(contactId ? { contactId } : {}),
+              },
+            },
+            update: false,
+            delete: false,
+          },
+        });
+      const { record } = await repository.uploadOne({ file });
+      return c.json({
+        data: {
+          id: record.id,
+          filename: record.filename,
+          ext: record.ext,
+          mimeType: record.mimeType,
+          size: Number(record.size),
+          createdAt: record.createdAt,
+          contentUrl: `${app.publicBasePath}/api/crmAttachments/${String(record.id)}/content`,
+        },
+      });
+    },
+  );
+
+  router.delete(
+    '/crmCustomers/:type/:id/attachments/:attachmentId',
+    info(
+      'crmDeleteCustomerAttachment',
+      'Delete a customer attachment',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator('param', customerAttachmentParamSchema),
+    async (c) => {
+      const { type, id, attachmentId } = c.req.valid('param');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'delete',
+        ['crmAttachments', 'crmCompanies', 'crmContacts'],
+      );
+      const repository = connection
+        .repository('crmAttachments')
+        .withPolicy(
+          allowServerInternalReadFields(policies.crmAttachments, [
+            'disk',
+            'key',
+          ]) as never,
+        );
+      const existing = await repository.findOne({
+        filter: { id: attachmentId },
+      });
+      if (!existing) throw denied(decision);
+      const identity = await customerIdentity(policies, type, id);
+      if (!customerRecordVisitor(existing, identity)) throw denied(decision);
+      await repository.deleteOne({ filter: { id: attachmentId } });
+      try {
+        const disk = app.container
+          .resolve(driveManagerToken)
+          .use(stringValue(existing.disk));
+        await disk.delete(stringValue(existing.key));
+      } catch {
+        // The metadata is gone; a leftover object is reported by the storage
+        // page's usage figures rather than failing the user's delete.
+      }
+      return c.json({ data: { id: attachmentId } });
+    },
+  );
+
+  router.get(
+    '/crmAttachments/:id/content',
+    info(
+      'crmCustomerAttachmentContent',
+      'Download a customer attachment',
+      z.unknown(),
+      'Attachment bytes are served only to the signed-in customer UI; agents do not receive files.',
+    ),
+    apiValidator('param', z.object({ id: z.string().uuid() })),
+    async (c) => {
+      const id = c.req.valid('param').id;
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.customers',
+        'view',
+        ['crmAttachments', 'crmCompanies', 'crmContacts'],
+      );
+      const record = await connection
+        .repository('crmAttachments')
+        .withPolicy(
+          allowServerInternalReadFields(policies.crmAttachments, [
+            'disk',
+            'key',
+          ]) as never,
+        )
+        .findOne({ filter: { id } });
+      if (!record) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'CRM_ATTACHMENT_NOT_FOUND',
+          domain: 'crm',
+          message: 'Attachment not found.',
+        });
+      }
+      const companyId =
+        typeof record.companyId === 'string' ? record.companyId : null;
+      const contactId =
+        typeof record.contactId === 'string' ? record.contactId : null;
+      const [company, contact] = await Promise.all([
+        companyId
+          ? connection
+              .repository('crmCompanies')
+              .withPolicy(policies.crmCompanies)
+              .findOne({ filter: { id: companyId } })
+          : Promise.resolve(undefined),
+        contactId
+          ? connection
+              .repository('crmContacts')
+              .withPolicy(policies.crmContacts)
+              .findOne({ filter: { id: contactId } })
+          : Promise.resolve(undefined),
+      ]);
+      if (!company && !contact) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'CRM_ATTACHMENT_NOT_FOUND',
+          domain: 'crm',
+          message: 'Attachment not found.',
+        });
+      }
+      const disk = app.container
+        .resolve(driveManagerToken)
+        .use(stringValue(record.disk));
+      if (!(await disk.exists(stringValue(record.key)))) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'CRM_ATTACHMENT_NOT_FOUND',
+          domain: 'crm',
+          message: 'Attachment not found.',
+        });
+      }
+      c.header(
+        'Content-Type',
+        stringValue(record.mimeType, 'application/octet-stream'),
+      );
+      c.header('Content-Length', stringValue(record.size, '0'));
+      c.header('X-Content-Type-Options', 'nosniff');
+      c.header('Content-Security-Policy', "sandbox; default-src 'none'");
+      c.header(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent(stringValue(record.filename, 'attachment'))}`,
+      );
+      return c.body(
+        Readable.toWeb(
+          await disk.getStream(stringValue(record.key)),
+        ) as unknown as ReadableStream,
+      );
+    },
+  );
+
   // authorizeRepository only intercepts repository endpoints, never the
   // custom create/lifecycle routes registered above.
   router.use(

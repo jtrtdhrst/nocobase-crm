@@ -188,6 +188,25 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     ],
   },
   {
+    // The Customer 360 profile of a company or a person. It is a detail page of
+    // the Client Identity, so it has no sidebar entry of its own; lists link
+    // into it. The CRM endpoints behind it do their own authorization.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/customer-profile.js'),
+    name: 'crmCustomers',
+    path: '/crm/customers/:customerType/:customerId',
+    children: [
+      {
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/customer-record.js'),
+        name: 'crmCustomerRecord',
+        path: 'record/:recordKind/:recordId',
+        presentation: { kind: 'drawer', title: 'crm.customers.record' },
+      },
+    ],
+  },
+  {
     auth: 'required',
     authz: { resource: { type: 'page', id: 'crm.tasks' }, action: 'access' },
     componentLoader: () => import('./pages/crm/tasks.js'),
