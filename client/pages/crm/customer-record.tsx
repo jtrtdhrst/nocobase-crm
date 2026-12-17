@@ -25,7 +25,6 @@ import { RouteDrawer } from '#components/route-drawer';
 import { StatusBadge } from '#components/status-badge';
 import {
   deleteCustomerAttachment,
-  deleteCustomerMatter,
   deleteCustomerNote,
   getCustomer360,
   type Customer360,
@@ -186,8 +185,6 @@ export default function CrmCustomerRecordPage(): ReactElement {
     try {
       if (recordKind === 'note') {
         await deleteCustomerNote(api, customerType, customerId, recordId);
-      } else if (recordKind === 'matter') {
-        await deleteCustomerMatter(api, customerType, customerId, recordId);
       } else if (recordKind === 'attachment') {
         await deleteCustomerAttachment(api, customerType, customerId, recordId);
       }
@@ -276,8 +273,8 @@ export default function CrmCustomerRecordPage(): ReactElement {
                   {t(`crm.customers.matterStatus.${matter.status ?? 'open'}`)}
                 </StatusBadge>
               </Field>
-              <Field label={t('crm.customers.form.reference')}>
-                {matter.reference || '—'}
+              <Field label={t('crm.matters.number')}>
+                {matter.matterNumber || '—'}
               </Field>
               <Field label={t('crm.customers.form.openedAt')}>
                 {dateTime(matter.openedAt)}
@@ -322,7 +319,7 @@ export default function CrmCustomerRecordPage(): ReactElement {
               ) : null}
             </dl>
           ) : null}
-          {canDelete ? (
+          {canDelete && recordKind !== 'matter' ? (
             <div className='flex flex-wrap items-center gap-2 border-t pt-4'>
               <Button variant='destructive' onClick={() => setConfirming(true)}>
                 {t('crm.customers.delete')}

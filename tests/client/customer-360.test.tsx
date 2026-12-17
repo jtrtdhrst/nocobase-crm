@@ -107,7 +107,8 @@ const profile = {
   matters: [
     {
       id: 'matter-1',
-      companyId: 'company-1',
+      matterNumber: 'MAT-1',
+      clientCompanyId: 'company-1',
       title: 'Contract dispute',
       status: 'open',
       openedAt: '2026-12-14T09:00:00.000Z',

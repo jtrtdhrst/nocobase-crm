@@ -106,16 +106,17 @@ export interface CustomerNote {
 
 export interface CustomerMatter {
   readonly id: string;
-  readonly companyId?: string | null;
-  readonly contactId?: string | null;
+  readonly matterNumber?: string | null;
   readonly title?: string | null;
-  readonly reference?: string | null;
-  readonly status?: string | null;
   readonly description?: string | null;
+  readonly status?: string | null;
+  readonly clientCompanyId?: string | null;
+  readonly clientContactId?: string | null;
+  readonly leadId?: string | null;
+  readonly opportunityId?: string | null;
+  readonly ownerId?: string | null;
   readonly openedAt?: string | null;
   readonly closedAt?: string | null;
-  readonly ownerId?: string | null;
-  readonly createdAt?: string | null;
 }
 
 export interface CustomerAttachment {
@@ -238,61 +239,6 @@ export async function deleteCustomerNote(
 ): Promise<void> {
   await api.request({
     path: `${base(kind, id)}/notes/${encodeURIComponent(noteId)}`,
-    method: 'DELETE',
-  });
-}
-
-export interface CustomerMatterInput {
-  readonly title: string;
-  readonly reference?: string;
-  readonly status?: 'open' | 'pending' | 'closed';
-  readonly description?: string;
-  readonly openedAt?: string;
-  readonly closedAt?: string | null;
-}
-
-export async function createCustomerMatter(
-  api: CrmApiClient,
-  kind: CustomerKind,
-  id: string,
-  values: CustomerMatterInput,
-): Promise<string> {
-  const body = await api.request<{ data?: { id?: string } }>({
-    path: `${base(kind, id)}/matters`,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(values),
-  });
-  const matterId = body?.data?.id;
-  if (typeof matterId !== 'string') {
-    throw new Error('The legal matter response was incomplete.');
-  }
-  return matterId;
-}
-
-export async function updateCustomerMatter(
-  api: CrmApiClient,
-  kind: CustomerKind,
-  id: string,
-  matterId: string,
-  values: Partial<CustomerMatterInput>,
-): Promise<void> {
-  await api.request({
-    path: `${base(kind, id)}/matters/${encodeURIComponent(matterId)}`,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(values),
-  });
-}
-
-export async function deleteCustomerMatter(
-  api: CrmApiClient,
-  kind: CustomerKind,
-  id: string,
-  matterId: string,
-): Promise<void> {
-  await api.request({
-    path: `${base(kind, id)}/matters/${encodeURIComponent(matterId)}`,
     method: 'DELETE',
   });
 }

@@ -1,0 +1,124 @@
+# CRM — product requirements and system documentation
+
+> Deliverable copy for the CRM Knowledge tab (`/crm/knowledge`). This run had no
+> authorized session or API key for the CRM app, so the entry still needs to be
+> added to the Knowledge tab from this file.
+
+## Goal
+
+One CRM for legal-client work that serves private persons and organizations
+without dummy company records and without duplicated entities: a person is a
+contact, an organization is a company, and a client is whichever of them (or
+both, linked) the matter is actually for.
+
+## Users and roles
+
+- Administrators manage roles and permissions in System settings
+  (Roles and permissions).
+- Sales/legal staff work leads, contacts, companies and opportunities within
+  the scopes granted to their role. Every write re-checks visibility of each
+  referenced record; an invisible record is denied like a missing one.
+
+## Scope
+
+In scope: companies, contacts, leads, opportunities, tasks, activities, time
+entries, legal matters, and the unified client-relationship model. Out of
+scope: raw email storage (mail intake keeps its source identity in the
+mail-source columns; the CRM stores only a minimal intake summary), and any
+second data layer or orchestrator for client handling.
+
+## Functional requirements by module
+
+### Companies (`crmCompanies`)
+
+Optional Polish business identifiers: `nip` and `krs` (unique), `regon`
+(indexed), and free-text `legalForm`. Identifiers are stored as digits only.
+
+### Contacts (`crmContacts`)
+
+`companyId` is optional. A contact without a company is a private person
+client; with one, it is that organization's person.
+
+### Client relationships (`crmClientRelationships`)
+
+One row links a lead or an opportunity to a contact and/or company with a
+`partyRole` of `client`, `other_party`, or `representative`, distinguishing the
+client from other parties. Lead create/update and opportunity create/convert
+maintain the `client` row; other parties are registered through
+`POST /crmClientRelationships/create`. The legacy `companyId`/`contactId`
+columns stay authoritative for the client link the forms use — relationships
+mirror and extend them.
+
+### Leads (`crmLeads`)
+
+- Intake record: `intakeSource` (manual, email, phone, website, referral,
+  other), a short `intakeSummary`, and `requestedOutcome`. Raw message bodies
+  are never copied into the CRM.
+- `prospectStatus` (`new`, `contacted`, `qualified`, `converted`,
+  `disqualified`) is the lead's own lifecycle, independent of the opportunity
+  pipeline stage. Converting sets it to `converted`; a converted lead keeps it.
+- Conversion requires a contact or a company. It creates the opportunity,
+  claims the lead with a conditional update in the same transaction (a losing
+  concurrent conversion rolls its opportunity back), and copies the client
+  relationship to the opportunity.
+
+### Opportunities, tasks, activities
+
+`crmOpportunities.companyId` is optional; an opportunity needs a company, a
+contact, or both — never neither. Tasks and activities carry the contact
+without a company for person-only clients.
+
+### Legal matters (`crmMatters`)
+
+A matter is the unit of legal work behind a client relationship. It stores a
+unique `matterNumber`, a `title`, an optional `description`, a `status`
+(`open`, `pending`, `closed`), the client links (`clientCompanyId`,
+`clientContactId`), the originating links (`leadId`, `opportunityId`), the
+`ownerId`, and `openedAt`/`closedAt`.
+
+- One lead can hold many matters; the lead detail lists them and can create a
+  matter or link an existing one, inheriting the lead's client when the matter
+  has none.
+- Matters are a normal composite resource (`crm.matters`) with view, create,
+  edit and delete actions; the page lives at `/crm/matters`.
+- Every create and link re-checks visibility of the client, lead and
+  opportunity it references; an invisible record is denied like a missing one.
+- A duplicate `matterNumber` answers `ALREADY_EXISTS` (409).
+
+### Workspace
+
+The sidebar groups the CRM into Inbox, Leads, Clients (organizations and
+people), Legal matters, Opportunities and Tasks. Inbox and Leads open the same
+workspace: Inbox preselects the queue of leads that still need a decision.
+
+## Permissions
+
+`crm.clientRelationships` and `crm.matters` are regular composite resources
+granted explicitly per role. Standard writes keep their idempotency keys and
+mutation receipts; duplicate business keys answer `ALREADY_EXISTS` (409) and
+lifecycle violations map to 400/409 as before.
+
+## Data model summary
+
+| Collection               | Change                                                                  |
+| ------------------------ | ----------------------------------------------------------------------- |
+| `crmCompanies`           | + `nip` (unique), `krs` (indexed), `regon` (indexed), `legalForm`       |
+| `crmContacts`            | `companyId` nullable                                                    |
+| `crmOpportunities`       | `companyId` nullable; company, contact, or both required                |
+| `crmLeads`               | + `intakeSource`, `intakeSummary`, `requestedOutcome`, `prospectStatus` |
+| `crmClientRelationships` | new: lead/opportunity × contact/company with `partyRole`                |
+| `crmMatters`             | new: matter number, status, client and lead/opportunity links           |
+
+Migrations: `202612150002_crm_person_and_organization_clients` and
+`202612170001_create_crm_matters` (up/down tested with retained data).
+
+## Acceptance criteria
+
+- Independent person-only (B2C) and organization-linked (B2B) creation.
+- Lead conversion for both types, including downstream tasks and activities.
+- Duplicate-identifier and concurrent-conversion regression covered.
+- Foreign-record and unauthorized-access rejection on every write path.
+- A lead can hold several matters; linking an existing matter inherits its
+  client; the workspace reaches Inbox, Leads, Clients, Legal matters,
+  Opportunities and Tasks.
+- No regressions in the existing CRM test suites.

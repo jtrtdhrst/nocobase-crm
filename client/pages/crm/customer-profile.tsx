@@ -25,11 +25,7 @@ import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
 import { StatusBadge } from '#components/status-badge';
-import {
-  AttachmentDialog,
-  MatterDialog,
-  NoteDialog,
-} from './customer-forms.js';
+import { AttachmentDialog, NoteDialog } from './customer-forms.js';
 import {
   customerRecordPath,
   getCustomer360,
@@ -399,7 +395,6 @@ export default function CrmCustomer360Page(): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<number | undefined>();
   const [noteOpen, setNoteOpen] = useState(false);
-  const [matterOpen, setMatterOpen] = useState(false);
   const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [timelineFilter, setTimelineFilter] = useState<TimelineGroup>('all');
 
@@ -573,9 +568,6 @@ export default function CrmCustomer360Page(): ReactElement {
             <>
               <Button onClick={() => setNoteOpen(true)}>
                 {t('crm.customers.addNote')}
-              </Button>
-              <Button variant='outline' onClick={() => setMatterOpen(true)}>
-                {t('crm.customers.addMatter')}
               </Button>
               <Button variant='outline' onClick={() => setAttachmentOpen(true)}>
                 {t('crm.customers.addAttachment')}
@@ -891,11 +883,16 @@ export default function CrmCustomer360Page(): ReactElement {
               ),
               at: matter.openedAt,
               meta: (
-                <StatusBadge
-                  tone={MATTER_TONES[matter.status ?? 'open'] ?? 'neutral'}
-                >
-                  {t(`crm.customers.matterStatus.${matter.status ?? 'open'}`)}
-                </StatusBadge>
+                <>
+                  {matter.matterNumber ? (
+                    <span>{matter.matterNumber}</span>
+                  ) : null}
+                  <StatusBadge
+                    tone={MATTER_TONES[matter.status ?? 'open'] ?? 'neutral'}
+                  >
+                    {t(`crm.customers.matterStatus.${matter.status ?? 'open'}`)}
+                  </StatusBadge>
+                </>
               ),
             }))}
           />
@@ -924,12 +921,6 @@ export default function CrmCustomer360Page(): ReactElement {
         onOpenChange={setNoteOpen}
         customer={customer}
         matters={data.matters}
-        onSaved={reload}
-      />
-      <MatterDialog
-        open={matterOpen}
-        onOpenChange={setMatterOpen}
-        customer={customer}
         onSaved={reload}
       />
       <AttachmentDialog

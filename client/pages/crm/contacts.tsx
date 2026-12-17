@@ -104,7 +104,10 @@ export default function CrmContactsPage(): ReactElement {
     {
       accessorKey: 'companyId',
       header: t('crm.contacts.company'),
-      cell: ({ row }) => companyNames.get(row.original.companyId) ?? '—',
+      cell: ({ row }) =>
+        row.original.companyId
+          ? (companyNames.get(row.original.companyId) ?? '—')
+          : '—',
     },
     {
       id: 'actions',
@@ -217,7 +220,6 @@ export default function CrmContactsPage(): ReactElement {
         <CrmSelectField
           label={t('crm.contacts.company')}
           name='companyId'
-          required
           value={form.companyId}
           onChange={set('companyId')}
           options={companyOptions}
@@ -242,7 +244,9 @@ export default function CrmContactsPage(): ReactElement {
                 },
                 {
                   label: t('crm.contacts.company'),
-                  value: companyNames.get(viewing.companyId) ?? '',
+                  value: viewing.companyId
+                    ? (companyNames.get(viewing.companyId) ?? '')
+                    : '',
                 },
               ]
             : []

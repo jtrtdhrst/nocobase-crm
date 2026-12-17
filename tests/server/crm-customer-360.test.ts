@@ -115,14 +115,18 @@ test('Customer 360 shows every relationship area of one Client Identity and its 
     .id;
 
   const matterResponse = await admin.fetch(
-    `/crmCustomers/company/${companyId}/matters`,
+    '/crmMatters/create',
     json({
+      matterNumber: 'MAT-360',
       title: 'Customer 360 contract matter',
-      reference: 'MAT-360',
       status: 'open',
+      clientCompanyId: companyId,
     }),
   );
-  expect(matterResponse.status).toBe(200);
+  expect(
+    matterResponse.status,
+    `/crmMatters/create answered ${await matterResponse.clone().text()}`,
+  ).toBe(200);
   const matterId = ((await matterResponse.json()) as { data: { id: string } })
     .data.id;
 
@@ -219,9 +223,10 @@ test('Customer 360 shows every relationship area of one Client Identity and its 
 
   // A matter of another customer cannot be attached to this customer's note.
   const otherMatterResponse = await admin.fetch(
-    `/crmCustomers/company/${otherCompanyId}/matters`,
-    json({ title: 'Other matter' }),
+    '/crmMatters/create',
+    json({ title: 'Other matter', clientCompanyId: otherCompanyId }),
   );
+  expect(otherMatterResponse.status).toBe(200);
   const otherMatterId = (
     (await otherMatterResponse.json()) as { data: { id: string } }
   ).data.id;
@@ -275,8 +280,8 @@ test('Customer 360 shows every relationship area of one Client Identity and its 
   );
   expect(clearedAddress.status).toBe(200);
 
-  // A company-level note and matter are managed from the contact profile of
-  // that company; another contact's note is not.
+  // A company-level note is managed from the contact profile of that company,
+  // which also shows the company's matters; another contact's note is not.
   const companyNoteId = await createdId(
     admin,
     `/crmCustomers/company/${companyId}/notes`,
@@ -291,11 +296,14 @@ test('Customer 360 shows every relationship area of one Client Identity and its 
     patch({ title: 'Company-level note edited from the person' }),
   );
   expect(companyNoteFromContact.status).toBe(200);
-  const matterFromContact = await admin.fetch(
-    `/crmCustomers/contact/${contactId}/matters/${matterId}`,
-    patch({ title: 'Company matter edited from the person' }),
+  const contactProfileWithMatter = await admin.fetch(
+    `/crmCustomers/contact/${contactId}/360`,
   );
-  expect(matterFromContact.status).toBe(200);
+  expect(contactProfileWithMatter.status).toBe(200);
+  const contactMatters = (await contactProfileWithMatter.json()) as {
+    data: { matters: Array<{ id: string }> };
+  };
+  expect(contactMatters.data.matters.map((row) => row.id)).toContain(matterId);
   const companyNoteDelete = await admin.fetch(
     `/crmCustomers/contact/${contactId}/notes/${companyNoteId}`,
     remove(),

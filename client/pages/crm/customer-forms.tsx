@@ -18,7 +18,6 @@ import { Label } from '#components/ui/label';
 import { Textarea } from '#components/ui/textarea';
 import { CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
 import {
-  createCustomerMatter,
   createCustomerNote,
   uploadCustomerAttachment,
   type Customer360,
@@ -249,116 +248,6 @@ export function NoteDialog({
           ]}
         />
       ) : null}
-      {error ? (
-        <p className='text-sm text-destructive' role='alert'>
-          {error}
-        </p>
-      ) : null}
-    </CrmFormDialog>
-  );
-}
-
-export interface MatterDialogProps {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly customer: Customer360['customer'];
-  readonly onSaved: () => Promise<void>;
-}
-
-export function MatterDialog({
-  open,
-  onOpenChange,
-  customer,
-  onSaved,
-}: MatterDialogProps): ReactElement {
-  const { t } = useTranslation();
-  const api = useApiClient();
-  const [title, setTitle] = useState('');
-  const [reference, setReference] = useState('');
-  const [status, setStatus] = useState<'open' | 'pending' | 'closed'>('open');
-  const [description, setDescription] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const reset = (): void => {
-    setTitle('');
-    setReference('');
-    setStatus('open');
-    setDescription('');
-    setError(null);
-  };
-
-  const submit = async (): Promise<void> => {
-    if (!title.trim()) {
-      setError(t('crm.customers.form.titleRequired'));
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      await createCustomerMatter(api, customer.kind, customer.id, {
-        title: title.trim(),
-        ...(reference.trim() ? { reference: reference.trim() } : {}),
-        status,
-        ...(description.trim() ? { description: description.trim() } : {}),
-      });
-      reset();
-      onOpenChange(false);
-      await onSaved();
-    } catch {
-      setError(t('crm.failed'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <CrmFormDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) reset();
-        onOpenChange(next);
-      }}
-      title={t('crm.customers.addMatter')}
-      submitLabel={saving ? t('crm.customers.saving') : t('crm.create')}
-      onSubmit={submit}
-    >
-      <CrmTextField
-        label={t('crm.customers.form.matterTitle')}
-        name='customer-matter-title'
-        value={title}
-        onChange={setTitle}
-        required
-      />
-      <CrmTextField
-        label={t('crm.customers.form.reference')}
-        name='customer-matter-reference'
-        value={reference}
-        onChange={setReference}
-      />
-      <CrmSelectField
-        label={t('crm.customers.form.status')}
-        name='customer-matter-status'
-        value={status}
-        onChange={(value) =>
-          setStatus(value === 'closed' || value === 'pending' ? value : 'open')
-        }
-        options={[
-          { value: 'open', label: t('crm.customers.matterStatus.open') },
-          { value: 'pending', label: t('crm.customers.matterStatus.pending') },
-          { value: 'closed', label: t('crm.customers.matterStatus.closed') },
-        ]}
-      />
-      <div className='space-y-2'>
-        <Label htmlFor='customer-matter-description'>
-          {t('crm.customers.form.description')}
-        </Label>
-        <Textarea
-          id='customer-matter-description'
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </div>
       {error ? (
         <p className='text-sm text-destructive' role='alert'>
           {error}

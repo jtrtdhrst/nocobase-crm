@@ -14,33 +14,9 @@ const sources: readonly MigrationSource[] = [
   },
 ];
 
-describeMigration('202612170001_add_customer_360', {
+describeMigration('202612170002_add_customer_360', {
   sources,
   up: async ({ connection, expectCollection }) => {
-    const matters = await expectCollection('crmMatters').toExist();
-    expect(Object.keys(matters.fields)).toEqual([
-      'id',
-      'companyId',
-      'contactId',
-      'title',
-      'reference',
-      'status',
-      'description',
-      'openedAt',
-      'closedAt',
-      'ownerId',
-      'createdAt',
-    ]);
-    expect(matters.primaryKey).toEqual(['id']);
-    await expectCollection('crmMatters').toHaveForeignKey(
-      ['companyId'],
-      'crmCompanies',
-    );
-    await expectCollection('crmMatters').toHaveForeignKey(
-      ['contactId'],
-      'crmContacts',
-    );
-
     const notes = await expectCollection('crmNotes').toExist();
     expect(Object.keys(notes.fields)).toEqual([
       'id',
@@ -85,6 +61,9 @@ describeMigration('202612170001_add_customer_360', {
 
     const now = new Date();
     const companyId = randomUUID();
+    // The matters table belongs to another migration and survives this one's
+    // rollback, so its row is unique per application.
+    const matterId = randomUUID();
     await connection.query
       .insertInto('crmCompanies')
       .values({ id: companyId, name: 'Acme', ownerId: 'user-1' })
@@ -92,13 +71,13 @@ describeMigration('202612170001_add_customer_360', {
     await connection.query
       .insertInto('crmMatters')
       .values({
-        id: 'matter-1',
-        companyId,
+        id: matterId,
+        matterNumber: `MAT-${matterId.slice(0, 8)}`,
         title: 'Contract dispute',
         status: 'open',
+        clientCompanyId: companyId,
         openedAt: now,
         ownerId: 'user-1',
-        createdAt: now,
       })
       .execute();
     await connection.query
@@ -106,7 +85,7 @@ describeMigration('202612170001_add_customer_360', {
       .values({
         id: 'note-1',
         companyId,
-        matterId: 'matter-1',
+        matterId,
         kind: 'decision',
         title: 'Settle',
         occurredAt: now,
@@ -134,6 +113,7 @@ describeMigration('202612170001_add_customer_360', {
   down: async ({ expectCollection }) => {
     await expectCollection('crmAttachments').not.toExist();
     await expectCollection('crmNotes').not.toExist();
-    await expectCollection('crmMatters').not.toExist();
+    // The matters belong to their own module and its migration.
+    await expectCollection('crmMatters').toExist();
   },
 });
