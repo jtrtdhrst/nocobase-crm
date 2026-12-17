@@ -39,11 +39,22 @@ never duplicate a company to represent a person.
   and copies the client relationship to the opportunity. A concurrent
   conversion that loses the claim rolls back its opportunity.
 
+## Legal matters
+
+- `crmMatters` is the unit of legal work: a unique `matterNumber`, `title`,
+  optional `description`, `status` (`open`, `pending`, `closed`), the client
+  links (`clientCompanyId`, `clientContactId`), the originating `leadId` and
+  `opportunityId`, `ownerId`, and `openedAt`/`closedAt`.
+- One lead can hold many matters. The lead detail creates a matter from the
+  lead or links an existing one; a linked matter with no client inherits the
+  lead's client. The page is `/crm/matters`.
+
 ## Permissions
 
 - Every write re-checks visibility of the referenced company, contact,
-  lead, and opportunity under the caller's scopes; an invisible record is
-  denied like a missing one. `crm.clientRelationships` is a regular
-  composite resource — grant it explicitly per role.
+  lead, opportunity and matter under the caller's scopes; an invisible
+  record is denied like a missing one. `crm.clientRelationships` and
+  `crm.matters` are regular composite resources — grant them explicitly per
+  role.
 - Standard writes keep their idempotency keys and mutation receipts. Do
   not add a second orchestrator or data layer for client handling.

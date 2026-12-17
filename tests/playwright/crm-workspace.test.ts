@@ -159,3 +159,37 @@ test('a person-only client converts without a company', async ({ page }) => {
   expect(rows[0]?.companyId ?? null).toBeNull();
   expect(rows[0]?.contactId).toBe(contactId);
 });
+
+test('a rejected lead leaves the review queue and keeps its decision', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+
+  const leadTitle = `Unsolicited offer ${Date.now()}`;
+  const lead = await postApi(page, 'crmLeads/create', {
+    title: leadTitle,
+    labels: [],
+    intakeSource: 'email',
+    intakeSummary: 'Offered a service we did not ask for.',
+  });
+  expect(lead.ok()).toBe(true);
+
+  await page.goto(new URL('crm/leads?queue=inbox', appRoot).toString());
+  await page.getByRole('link', { name: leadTitle }).click();
+  const drawer = page.getByRole('dialog', { name: leadTitle });
+  await drawer.getByRole('button', { name: 'Reject lead' }).click();
+  await expect(page.getByText('Lead rejected.')).toBeVisible();
+  await capture(page, 'crm-lead-rejected');
+
+  // The review queue only lists leads that still need a decision.
+  await page.goto(new URL('crm/leads?queue=inbox', appRoot).toString());
+  await expect(page.getByRole('link', { name: leadTitle })).toHaveCount(0);
+
+  // The decision persists and is visible when the lead is opened again.
+  await page.goto(new URL('crm/leads', appRoot).toString());
+  await page.getByRole('link', { name: leadTitle }).click();
+  await expect(
+    page.getByRole('dialog', { name: leadTitle }).getByText('Rejected').first(),
+  ).toBeVisible();
+});
