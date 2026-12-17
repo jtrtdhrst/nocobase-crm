@@ -1,6 +1,7 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import { CalendarDays, Clock3, GripVertical } from 'lucide-react';
 import { useState, type DragEvent, type ReactElement } from 'react';
+import { RowActions } from '#components/row-actions';
 import { Button } from '#components/ui/button';
 import { Card, CardContent } from '#components/ui/card';
 import {
@@ -14,10 +15,12 @@ import {
   OPPORTUNITY_STAGES,
   parseDateOnly,
   type CrmOpportunity,
+  type CrmTask,
 } from './model.js';
 import {
   formatMoney,
-  sortOpportunitiesByCloseDate,
+  getOpportunityActivitySummary,
+  sortOpportunitiesByActivity,
   stageCurrencyTotals,
 } from './opportunity-board-utils.js';
 
@@ -26,7 +29,15 @@ export interface OpportunitiesKanbanProps {
   readonly loading: boolean;
   readonly companyNames: ReadonlyMap<string, string>;
   readonly movingId: string | null;
+  readonly tasksByOpportunity: ReadonlyMap<string, readonly CrmTask[]>;
+  readonly showTaskSummary: boolean;
+  readonly canMarkWon: boolean;
+  readonly canMarkLost: boolean;
+  readonly canDelete: boolean;
   readonly onMove: (opportunity: CrmOpportunity, targetStage: string) => void;
+  readonly onWin: (opportunity: CrmOpportunity) => void;
+  readonly onLose: (opportunity: CrmOpportunity) => void;
+  readonly onDelete: (opportunity: CrmOpportunity) => void;
   readonly onView: (opportunity: CrmOpportunity) => void;
 }
 
@@ -37,8 +48,6 @@ const STAGE_COLOURS: Readonly<Record<string, string>> = {
   qualified: 'bg-chart-1',
   proposal: 'bg-chart-4',
   negotiation: 'bg-chart-3',
-  won: 'bg-chart-2',
-  lost: 'bg-chart-5',
 };
 
 function localToday(): string {
@@ -54,7 +63,15 @@ export function OpportunitiesKanban({
   loading,
   companyNames,
   movingId,
+  tasksByOpportunity,
+  showTaskSummary,
+  canMarkWon,
+  canMarkLost,
+  canDelete,
   onMove,
+  onWin,
+  onLose,
+  onDelete,
   onView,
 }: OpportunitiesKanbanProps): ReactElement {
   const { t, i18n } = useTranslation();
@@ -85,8 +102,9 @@ export function OpportunitiesKanban({
       data-testid='opportunities-kanban'
     >
       {OPPORTUNITY_STAGES.map((stage) => {
-        const cards = sortOpportunitiesByCloseDate(
+        const cards = sortOpportunitiesByActivity(
           rows.filter((row) => row.stage === stage),
+          tasksByOpportunity,
         );
         const totals = stageCurrencyTotals(cards, i18n.language);
         const isOver = overStage === stage && draggedId !== null;
@@ -141,15 +159,13 @@ export function OpportunitiesKanban({
                 const isOverdue = Boolean(
                   dueDate &&
                   opportunity.expectedCloseDate &&
-                  opportunity.expectedCloseDate < today &&
-                  stage !== 'won' &&
-                  stage !== 'lost',
+                  opportunity.expectedCloseDate < today,
                 );
                 const isToday = Boolean(
-                  dueDate &&
-                  opportunity.expectedCloseDate === today &&
-                  stage !== 'won' &&
-                  stage !== 'lost',
+                  dueDate && opportunity.expectedCloseDate === today,
+                );
+                const activity = getOpportunityActivitySummary(
+                  tasksByOpportunity.get(opportunity.id) ?? [],
                 );
                 const dateLabel = dueDate
                   ? new Intl.DateTimeFormat(i18n.language, {
@@ -174,7 +190,7 @@ export function OpportunitiesKanban({
                       aria-hidden='true'
                     />
                     <CardContent className='space-y-3 p-3.5'>
-                      <div className='flex items-start gap-2'>
+                      <div className='flex min-w-0 items-start gap-2'>
                         <Button
                           type='button'
                           variant='ghost'
@@ -184,16 +200,79 @@ export function OpportunitiesKanban({
                         >
                           {opportunity.title}
                         </Button>
-                        <GripVertical
-                          className='mt-0.5 size-4 shrink-0 text-muted-foreground/35'
-                          aria-hidden='true'
-                        />
+                        <div className='flex shrink-0 items-center gap-1'>
+                          <RowActions
+                            label={t('crm.actionsFor', { subject: opportunity.title })}
+                            actions={[
+                              canMarkWon && stage === 'negotiation'
+                                ? {
+                                    key: 'win',
+                                    label: t('crm.opportunities.markWon'),
+                                    onClick: () => onWin(opportunity),
+                                  }
+                                : null,
+                              canMarkLost
+                                ? {
+                                    key: 'lose',
+                                    label: t('crm.opportunities.markLost'),
+                                    onClick: () => onLose(opportunity),
+                                  }
+                                : null,
+                              canDelete
+                                ? {
+                                    key: 'delete',
+                                    label: t('crm.opportunities.delete'),
+                                    destructive: true,
+                                    onClick: () => onDelete(opportunity),
+                                  }
+                                : null,
+                            ]}
+                          />
+                          <GripVertical
+                            className='mt-0.5 size-4 shrink-0 text-muted-foreground/35'
+                            aria-hidden='true'
+                          />
+                        </div>
                       </div>
                       <p className='truncate text-xs text-muted-foreground'>
                         {opportunity.companyId
                           ? (companyNames.get(opportunity.companyId) ?? '—')
                           : '—'}
                       </p>
+                      {showTaskSummary ? (
+                        <div
+                          className='flex min-w-0 items-start gap-1.5 text-xs'
+                          data-testid={`opportunity-activity-${opportunity.id}`}
+                        >
+                          <CalendarDays className='mt-0.5 size-3 shrink-0 text-muted-foreground' aria-hidden='true' />
+                          {activity.kind === 'scheduled' && activity.task ? (
+                            <span className={activity.overdue ? 'min-w-0 break-words text-destructive' : activity.today ? 'min-w-0 break-words text-[var(--status-warning)]' : 'min-w-0 break-words text-muted-foreground'}>
+                              {activity.overdue
+                                ? t('crm.opportunities.activityOverdue')
+                                : activity.today
+                                  ? t('crm.opportunities.activityToday')
+                                  : t('crm.opportunities.activityUpcoming')}
+                              {': '}
+                              {new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(activity.task.dueAt!))}
+                              {' · '}
+                              {activity.task.subject}
+                            </span>
+                          ) : activity.kind === 'unscheduled' && activity.task ? (
+                            <span className='min-w-0 break-words text-[var(--status-warning)]'>
+                              {t('crm.opportunities.activityNotScheduled', { subject: activity.task.subject })}
+                            </span>
+                          ) : (
+                            <span className='min-w-0 break-words text-muted-foreground'>
+                              {t('crm.opportunities.activityNone')}
+                            </span>
+                          )}
+                          {activity.activeCount > 1 ? (
+                            <span className='shrink-0 text-muted-foreground'>
+                              +{activity.activeCount - 1}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
                       <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5'>
                         <span className='text-sm font-semibold tabular-nums'>
                           {typeof opportunity.amountCents === 'number' &&

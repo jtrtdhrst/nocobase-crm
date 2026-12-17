@@ -40,7 +40,15 @@ function renderBoard(
       loading={false}
       companyNames={new Map([['company-1', 'Acme Kanban Ltd']])}
       movingId={null}
+      tasksByOpportunity={new Map()}
+      showTaskSummary={false}
+      canMarkWon={false}
+      canMarkLost={false}
+      canDelete={false}
       onMove={onMove}
+      onWin={() => undefined}
+      onLose={() => undefined}
+      onDelete={() => undefined}
       onView={onView}
     />,
   );
@@ -49,16 +57,11 @@ function renderBoard(
 describe('opportunities kanban board', () => {
   it('shows one column per pipeline stage', async () => {
     await renderBoard(() => undefined);
-    for (const stage of [
-      'New',
-      'Qualified',
-      'Proposal',
-      'Negotiation',
-      'Won',
-      'Lost',
-    ]) {
+    for (const stage of ['New', 'Qualified', 'Proposal', 'Negotiation']) {
       expect(screen.getByRole('region', { name: stage })).toBeTruthy();
     }
+    expect(screen.queryByRole('region', { name: 'Won' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Lost' })).toBeNull();
     expect(screen.getByText('Kanban demo deal')).toBeTruthy();
     expect(screen.getByText('Acme Kanban Ltd')).toBeTruthy();
   });
