@@ -48,6 +48,7 @@ const companyFields = {
   nip: z.string().trim().max(32).optional(),
   regon: z.string().max(20).optional(),
   krs: z.string().max(20).optional(),
+  legalForm: z.string().trim().max(128).optional(),
   vatStatus: z.string().max(32).optional(),
   workingAddress: z.string().max(500).optional(),
   residenceAddress: z.string().max(500).optional(),
@@ -73,6 +74,7 @@ const CompanyUpdateValues = z.strictObject({
   nip: z.string().trim().max(32).nullable().optional(),
   regon: z.string().max(20).nullable().optional(),
   krs: z.string().max(20).nullable().optional(),
+  legalForm: z.string().trim().max(128).nullable().optional(),
   vatStatus: z.string().max(32).nullable().optional(),
   workingAddress: z.string().max(500).nullable().optional(),
   residenceAddress: z.string().max(500).nullable().optional(),
@@ -86,23 +88,24 @@ const CompanyUpdateValues = z.strictObject({
   }
 });
 const ContactCreate = z.strictObject({
-  companyId: z.string().min(1).max(64),
+  companyId: z.string().min(1).max(64).optional(),
   firstName: z.string().trim().min(1).max(128),
   lastName: z.string().trim().min(1).max(128),
   email: z.string().email().max(255).optional(),
   phone: z.string().max(64).optional(),
   title: z.string().max(128).optional(),
 });
-const OpportunityCreate = z.strictObject({
-  companyId: z.string().min(1).max(64),
-  contactId: z.string().min(1).max(64).optional(),
-  title: z.string().trim().min(1).max(255),
-  amountCents: z.number().int().min(0).optional(),
-  currency: z
-    .string()
-    .regex(/^[A-Z]{3}$/)
-    .optional(),
-});
+const OpportunityCreate = z
+  .strictObject({
+    companyId: z.string().min(1).max(64).optional(),
+    contactId: z.string().min(1).max(64).optional(),
+    title: z.string().trim().min(1).max(255),
+    amountCents: z.number().int().min(0).optional(),
+    currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+  })
+  .refine((value) => Boolean(value.companyId || value.contactId), {
+    message: 'Select an organization or a contact person.',
+  });
 const TaskCreate = z.strictObject({
   subject: z.string().trim().min(1).max(255),
   description: z.string().max(5000).optional(),
@@ -150,6 +153,7 @@ const ENTITIES: readonly Entity[] = [
       'nip',
       'regon',
       'krs',
+      'legalForm',
       'vatStatus',
       'workingAddress',
       'residenceAddress',
