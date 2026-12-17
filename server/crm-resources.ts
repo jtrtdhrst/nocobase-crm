@@ -72,6 +72,73 @@ const companyData = defineDatabasePermission((p) =>
     .delete(),
 );
 
+const companyBusinessContextData = defineDatabasePermission((p) =>
+  p
+    .collection('crmCompanyBusinessContext')
+    .read([
+      'id',
+      'companyId',
+      'businessGoals',
+      'businessProblems',
+      'purchasingNeeds',
+      'currentSolutions',
+      'competitors',
+      'budgetRange',
+      'purchaseCriteria',
+      'decisionStructure',
+      'objections',
+      'negotiationHistory',
+      'commercialTerms',
+      'contractTerms',
+      'relationshipHistory',
+      'nextStep',
+      'nextContactDate',
+      'updatedAt',
+    ])
+    .create([
+      'id',
+      'companyId',
+      'businessGoals',
+      'businessProblems',
+      'purchasingNeeds',
+      'currentSolutions',
+      'competitors',
+      'budgetRange',
+      'purchaseCriteria',
+      'decisionStructure',
+      'objections',
+      'negotiationHistory',
+      'commercialTerms',
+      'contractTerms',
+      'relationshipHistory',
+      'nextStep',
+      'nextContactDate',
+      'createdBy',
+      'updatedBy',
+      'createdAt',
+      'updatedAt',
+    ])
+    .update([
+      'businessGoals',
+      'businessProblems',
+      'purchasingNeeds',
+      'currentSolutions',
+      'competitors',
+      'budgetRange',
+      'purchaseCriteria',
+      'decisionStructure',
+      'objections',
+      'negotiationHistory',
+      'commercialTerms',
+      'contractTerms',
+      'relationshipHistory',
+      'nextStep',
+      'nextContactDate',
+      'updatedBy',
+      'updatedAt',
+    ]),
+);
+
 const companyVatLookupData = defineDatabasePermission((p) =>
   p
     .collection('crmCompanies')
@@ -510,13 +577,22 @@ export const companyResource = defineCompositeResource(
     resource
       .title('Companies')
       .action('view', (action) =>
-        action.title('View').grant('companies', companyData),
+        action
+          .title('View')
+          .grant('companies', companyData)
+          .grant('businessContext', companyBusinessContextData),
       )
       .action('create', (action) =>
-        action.title('Create').grant('companies', companyData),
+        action
+          .title('Create')
+          .grant('companies', companyData)
+          .grant('businessContext', companyBusinessContextData),
       )
       .action('edit', (action) =>
-        action.title('Edit').grant('companies', companyData),
+        action
+          .title('Edit')
+          .grant('companies', companyData)
+          .grant('businessContext', companyBusinessContextData),
       )
       .action('refreshVat', (action) =>
         action
