@@ -55,6 +55,12 @@ const companyData = defineDatabasePermission((p) =>
       'vatStatus',
       'workingAddress',
       'residenceAddress',
+      'legalName',
+      'tradingName',
+      'businessStatus',
+      'businessStartDate',
+      'businessEndDate',
+      'primaryPkdCode',
       // Private server-maintained fields. The custom company endpoints accept
       // neither field from clients; they are excluded from the read grant.
       'vatLookupSnapshot',
