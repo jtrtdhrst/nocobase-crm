@@ -120,6 +120,21 @@ describe('AI privacy sanitization', () => {
     );
   });
 
+  it('redacts labelled Polish identity documents, birth dates and personal names in allowed free text', () => {
+    const text =
+      'Osoba decyzyjna: Anna Nowak. Dowód osobisty: ABC123456. Paszport: AA1234567. Data urodzenia: 1992-05-14.';
+    const result = sanitizeAiRecords(
+      [{ opis: text }],
+      rules({ opis: { action: 'ALLOW', maskSuffix: null } }),
+    );
+    const output = String(result.records[0]?.opis);
+    expect(output).not.toContain('Anna Nowak');
+    expect(output).not.toContain('ABC123456');
+    expect(output).not.toContain('AA1234567');
+    expect(output).not.toContain('1992-05-14');
+    expect(output).toContain('[REDACTED]');
+  });
+
   it('omits unclassified fields by default', () => {
     const result = sanitizeAiRecords(
       [{ id: '1', secretNote: CANARY_TOKEN }],
