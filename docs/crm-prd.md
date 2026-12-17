@@ -34,6 +34,23 @@ second data layer or orchestrator for client handling.
 Optional Polish business identifiers: `nip` and `krs` (unique), `regon`
 (indexed), and free-text `legalForm`. Identifiers are stored as digits only.
 
+A non-empty NIP must pass Polish checksum validation before a company create or
+update can be submitted. The browser validates and normalizes formatted input
+(spaces and hyphens) to 10 digits; the server repeats the validation for every
+write path and rejects invalid values, so API calls cannot bypass the rule.
+Empty NIP remains allowed, and the existing uniqueness constraint remains
+authoritative.
+
+Changing a valid NIP in the create/edit form automatically invokes the existing
+company registry/VAT lookup and fills only fields actually returned by an
+available provider. A lookup failure is non-blocking for a checksum-valid NIP.
+Responses for an older NIP must never overwrite the current form state.
+
+Values populated by a NIP lookup carry durable field-level provenance. Removing
+the NIP clears the lookup-derived fields and provenance atomically; changing it
+removes values derived from the previous NIP before applying the new lookup.
+Manual edits and values originating from unrelated sources are preserved.
+
 ### Company intelligence (`crmCompanies` profile, source syncs, financial and procurement history)
 
 The company record carries the Polish registry profile in addition to the
@@ -140,6 +157,7 @@ Migrations: `202612150002_crm_person_and_organization_clients` and
 - Independent person-only (B2C) and organization-linked (B2B) creation.
 - Lead conversion for both types, including downstream tasks and activities.
 - Duplicate-identifier and concurrent-conversion regression covered.
+- Invalid non-empty NIP is rejected in company create/edit forms and on the server; a valid NIP triggers the existing lookup, and clearing it removes only values sourced from that lookup.
 - Foreign-record and unauthorized-access rejection on every write path.
 - A lead can hold several matters; linking an existing matter inherits its
   client; the workspace reaches Inbox, Leads, Clients, Legal matters,
