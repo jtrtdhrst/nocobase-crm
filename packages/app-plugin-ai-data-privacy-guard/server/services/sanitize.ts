@@ -23,20 +23,23 @@ const SENSITIVE_FIELD_HINT =
   /(pesel|nip|regon|email|phone|tel|token|api[_-]?key|secret|password|passwd|iban|bank|account|address|card|salary|contract|passport|paszport|document|dokument|tozsamosc|identity|identyfikator|national[_-]?id|ssn|birth|dateofbirth|first[_-]?name|last[_-]?name|fullname|personname|contactname|personal|private|prywatn|adres|telefon|rachunek|dowod|urodzen|imie|nazwisko)/i;
 
 const VALUE_PATTERNS: readonly RegExp[] = [
-  /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,
-  /\b(?:PL|DE|GB|FR|NL|BE|ES|IT|CZ|SK|AT|CH)\d{2}(?:[A-Z0-9]{4}\s?){2,7}[A-Z0-9]{0,3}\b/gi,
-  /\b\d{3}[- ]\d{3}[- ]\d{2}[- ]\d{2}\b/g,
-  /\b\d{11}\b/g,
-  // Common Polish ID-card series/number shape.
-  /\b[A-Z]{3}\d{6}\b/gi,
+  /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/giu,
+  /\\b(?:PL|DE|GB|FR|NL|BE|ES|IT|CZ|SK|AT|CH)\\d{2}(?:[A-Z0-9]{4}\\s?){2,7}[A-Z0-9]{0,3}\\b/giu,
+  /\\b\\d{3}[- ]\\d{3}[- ]\\d{2}[- ]\\d{2}\\b/gu,
+  /\\b\\d{11}\\b/g,
+  // Polish ID-card series/number and common passport number shapes.
+  /\\b[A-Z]{3}\\d{6}\\b/gi,
+  /\\b[A-Z]{2}\\d{7}\\b/gi,
   // Polish and international phone-like numbers in free text.
-  /(?<!\d)(?:\+?48[ .-]?)?(?:\d{3}[ .-]?){2}\d{3}(?!\d)/g,
-  // Values explicitly labelled as a passport, ID card or identity document.
-  /\b(?:nr\.?|numer)?\s*(?:dowod(?:u|\s+osobisty|\s+osobistego)?|paszportu|dokumentu\s+tozsamosci|passport(?:\s+number)?|identity\s+document)\s*[:#-]?\s*[A-Z0-9][A-Z0-9 -]{3,18}/gi,
-  // Date of birth only when explicitly labelled (ordinary business dates remain intact).
-  /\b(?:data\s+urodzenia|date\s+of\s+birth|dob)\s*[:#-]?\s*\d{1,4}[./-]\d{1,2}[./-]\d{2,4}\b/gi,
-  /\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}\b/g,
-  /Bearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
+  /(?<!\\d)(?:\\+?48[ .-]?)?(?:\\d{3}[ .-]?){2}\\d{3}(?!\\d)/g,
+  // Values explicitly labelled as an ID card, passport or identity document.
+  /\\b(?:nr\\.?|numer)?\\s*(?:d[oó]wod(?:u|\\s+osobisty|\\s+osobistego)?|paszportu|dokumentu\\s+to[zż]samo[sś]ci|passport(?:\\s+number)?|identity\\s+document)\\s*[:#-]?\\s*[A-Z0-9][A-Z0-9 -]{3,18}/giu,
+  // Explicitly labelled birth dates; ordinary business dates remain intact.
+  /\\b(?:data\\s+urodzenia|date\\s+of\\s+birth|dob)\\s*[:#-]?\\s*\\d{1,4}[./-]\\d{1,2}[./-]\\d{2,4}\\b/giu,
+  // Names in explicit personal-contact / decision-maker labels.
+  /\\b(?:imi[eę]\\s+i\\s+nazwisko|nazwisko|osoba\\s+kontaktowa|osoba\\s+decyzyjna|kontakt|contact\\s+person|decision\\s+maker)\\s*[:#-]\\s*[\\p{Lu}][\\p{L}'’.-]+(?:\\s+[\\p{Lu}][\\p{L}'’.-]+){1,2}/giu,
+  /\\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}\\b/g,
+  /Bearer\\s+[A-Za-z0-9._~+/=-]{8,}/gi,
 ];
 function patternRedact(text: string, summary: SanitizeSummaryMutable): string {
   let result = text;
