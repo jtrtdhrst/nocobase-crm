@@ -52,6 +52,74 @@ describe('AI privacy sanitization', () => {
     expect(serialized).not.toContain('Jan Kowalski');
   });
 
+  it('never allows personal identity fields even with an explicit ALLOW policy', () => {
+    const result = sanitizeAiRecords(
+      [{
+        id: 'contact-1',
+        firstName: 'Jan',
+        lastName: 'Kowalski',
+        pesel: CANARY_PESEL,
+        passportNumber: 'AB1234567',
+        identityDocumentNumber: 'ABC123456',
+        dateOfBirth: '1990-05-14',
+        privateAddress: 'ul. Przykładowa 1',
+      }],
+      rules({
+        id: { action: 'ALLOW', maskSuffix: null },
+        firstName: { action: 'ALLOW', maskSuffix: null },
+        lastName: { action: 'ALLOW', maskSuffix: null },
+        pesel: { action: 'ALLOW', maskSuffix: null },
+        passportNumber: { action: 'ALLOW', maskSuffix: null },
+        identityDocumentNumber: { action: 'ALLOW', maskSuffix: null },
+        dateOfBirth: { action: 'ALLOW', maskSuffix: null },
+        privateAddress: { action: 'ALLOW', maskSuffix: null },
+      }),
+    );
+    expect(result.records[0]).toEqual({
+      id: 'contact-1',
+      firstName: '[REDACTED]',
+      lastName: '[REDACTED]',
+      pesel: '[REDACTED]',
+      passportNumber: '[REDACTED]',
+      identityDocumentNumber: '[REDACTED]',
+      dateOfBirth: '[REDACTED]',
+      privateAddress: '[REDACTED]',
+    });
+  });
+
+  it('keeps non-identifying business context while redacting PII in free text', () => {
+    const result = sanitizeAiRecords(
+      [{
+        businessGoals: 'Reduce purchasing costs by 12 percent.',
+        businessProblems: 'Long order processing cycle.',
+        decisionStructure: 'Operations director recommends; board approves.',
+        negotiationHistory:
+          'The operations director called from +48 600 100 200. PESEL: 92051412345.',
+      }],
+      rules({
+        businessGoals: { action: 'ALLOW', maskSuffix: null },
+        businessProblems: { action: 'ALLOW', maskSuffix: null },
+        decisionStructure: { action: 'ALLOW', maskSuffix: null },
+        negotiationHistory: { action: 'ALLOW', maskSuffix: null },
+      }),
+    );
+    expect(result.records[0]?.businessGoals).toBe(
+      'Reduce purchasing costs by 12 percent.',
+    );
+    expect(result.records[0]?.businessProblems).toBe(
+      'Long order processing cycle.',
+    );
+    expect(result.records[0]?.decisionStructure).toBe(
+      'Operations director recommends; board approves.',
+    );
+    expect(String(result.records[0]?.negotiationHistory)).not.toContain(
+      '+48 600 100 200',
+    );
+    expect(String(result.records[0]?.negotiationHistory)).not.toContain(
+      '92051412345',
+    );
+  });
+
   it('omits unclassified fields by default', () => {
     const result = sanitizeAiRecords(
       [{ id: '1', secretNote: CANARY_TOKEN }],
@@ -90,6 +158,7 @@ describe('AI privacy sanitization', () => {
     );
     const serialized = JSON.stringify(result.records);
     expect(serialized).not.toContain(CANARY_EMAIL);
+    expect(serialized).not.toContain(CANARY_PHONE);
     expect(serialized).not.toContain(CANARY_NIP);
     expect(serialized).not.toContain(CANARY_PESEL);
     expect(serialized).not.toContain(CANARY_TOKEN);
