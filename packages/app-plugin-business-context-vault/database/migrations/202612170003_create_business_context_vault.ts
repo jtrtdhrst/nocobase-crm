@@ -24,7 +24,11 @@ const migration: MigrationDefinition = defineMigration({
       c.string('updatedBy', { length: 64 }).notNull();
       c.datetimeTz('createdAt').notNull();
       c.datetimeTz('updatedAt').notNull();
-      c.unique('companyId', {
+      c.foreignKey('companyId', {
+        references: { collection: 'crmCompanies', fields: ['id'] },
+        name: 'fk_business_context_vault_company',
+      });
+      c.unique(['companyId'], {
         name: 'uq_business_context_vault_company',
       });
       c.index('keyId', { name: 'ix_business_context_vault_key_id' });
