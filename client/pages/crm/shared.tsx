@@ -133,6 +133,43 @@ export function CrmTextAreaField({
   );
 }
 
+export interface CrmTextAreaFieldProps {
+  readonly label: string;
+  readonly name: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly hint?: string;
+  readonly rows?: number;
+}
+
+export function CrmTextAreaField({
+  label,
+  name,
+  value,
+  onChange,
+  hint,
+  rows = 3,
+}: CrmTextAreaFieldProps): ReactElement {
+  return (
+    <div className='space-y-2'>
+      <Label htmlFor={name}>{label}</Label>
+      <Textarea
+        id={name}
+        name={name}
+        rows={rows}
+        aria-describedby={hint ? `${name}-hint` : undefined}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {hint ? (
+        <p id={`${name}-hint`} className='text-xs text-muted-foreground'>
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export interface CrmOption {
   readonly value: string;
   readonly label: string;
