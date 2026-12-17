@@ -91,6 +91,13 @@ The sidebar groups the CRM into Inbox, Leads, Clients (organizations and
 people), Legal matters, Opportunities and Tasks. Inbox and Leads open the same
 workspace: Inbox preselects the queue of leads that still need a decision.
 
+The main menu also answers digits: `1`–`8` open Home, Inbox, Leads, Companies,
+Contacts, Legal matters, Opportunities and Tasks, and `9` opens More with Legal
+deadlines, Mail and Knowledge. Numbers follow the permission-filtered menu, so
+a hidden entry is neither shown nor reachable and never shifts another number,
+and digits typed into a form, filter, search field or editor are left alone.
+The full specification is `docs/keyboard-number-navigation.md`.
+
 ## Permissions
 
 `crm.clientRelationships` and `crm.matters` are regular composite resources
@@ -121,4 +128,6 @@ Migrations: `202612150002_crm_person_and_organization_clients` and
 - A lead can hold several matters; linking an existing matter inherits its
   client; the workspace reaches Inbox, Leads, Clients, Legal matters,
   Opportunities and Tasks.
+- The numbered menu opens each section by digit, `9` toggles More, and digits
+  typed into a field stay in the field.
 - No regressions in the existing CRM test suites.

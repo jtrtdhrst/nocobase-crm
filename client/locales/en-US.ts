@@ -22,6 +22,9 @@ const enUS = {
     crmOpportunities: 'Opportunities',
     crmTasks: 'Tasks',
     crmLegalDeadlines: 'Legal deadlines',
+    more: 'More',
+    shortcutsHint: 'Shortcuts: 1–8 · 9 More',
+    shortcutsHintMain: 'Shortcuts: 1–8',
   },
   'status.saving': 'Saving…',
   workflowManagement: {

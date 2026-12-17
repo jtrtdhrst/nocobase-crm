@@ -17,6 +17,9 @@ const zhCN: AppResource = {
     crmOpportunities: '商机',
     crmTasks: '任务',
     crmLegalDeadlines: '法定期限',
+    more: '更多',
+    shortcutsHint: '快捷键：1–8 · 9 更多',
+    shortcutsHintMain: '快捷键：1–8',
   },
   'status.saving': '正在保存…',
   workflowManagement: {

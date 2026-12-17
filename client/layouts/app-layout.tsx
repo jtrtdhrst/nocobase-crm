@@ -29,6 +29,7 @@ import {
   AppSidebarToggle,
 } from './components/app-sidebar.js';
 import { NavigationMenu } from './components/navigation-menu.js';
+import { useNavigationShortcuts } from './use-navigation-shortcuts.js';
 import { HeaderActions } from './components/header-actions.js';
 import { AppSidebarFooter } from './components/sidebar-footer.js';
 import { SettingsBack } from './components/settings-back.js';
@@ -99,9 +100,19 @@ export function AppLayout({
   const settingsEntry = items.filter(
     (item) => item.route.name === SETTINGS_HOME,
   );
-  const menuItems = inSettings
-    ? settingsItems
-    : items.filter((item) => item.route.name !== SETTINGS_HOME);
+  const businessItems = useMemo(
+    () => items.filter((item) => item.route.name !== SETTINGS_HOME),
+    [items],
+  );
+  const menuItems = inSettings ? settingsItems : businessItems;
+  // The numeric shortcuts belong to the CRM menu only: a settings menu replaces it, and the permission check
+  // has not produced an authorized route tree while it is loading.
+  const shortcuts = useNavigationShortcuts({
+    items: businessItems,
+    routes,
+    access,
+    enabled: !inSettings && !loading,
+  });
   const selectedKey = selectedNavigationId(
     routes,
     pathname,
@@ -150,9 +161,10 @@ export function AppLayout({
               {inSettings ? <SettingsBack /> : null}
               {inPersonalSettings ? <PersonalSettingsIdentity /> : null}
               <NavigationMenu
-                items={menuItems}
+                items={inSettings ? menuItems : shortcuts.items}
                 label={navigationLabel}
                 selectedKey={selectedKey}
+                shortcuts={inSettings ? undefined : shortcuts}
               />
             </AppSidebar>
             <div className='flex min-w-0 flex-1 flex-col'>
@@ -169,9 +181,11 @@ export function AppLayout({
             which take the width they need while the page narrows. */}
               <div className='relative flex min-h-0 flex-1'>
                 <main
-                  className={inCrm
-                    ? 'relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-background'
-                    : 'app-brand-surface relative isolate min-h-0 min-w-0 flex-1 overflow-hidden'}
+                  className={
+                    inCrm
+                      ? 'relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-background'
+                      : 'app-brand-surface relative isolate min-h-0 min-w-0 flex-1 overflow-hidden'
+                  }
                 >
                   {!inCrm ? <BrandWatermark className='-z-10' /> : null}
                   {/* main only positions; the page scrolls in here, so a child page layer laid over main is neither

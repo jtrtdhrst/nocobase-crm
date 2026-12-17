@@ -18,6 +18,8 @@ The header's right-hand area (`components/header-actions.tsx`) renders the heade
 
 `client/lib/navigation-transform.ts` is the application-owned hook for customizing the permission-filtered navigation tree. The shared sidebar supports static section labels with direct links as well as collapsible groups.
 
+The CRM menu carries Pipedrive-style numeric shortcuts (spec: `docs/keyboard-number-navigation.md`): `1–8` open the sections mapped in `client/lib/navigation-shortcuts.ts`, `9` toggles the More dropdown holding every remaining top-level page, and `client/layouts/use-navigation-shortcuts.ts` registers the one listener in `AppLayout`. Shortcuts navigate only through `navigationDestination` over the permission-filtered route tree, are inactive on settings menus and while page permissions load, and never take digits from a form control, editor or dialog (`isShortcutTypingTarget`). Digits are drawn as `Kbd` beside labels, in collapsed tooltips and in the mobile sheet; the hint under the menu is localized.
+
 Navigation groups retain their expanded or collapsed state while the navigation tree stays mounted. Selecting a new page expands its ancestor groups without collapsing other groups; users can still collapse the active group manually.
 
 ## Account menu and session
