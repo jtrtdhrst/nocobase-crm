@@ -84,7 +84,7 @@ export const apiRoutes = defineApiRoutes(({ container }) => {
   router.onError(apiErrorHandler);
   router.use(
     '/businessContextVault/*',
-    bodyLimit({ maxSize: 64 * 1024 }),
+    bodyLimit({ maxSize: 160 * 1024 }),
     authentication.required(),
     authorization.middleware(),
   );
