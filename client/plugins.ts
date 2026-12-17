@@ -27,6 +27,7 @@ import knowledge from '@nocobase/app-plugin-knowledge/client';
 import notificationWebPush from '@nocobase/app-plugin-notification-web-push/client';
 import tableViews from '@nocobase/app-plugin-table-views/client';
 import aiDataPrivacyGuard from '@nocobase/app-plugin-ai-data-privacy-guard/client';
+import businessContextVault from '@nocobase/app-plugin-business-context-vault/client';
 
 const auditLabels = defineClientPlugin({
   packageName: '@nocobase/audit',
@@ -64,6 +65,7 @@ const clientPlugins: AppClientPlugins = defineClientPlugins([
   notificationWebPush(),
   tableViews(),
   aiDataPrivacyGuard(),
+  businessContextVault(),
 ]);
 
 export default clientPlugins;
