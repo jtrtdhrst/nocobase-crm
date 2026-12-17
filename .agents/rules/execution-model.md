@@ -41,3 +41,18 @@ The delivery pipeline is Issue → PR → CI → Review → Merge → Staging �
 - Stale Lead Agent first choice pointed at a disabled agent (2026-12-15); fixed with `nb-studio project-manager update` to enabled agents only. First choice and fallback must always be enabled agents.
 - Zombie runner run `403321221283840`: worker silent since 2026-12-15T13:49:11Z with an expired git credential. The native stop path is server-side release (precedent: run `403325528834050` released by the server).
 - Test database drift: the Test app schema reflects declarative sync from `build/pristine-template`, not the `main` migration history. Treat Test as a runtime environment, not as proof of migration history.
+
+## Native mechanisms to keep enabled
+
+- Checks source: GitHub Actions (Studio reads results).
+- Preview build mode: Agent build (or No build if previews are not needed).
+- Branch rules: `wakeOnChecks`, `wakeOnChecksPassed`, `wakeOnConflict` all true.
+- Required check context: `Test and build CRM` in `protect-main`.
+- Reference checks: leave empty unless a check is purely informational.
+- PR preview: generated workflow, app `nocobase-crm-pr-<n>`, environment `preview`.
+- Staging: push to `main` runs the Test workflow; deploy only when runtime files changed.
+- Lead Agent routing: first-choice enabled agent, fallback after 120 s, delegation queue timeout 600 s.
+- Runner: server-side release only; never kill the worker process.
+- Release: `v*` tag on a verified `main` commit plus an artifact from the same SHA.
+- Production: Coolify rebuild from git at the release tag, health check `/main/api/healthz`, then `nb-studio release mark-production`.
+- Do not add custom watchdog, retry, or polling services for stages the platform already covers.
