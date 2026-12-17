@@ -146,7 +146,12 @@ export function AppSidebar({
           showCloseButton={false}
           side='left'
           style={
-            { '--sidebar-width': 'calc(var(--spacing) * 72)' } as CSSProperties
+            {
+              // The sheet primitive sets its own fraction width for a left
+              // sheet; the inline width keeps the sidebar's density-scaled one.
+              '--sidebar-width': 'calc(var(--spacing) * 72)',
+              width: 'var(--sidebar-width)',
+            } as CSSProperties
           }
         >
           <SheetHeader className='sr-only'>

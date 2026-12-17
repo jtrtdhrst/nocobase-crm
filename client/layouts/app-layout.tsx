@@ -1,6 +1,7 @@
 import { useSyncServerLocale } from '@nocobase/app-plugin-i18n/client';
 import {
   Fragment,
+  useEffect,
   useMemo,
   type CSSProperties,
   type ReactElement,
@@ -65,7 +66,11 @@ export function AppLayout({
   // The browser decides what it renders; this tells the server the same language so its messages match.
   useSyncServerLocale();
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The document's language follows the interface, so assistive technology pronounces the copy it reads.
+  useEffect(() => {
+    document.documentElement.lang = i18n.language;
+  }, [i18n.language]);
   const { pathname } = useLocation();
   const inCrm = pathname.startsWith('/crm/');
   // The router already gathers settings pages under the Settings group; a layout given the registered routes does too.
@@ -169,9 +174,11 @@ export function AppLayout({
             which take the width they need while the page narrows. */}
               <div className='relative flex min-h-0 flex-1'>
                 <main
-                  className={inCrm
-                    ? 'relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-background'
-                    : 'app-brand-surface relative isolate min-h-0 min-w-0 flex-1 overflow-hidden'}
+                  className={
+                    inCrm
+                      ? 'relative isolate min-h-0 min-w-0 flex-1 overflow-hidden bg-background'
+                      : 'app-brand-surface relative isolate min-h-0 min-w-0 flex-1 overflow-hidden'
+                  }
                 >
                   {!inCrm ? <BrandWatermark className='-z-10' /> : null}
                   {/* main only positions; the page scrolls in here, so a child page layer laid over main is neither

@@ -134,6 +134,12 @@ still need a human decision). The view is URL state (`/crm/leads?queue=inbox`
 for the review view), and `/crm/inbox` redirects there so old bookmarks and
 links keep working.
 
+Pages share one design system and application shell: semantic theme tokens,
+the shadcn/ui primitives and NocoBase UI Library components, the standard page
+frame and header, and URL-backed list state. The Opportunities page is its
+pilot, and `docs/design-system.md` documents the conventions for the next
+pages.
+
 ## Permissions
 
 `crm.clientRelationships` and `crm.matters` are regular composite resources
