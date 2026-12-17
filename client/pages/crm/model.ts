@@ -98,6 +98,30 @@ export interface CrmTaskTimeTotal {
   readonly totalSeconds: number;
 }
 
+export interface CrmLegalCase {
+  readonly id: string;
+  readonly caseNumber: string;
+  readonly title: string;
+  readonly status: string;
+  readonly ownerId: string;
+}
+
+export interface CrmLegalDeadline {
+  readonly id: string;
+  readonly title: string;
+  readonly type: string;
+  readonly dueAt: string;
+  readonly caseId: string;
+  readonly source?: string | null;
+  readonly calculationBasis?: string | null;
+  readonly responsibleId: string;
+  readonly verificationStatus: string;
+  readonly fulfillmentStatus: string;
+  readonly notes?: string | null;
+  readonly ownerId: string;
+  readonly createdAt: string;
+}
+
 export function parseDateOnly(
   value: string | null | undefined,
 ): Date | undefined {
@@ -131,7 +155,12 @@ export const CRM_TASK_STATUSES = [
 ] as const;
 
 export type CrmRepository =
-  'crmCompanies' | 'crmContacts' | 'crmOpportunities' | 'crmLeads' | 'crmTasks';
+  | 'crmCompanies'
+  | 'crmContacts'
+  | 'crmOpportunities'
+  | 'crmLeads'
+  | 'crmTasks'
+  | 'crmLegalDeadlines';
 
 export type CrmApiClient = ReturnType<typeof useApiClient>;
 type ApiClient = CrmApiClient;
@@ -393,6 +422,76 @@ export async function updateCrmRecord(
     },
     body: JSON.stringify({ filter: { id }, values: data }),
   });
+}
+
+export interface CrmLegalRegister {
+  readonly deadlines: readonly CrmLegalDeadline[];
+  readonly cases: readonly CrmLegalCase[];
+}
+
+/** Reads the deadline register and the cases it may be filed under. */
+export async function getCrmLegalRegister(
+  api: ApiClient,
+): Promise<CrmLegalRegister> {
+  const body = await api.request<unknown>({
+    path: '/crmLegalDeadlines/list',
+    method: 'GET',
+  });
+  const data = (
+    body as { data?: { deadlines?: unknown; cases?: unknown } } | null
+  )?.data;
+  return {
+    deadlines: Array.isArray(data?.deadlines)
+      ? (data.deadlines as CrmLegalDeadline[])
+      : [],
+    cases: Array.isArray(data?.cases) ? (data.cases as CrmLegalCase[]) : [],
+  };
+}
+
+/** Updates one legal deadline through the register's own endpoint. */
+export async function updateCrmLegalDeadline(
+  api: ApiClient,
+  id: string,
+  values: Record<string, unknown>,
+): Promise<void> {
+  await api.request({
+    path: `/crmLegalDeadlines/${encodeURIComponent(id)}/update`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ values }),
+  });
+}
+
+/** Deletes one legal deadline through the register's own endpoint. */
+export async function deleteCrmLegalDeadline(
+  api: ApiClient,
+  id: string,
+): Promise<void> {
+  await api.request({
+    path: `/crmLegalDeadlines/${encodeURIComponent(id)}/delete`,
+    method: 'POST',
+  });
+}
+
+/** Creates a legal case through the application's own endpoint and returns its id. */
+export async function createCrmLegalCase(
+  api: ApiClient,
+  values: { readonly caseNumber: string; readonly title: string },
+): Promise<string> {
+  const body = await api.request<unknown>({
+    path: '/crmLegalCases/create',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(values),
+  });
+  const data = (
+    body as { data?: { record?: { id?: unknown }; id?: unknown } } | null
+  )?.data;
+  const id = data?.record?.id ?? data?.id;
+  if (typeof id !== 'string') {
+    throw new Error('The legal case response was incomplete.');
+  }
+  return id;
 }
 
 /** Returns scoped tracked-time totals for tasks the current user can view. */

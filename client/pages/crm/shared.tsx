@@ -117,7 +117,7 @@ export function CrmSelectField({
         ) : null}
       </Label>
       <Select
-        value={value || undefined}
+        value={value}
         onValueChange={(next) => onChange(typeof next === 'string' ? next : '')}
       >
         <SelectTrigger

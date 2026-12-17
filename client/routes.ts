@@ -1,5 +1,5 @@
 import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
-import { Building2, Home, ListTodo, Target, Users } from 'lucide-react';
+import { Building2, Home, ListTodo, Scale, Target, Users } from 'lucide-react';
 import personalSettingsRoutes from './pages/me/routes.js';
 import workflowSettingsRoutes from './pages/settings/workflows/routes.js';
 import settingsShellRoutes from './pages/settings/shell-routes.js';
@@ -166,6 +166,17 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
         presentation: { kind: 'dialog', title: 'crm.tasks.timeOnTask' },
       },
     ],
+  },
+  {
+    // The legal deadline register. Its endpoints enforce the deadline
+    // permissions; the page itself is open to every signed-in user, like the
+    // other CRM pages.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/legal-deadlines.js'),
+    name: 'crmLegalDeadlines',
+    navigation: { title: 'navigation.crmLegalDeadlines', icon: Scale },
+    path: '/crm/legal-deadlines',
   },
 ]);
 
