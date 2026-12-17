@@ -27,6 +27,8 @@ const VALUE_PATTERNS: readonly RegExp[] = [
   /\\b(?:PL|DE|GB|FR|NL|BE|ES|IT|CZ|SK|AT|CH)\\d{2}(?:[A-Z0-9]{4}\\s?){2,7}[A-Z0-9]{0,3}\\b/giu,
   /\\b\\d{3}[- ]\\d{3}[- ]\\d{2}[- ]\\d{2}\\b/gu,
   /\\b\\d{11}\\b/g,
+  // Labelled Polish business and personal registry identifiers in free text.
+  /\\b(?:PESEL|NIP|REGON|KRS)\\s*[:#-]?\\s*(?:\\d[ -]?){9,14}\\b/giu,
   // Polish ID-card series/number and common passport number shapes.
   /\\b[A-Z]{3}\\d{6}\\b/gi,
   /\\b[A-Z]{2}\\d{7}\\b/gi,
@@ -37,7 +39,7 @@ const VALUE_PATTERNS: readonly RegExp[] = [
   // Explicitly labelled birth dates; ordinary business dates remain intact.
   /\\b(?:data\\s+urodzenia|date\\s+of\\s+birth|dob)\\s*[:#-]?\\s*\\d{1,4}[./-]\\d{1,2}[./-]\\d{2,4}\\b/giu,
   // Names in explicit personal-contact / decision-maker labels.
-  /\\b(?:imi[eę]\\s+i\\s+nazwisko|nazwisko|osoba\\s+kontaktowa|osoba\\s+decyzyjna|kontakt|contact\\s+person|decision\\s+maker)\\s*[:#-]\\s*[\\p{Lu}][\\p{L}'’.-]+(?:\\s+[\\p{Lu}][\\p{L}'’.-]+){1,2}/giu,
+  /\\b(?:imi[eę]\\s+i\\s+nazwisko|nazwisko|osoba\\s+kontaktowa|osoba\\s+decyzyjna|decydent|kontakt|contact\\s+person|decision\\s+maker)\\s*[:#-]\\s*[\\p{Lu}][\\p{L}'’.-]+(?:\\s+[\\p{Lu}][\\p{L}'’.-]+){1,2}/giu,
   /\\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}\\b/g,
   /Bearer\\s+[A-Za-z0-9._~+/=-]{8,}/gi,
 ];
