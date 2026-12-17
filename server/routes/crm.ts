@@ -3479,6 +3479,66 @@ export default defineApiRoutes(async (app: Application) => {
   );
 
   router.post(
+    '/crmOpportunities/:id/delete',
+    info('crmDeleteOpportunity', 'Delete a sales opportunity'),
+    apiValidator('param', z.object({ id: z.string().min(1).max(64) })),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.opportunities',
+        'delete',
+        ['crmOpportunities'],
+      );
+      const deleted = await database.transaction(async (tx) => {
+        const [tasks, matters, leads] = await Promise.all([
+          tx.repository('crmTasks').findMany({
+            filter: { opportunityId: id }, limit: 1,
+          }),
+          tx.repository('crmMatters').findMany({
+            filter: { opportunityId: id }, limit: 1,
+          }),
+          tx.repository('crmLeads').findMany({
+            filter: { convertedOpportunityId: id }, limit: 1,
+          }),
+        ]);
+        if (tasks.length || matters.length || leads.length) {
+          throw new ApiError({
+            status: 'FAILED_PRECONDITION',
+            reason: 'OPPORTUNITY_HAS_DEPENDENTS',
+            domain: 'crm',
+            message:
+              'This opportunity still has linked tasks, legal matters or a source lead. Reassign or unlink them before deleting the opportunity.',
+          });
+        }
+        // Client-relationship rows belong to the opportunity; remove those links,
+        // never the underlying company or contact records.
+        const relationships = await tx
+          .repository('crmClientRelationships')
+          .findMany({ filter: { opportunityId: id }, limit: 100 });
+        for (const relationship of relationships) {
+          await tx.repository('crmClientRelationships').deleteOne({
+            filter: { id: relationship.id },
+          });
+        }
+        return tx
+          .repository('crmOpportunities')
+          .withPolicy(policies.crmOpportunities)
+          .deleteOne({ filter: { id } });
+      });
+      if (!deleted) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'OPPORTUNITY_NOT_FOUND',
+          domain: 'crm',
+          message: 'Opportunity not found.',
+        });
+      }
+      return c.json({ data: { deleted: true } });
+    },
+  );
+
+  router.post(
     '/crmOpportunities/:id/activities',
     describeRoute({
       tags: ['CRM'],
