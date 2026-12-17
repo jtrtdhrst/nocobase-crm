@@ -10,12 +10,25 @@ import { RecordLink } from '#components/record-link';
 import { RowActions } from '#components/row-actions';
 import { Button } from '#components/ui/button';
 import {
+  companyRegistryPayload,
+  registryListText,
+} from './company-registry.js';
+import {
   createCrmRecord,
   updateCrmRecord,
   useCrmRows,
   type CrmCompany,
 } from './model.js';
-import { CrmDetailDialog, CrmFormDialog, CrmTextField } from './shared.js';
+import {
+  CrmDetailDialog,
+  CrmFormDialog,
+  CrmTextAreaField,
+  CrmTextField,
+} from './shared.js';
+
+function companyPayload(values: typeof EMPTY): Record<string, unknown> {
+  return { ...values, ...companyRegistryPayload(values) };
+}
 
 const EMPTY = {
   name: '',
@@ -28,6 +41,14 @@ const EMPTY = {
   regon: '',
   krs: '',
   legalForm: '',
+  legalName: '',
+  tradingName: '',
+  businessStatus: '',
+  businessStartDate: '',
+  businessEndDate: '',
+  primaryPkdCode: '',
+  pkdCodes: '',
+  activityAddresses: '',
   vatStatus: '',
   workingAddress: '',
   residenceAddress: '',
@@ -74,6 +95,14 @@ export default function CrmCompaniesPage(): ReactElement {
       regon: company.regon ?? '',
       krs: company.krs ?? '',
       legalForm: company.legalForm ?? '',
+      legalName: company.legalName ?? '',
+      tradingName: company.tradingName ?? '',
+      businessStatus: company.businessStatus ?? '',
+      businessStartDate: company.businessStartDate ?? '',
+      businessEndDate: company.businessEndDate ?? '',
+      primaryPkdCode: company.primaryPkdCode ?? '',
+      pkdCodes: registryListText(company.pkdCodes),
+      activityAddresses: registryListText(company.activityAddresses),
       vatStatus: company.vatStatus ?? '',
       workingAddress: company.workingAddress ?? '',
       residenceAddress: company.residenceAddress ?? '',
@@ -209,7 +238,7 @@ export default function CrmCompaniesPage(): ReactElement {
   };
 
   const submit = async (): Promise<void> => {
-    await createCrmRecord(api, 'crmCompanies', { ...form });
+    await createCrmRecord(api, 'crmCompanies', companyPayload(form));
     setOpen(false);
     setForm(EMPTY);
     setLookupStatus(null);
@@ -234,7 +263,12 @@ export default function CrmCompaniesPage(): ReactElement {
     if (!editing) {
       return;
     }
-    await updateCrmRecord(api, 'crmCompanies', editing.id, { ...editForm });
+    await updateCrmRecord(
+      api,
+      'crmCompanies',
+      editing.id,
+      companyPayload(editForm),
+    );
     setEditing(null);
     await reload();
   };
@@ -378,6 +412,56 @@ export default function CrmCompaniesPage(): ReactElement {
           value={form.legalForm}
           onChange={set('legalForm')}
         />
+        <CrmTextField
+          label={t('crm.companies.legalName')}
+          name='legalName'
+          value={form.legalName}
+          onChange={set('legalName')}
+        />
+        <CrmTextField
+          label={t('crm.companies.tradingName')}
+          name='tradingName'
+          value={form.tradingName}
+          onChange={set('tradingName')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessStatus')}
+          name='businessStatus'
+          value={form.businessStatus}
+          onChange={set('businessStatus')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessStartDate')}
+          name='businessStartDate'
+          value={form.businessStartDate}
+          onChange={set('businessStartDate')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessEndDate')}
+          name='businessEndDate'
+          value={form.businessEndDate}
+          onChange={set('businessEndDate')}
+        />
+        <CrmTextField
+          label={t('crm.companies.primaryPkdCode')}
+          name='primaryPkdCode'
+          value={form.primaryPkdCode}
+          onChange={set('primaryPkdCode')}
+        />
+        <CrmTextAreaField
+          label={t('crm.companies.pkdCodes')}
+          name='pkdCodes'
+          hint={t('crm.companies.listHint')}
+          value={form.pkdCodes}
+          onChange={set('pkdCodes')}
+        />
+        <CrmTextAreaField
+          label={t('crm.companies.activityAddresses')}
+          name='activityAddresses'
+          hint={t('crm.companies.listHint')}
+          value={form.activityAddresses}
+          onChange={set('activityAddresses')}
+        />
       </CrmFormDialog>
       <CrmDetailDialog
         open={viewing !== null}
@@ -410,6 +494,38 @@ export default function CrmCompaniesPage(): ReactElement {
                 {
                   label: t('crm.companies.legalForm'),
                   value: viewing.legalForm ?? '',
+                },
+                {
+                  label: t('crm.companies.legalName'),
+                  value: viewing.legalName ?? '',
+                },
+                {
+                  label: t('crm.companies.tradingName'),
+                  value: viewing.tradingName ?? '',
+                },
+                {
+                  label: t('crm.companies.businessStatus'),
+                  value: viewing.businessStatus ?? '',
+                },
+                {
+                  label: t('crm.companies.businessStartDate'),
+                  value: viewing.businessStartDate ?? '',
+                },
+                {
+                  label: t('crm.companies.businessEndDate'),
+                  value: viewing.businessEndDate ?? '',
+                },
+                {
+                  label: t('crm.companies.primaryPkdCode'),
+                  value: viewing.primaryPkdCode ?? '',
+                },
+                {
+                  label: t('crm.companies.pkdCodes'),
+                  value: (viewing.pkdCodes ?? []).join(', '),
+                },
+                {
+                  label: t('crm.companies.activityAddresses'),
+                  value: (viewing.activityAddresses ?? []).join('\n'),
                 },
                 {
                   label: t('crm.companies.vatStatus'),
@@ -562,6 +678,56 @@ export default function CrmCompaniesPage(): ReactElement {
           name='edit-legalForm'
           value={editForm.legalForm}
           onChange={setEdit('legalForm')}
+        />
+        <CrmTextField
+          label={t('crm.companies.legalName')}
+          name='edit-legalName'
+          value={editForm.legalName}
+          onChange={setEdit('legalName')}
+        />
+        <CrmTextField
+          label={t('crm.companies.tradingName')}
+          name='edit-tradingName'
+          value={editForm.tradingName}
+          onChange={setEdit('tradingName')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessStatus')}
+          name='edit-businessStatus'
+          value={editForm.businessStatus}
+          onChange={setEdit('businessStatus')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessStartDate')}
+          name='edit-businessStartDate'
+          value={editForm.businessStartDate}
+          onChange={setEdit('businessStartDate')}
+        />
+        <CrmTextField
+          label={t('crm.companies.businessEndDate')}
+          name='edit-businessEndDate'
+          value={editForm.businessEndDate}
+          onChange={setEdit('businessEndDate')}
+        />
+        <CrmTextField
+          label={t('crm.companies.primaryPkdCode')}
+          name='edit-primaryPkdCode'
+          value={editForm.primaryPkdCode}
+          onChange={setEdit('primaryPkdCode')}
+        />
+        <CrmTextAreaField
+          label={t('crm.companies.pkdCodes')}
+          name='edit-pkdCodes'
+          hint={t('crm.companies.listHint')}
+          value={editForm.pkdCodes}
+          onChange={setEdit('pkdCodes')}
+        />
+        <CrmTextAreaField
+          label={t('crm.companies.activityAddresses')}
+          name='edit-activityAddresses'
+          hint={t('crm.companies.listHint')}
+          value={editForm.activityAddresses}
+          onChange={setEdit('activityAddresses')}
         />
       </CrmFormDialog>
     </PageContainer>

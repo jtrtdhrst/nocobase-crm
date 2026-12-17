@@ -13,6 +13,14 @@ export interface CrmCompany {
   readonly regon?: string | null;
   readonly krs?: string | null;
   readonly legalForm?: string | null;
+  readonly legalName?: string | null;
+  readonly tradingName?: string | null;
+  readonly businessStatus?: string | null;
+  readonly businessStartDate?: string | null;
+  readonly businessEndDate?: string | null;
+  readonly primaryPkdCode?: string | null;
+  readonly pkdCodes?: readonly string[] | null;
+  readonly activityAddresses?: readonly string[] | null;
   readonly vatStatus?: string | null;
   readonly workingAddress?: string | null;
   readonly residenceAddress?: string | null;
