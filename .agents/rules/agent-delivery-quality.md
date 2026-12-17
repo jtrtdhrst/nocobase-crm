@@ -21,3 +21,20 @@ A stub that satisfies a type or a screenshot is not a delivery.
 - Do not weaken a test to match broken output. Fix the product code; change
   an assertion only when the old expectation was wrong, and say why in the
   PR.
+
+## Systemic prevention for repeat failures
+
+- New signed-in page: add its `authz` declaration in `client/routes.ts` and
+  update the pinned list in `tests/client/client-routes.test.ts` in the same
+  change. A page that needs no grant uses `authz: 'skip'` deliberately and
+  appears in the list as `authorizedAs: null`.
+- New application-owned GET API route: declare agent access in the route
+  metadata in the same change, so `findApiRoutesMissingAgentAccess` stays empty.
+- Line endings: `.gitattributes` enforces LF. Do not commit CRLF; run checks
+  on a Linux/CI checkout before claiming green.
+- Preview deploy failures (5xx, CLI download): treat as environment blockers,
+  not code changes. Do not edit application code to chase them.
+- Zombie runner: release server-side and refresh git credentials; never kill
+  the worker process.
+- Long-running checks: use the sharded CI workflow (PR #8) instead of local
+  full-suite runs as the merge gate.
