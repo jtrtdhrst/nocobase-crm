@@ -16,7 +16,10 @@ jobs:
       group: nb-studio-nocobase-crm-preview-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     env:
-      APP_ID: 'nocobase-crm-pr-${{ github.event.pull_request.number }}'
+      # The canonical `<app>-pr-<number>` App of PR 37 was made outside CI and is not registered as the
+      # pull request's preview, so CI may not deploy to it. A fresh id lets `app ensure` create and
+      # register the preview itself.
+      APP_ID: 'nocobase-crm-pr-${{ github.event.pull_request.number }}-ci'
       ENVIRONMENT: 'preview'
       LOGS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       NB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
