@@ -63,7 +63,7 @@ const EmptyData: ContactPrivateData = {
 const PrivateDataInput = z
   .strictObject({
     pesel: z.string().trim().max(11).default(''),
-    dataUrodzenia: z.string().trim().max(10).default(''),
+    dataUrodzenia: z.union([z.iso.date(), z.literal('')]).default(''),
     typDokumentuTozsamosci: z
       .enum(['', 'dowod_osobisty', 'paszport', 'karta_pobytu', 'inny'])
       .default(''),
@@ -90,7 +90,7 @@ const PrivateDataInput = z
         path: ['dataUrodzenia'],
       });
     }
-    if (value.emailPrywatny && !z.email().safeParse(value.emailPrywatny).success) {
+    if (value.emailPrywatny && !z.string().email().safeParse(value.emailPrywatny).success) {
       context.addIssue({
         code: 'custom',
         message: 'Podaj prawidłowy prywatny adres e-mail.',
