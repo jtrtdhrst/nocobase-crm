@@ -1,4 +1,5 @@
-import { useApiClient } from '@nocobase/app-client';
+import { ApiClientError, useApiClient } from '@nocobase/app-client';
+import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { UsersClient } from '@nocobase/app-plugin-users/client/user-client';
 import { useLocale, useTranslation } from '@nocobase/i18n/client';
@@ -32,6 +33,7 @@ import {
   AlertDialogTitle,
 } from '#components/ui/alert-dialog';
 import { Button } from '#components/ui/button';
+import { Checkbox } from '#components/ui/checkbox';
 import { Label } from '#components/ui/label';
 import {
   Select,
@@ -43,12 +45,14 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '#components/ui/tabs';
 import { Textarea } from '#components/ui/textarea';
 import {
+  confirmCrmLegalDeadline,
   createCrmLegalCase,
   createCrmRecord,
   deleteCrmLegalDeadline,
   getCrmLegalRegister,
   updateCrmLegalDeadline,
   type CrmLegalCase,
+  type CrmLegalConfirmationInput,
   type CrmLegalDeadline,
   type CrmLegalRegister,
 } from './model.js';
@@ -62,6 +66,8 @@ import { DeadlineCalendar } from './legal-deadlines-calendar.js';
 import {
   formatDueAt,
   dueAtToLocalParts,
+  hasSecondPersonConfirmation,
+  LEGAL_CONFIRMATION_OUTCOMES,
   LEGAL_DEADLINE_TYPES,
   LEGAL_FULFILLMENT_STATUSES,
   LEGAL_VERIFICATION_STATUSES,
@@ -79,6 +85,7 @@ interface DeadlineForm {
   readonly responsibleId: string;
   readonly verificationStatus: string;
   readonly fulfillmentStatus: string;
+  readonly isCritical: boolean;
   readonly notes: string;
 }
 
@@ -93,6 +100,7 @@ const EMPTY_FORM: DeadlineForm = {
   responsibleId: '',
   verificationStatus: 'unverified',
   fulfillmentStatus: 'open',
+  isCritical: false,
   notes: '',
 };
 
@@ -137,6 +145,7 @@ function formFromRecord(record: CrmLegalDeadline): DeadlineForm {
     responsibleId: record.responsibleId,
     verificationStatus: record.verificationStatus,
     fulfillmentStatus: record.fulfillmentStatus,
+    isCritical: Boolean(record.isCritical),
     notes: record.notes ?? '',
   };
 }
@@ -239,6 +248,7 @@ interface DeadlineFieldsProps {
   readonly canChoosePeople: boolean;
   readonly onNewCase: () => void;
   readonly dueError?: string;
+  readonly verificationError?: string;
 }
 
 function DeadlineFields({
@@ -250,6 +260,7 @@ function DeadlineFields({
   canChoosePeople,
   onNewCase,
   dueError,
+  verificationError,
 }: DeadlineFieldsProps): ReactElement {
   const { t } = useTranslation();
   const set =
@@ -377,6 +388,31 @@ function DeadlineFields({
         />
       </div>
       <div className='space-y-2'>
+        <div className='flex items-center gap-2'>
+          <Checkbox
+            id={name('critical')}
+            checked={value.isCritical}
+            onCheckedChange={(checked) => set('isCritical')(checked === true)}
+          />
+          <Label htmlFor={name('critical')}>
+            {t('crm.legalDeadlines.critical')}
+          </Label>
+        </div>
+        <p className='text-sm text-muted-foreground'>
+          {t('crm.legalDeadlines.criticalHint')}
+        </p>
+      </div>
+      {value.isCritical && value.verificationStatus === 'verified' ? (
+        <p className='text-sm text-muted-foreground'>
+          {t('crm.legalDeadlines.verificationNeedsConfirmation')}
+        </p>
+      ) : null}
+      {verificationError ? (
+        <p role='alert' className='text-sm text-destructive'>
+          {verificationError}
+        </p>
+      ) : null}
+      <div className='space-y-2'>
         <Label htmlFor={name('notes')}>{t('crm.legalDeadlines.notes')}</Label>
         <Textarea
           id={name('notes')}
@@ -392,6 +428,8 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
   const { t } = useTranslation();
   const { locale } = useLocale();
   const api = useApiClient();
+  const { session } = useAuthentication();
+  const currentUserId = session?.user.id ? String(session.user.id) : '';
   const {
     deadlines,
     cases,
@@ -452,9 +490,19 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
   const [editing, setEditing] = useState<CrmLegalDeadline | null>(null);
   const [form, setForm] = useState<DeadlineForm>(EMPTY_FORM);
   const [dueError, setDueError] = useState<string | undefined>();
+  const [verificationError, setVerificationError] = useState<
+    string | undefined
+  >();
   const [actionError, setActionError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<CrmLegalDeadline | null>(null);
   const [deleting, setDeleting] = useState<CrmLegalDeadline | null>(null);
+  const [confirming, setConfirming] = useState<CrmLegalDeadline | null>(null);
+  const [confirmation, setConfirmation] = useState<CrmLegalConfirmationInput>({
+    outcome: 'confirmed',
+  });
+  const [confirmationError, setConfirmationError] = useState<string | null>(
+    null,
+  );
   const [caseOpen, setCaseOpen] = useState(false);
   const [caseForm, setCaseForm] = useState({ caseNumber: '', title: '' });
   const [caseError, setCaseError] = useState<string | null>(null);
@@ -463,13 +511,20 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
     setEditing(null);
     setForm(EMPTY_FORM);
     setDueError(undefined);
+    setVerificationError(undefined);
     setFormOpen(true);
   };
   const openEdit = (deadline: CrmLegalDeadline): void => {
     setEditing(deadline);
     setForm(formFromRecord(deadline));
     setDueError(undefined);
+    setVerificationError(undefined);
     setFormOpen(true);
+  };
+  const openConfirmation = (deadline: CrmLegalDeadline): void => {
+    setConfirming(deadline);
+    setConfirmation({ outcome: 'confirmed' });
+    setConfirmationError(null);
   };
 
   const filtered = useMemo(() => {
@@ -516,6 +571,20 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
     }
     setDueError(undefined);
     setActionError(null);
+    setVerificationError(undefined);
+    const confirmationStillValid =
+      editing !== null &&
+      hasSecondPersonConfirmation(editing) &&
+      editing.isCritical === form.isCritical &&
+      editing.responsibleId === form.responsibleId;
+    if (
+      form.isCritical &&
+      form.verificationStatus === 'verified' &&
+      !confirmationStillValid
+    ) {
+      setVerificationError(t('crm.legalDeadlines.secondConfirmationRequired'));
+      return;
+    }
     const values = {
       title: form.title,
       type: form.type,
@@ -526,6 +595,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
       responsibleId: form.responsibleId,
       verificationStatus: form.verificationStatus,
       fulfillmentStatus: form.fulfillmentStatus,
+      isCritical: form.isCritical,
       notes: form.notes,
     };
     try {
@@ -541,8 +611,55 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
       }
       setFormOpen(false);
       await reloadRegister();
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof ApiClientError &&
+        error.reason === 'LEGAL_SECOND_CONFIRMATION_REQUIRED'
+      ) {
+        setVerificationError(
+          t('crm.legalDeadlines.secondConfirmationRequired'),
+        );
+        return;
+      }
       setActionError(t('crm.legalDeadlines.saveFailed'));
+    }
+  };
+
+  const submitConfirmation = async (): Promise<void> => {
+    if (!confirming) return;
+    setConfirmationError(null);
+    try {
+      await confirmCrmLegalDeadline(api, confirming.id, {
+        outcome: confirmation.outcome,
+        ...(confirmation.note?.trim()
+          ? { note: confirmation.note.trim() }
+          : {}),
+      });
+      setConfirming(null);
+      await reloadRegister();
+    } catch (error) {
+      if (
+        error instanceof ApiClientError &&
+        error.reason === 'LEGAL_SECOND_CONFIRMATION_SELF_DENIED'
+      ) {
+        setConfirmationError(t('crm.legalDeadlines.confirmSelfDenied'));
+        return;
+      }
+      if (
+        error instanceof ApiClientError &&
+        error.reason === 'LEGAL_DEADLINE_ALREADY_VERIFIED'
+      ) {
+        setConfirmationError(t('crm.legalDeadlines.confirmVerified'));
+        return;
+      }
+      if (
+        error instanceof ApiClientError &&
+        error.reason === 'LEGAL_DEADLINE_NOT_CRITICAL'
+      ) {
+        setConfirmationError(t('crm.legalDeadlines.confirmNotCritical'));
+        return;
+      }
+      setConfirmationError(t('crm.legalDeadlines.confirmFailed'));
     }
   };
 
@@ -576,8 +693,15 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
       accessorKey: 'title',
       header: t('crm.legalDeadlines.titleField'),
       cell: ({ row }) => (
-        <span className='block max-w-64 truncate' title={row.original.title}>
-          {row.original.title}
+        <span className='flex items-center gap-2'>
+          <span className='block max-w-64 truncate' title={row.original.title}>
+            {row.original.title}
+          </span>
+          {row.original.isCritical ? (
+            <StatusBadge tone='warning'>
+              {t('crm.legalDeadlines.critical')}
+            </StatusBadge>
+          ) : null}
         </span>
       ),
     },
@@ -661,6 +785,14 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
                 label: t('crm.edit'),
                 onClick: () => openEdit(deadline),
               },
+              canEdit &&
+                deadline.isCritical &&
+                currentUserId !== '' &&
+                deadline.responsibleId !== currentUserId && {
+                  key: 'confirm',
+                  label: t('crm.legalDeadlines.confirm'),
+                  onClick: () => openConfirmation(deadline),
+                },
               canDelete && {
                 key: 'delete',
                 label: t('crm.legalDeadlines.delete'),
@@ -814,6 +946,11 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
                   {card.actions}
                 </div>
                 <div className='flex flex-wrap gap-1.5'>
+                  {deadline.isCritical ? (
+                    <StatusBadge tone='warning'>
+                      {t('crm.legalDeadlines.critical')}
+                    </StatusBadge>
+                  ) : null}
                   <StatusBadge tone={TYPE_TONES[deadline.type] ?? 'neutral'}>
                     {t(`crm.legalType.${deadline.type}`, {
                       defaultValue: deadline.type,
@@ -872,6 +1009,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
             setCaseOpen(true);
           }}
           dueError={dueError}
+          verificationError={verificationError}
         />
       </CrmFormDialog>
       <CrmFormDialog
@@ -903,6 +1041,57 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
             setCaseForm((current) => ({ ...current, title }))
           }
         />
+      </CrmFormDialog>
+      <CrmFormDialog
+        open={confirming !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirming(null);
+        }}
+        title={t('crm.legalDeadlines.confirmTitle')}
+        submitLabel={t('crm.legalDeadlines.confirm')}
+        onSubmit={submitConfirmation}
+      >
+        {confirmationError ? (
+          <p role='alert' className='text-sm text-destructive'>
+            {confirmationError}
+          </p>
+        ) : null}
+        <p className='text-sm text-muted-foreground'>
+          {t('crm.legalDeadlines.confirmDescription', {
+            subject: confirming?.title ?? '',
+            responsible: personLabel(confirming?.responsibleId ?? ''),
+          })}
+        </p>
+        <CrmSelectField
+          label={t('crm.legalDeadlines.confirmationOutcome')}
+          name='confirmation-outcome'
+          value={confirmation.outcome}
+          onChange={(outcome) =>
+            setConfirmation((current) => ({
+              ...current,
+              outcome: outcome === 'rejected' ? 'rejected' : 'confirmed',
+            }))
+          }
+          options={LEGAL_CONFIRMATION_OUTCOMES.map((outcome) => ({
+            value: outcome,
+            label: t(`crm.confirmationOutcome.${outcome}`),
+          }))}
+        />
+        <div className='space-y-2'>
+          <Label htmlFor='confirmation-note'>
+            {t('crm.legalDeadlines.confirmationNote')}
+          </Label>
+          <Textarea
+            id='confirmation-note'
+            value={confirmation.note ?? ''}
+            onChange={(event) =>
+              setConfirmation((current) => ({
+                ...current,
+                note: event.target.value,
+              }))
+            }
+          />
+        </div>
       </CrmFormDialog>
       <CrmDetailDialog
         open={viewing !== null}
@@ -939,6 +1128,41 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
                   label: t('crm.legalDeadlines.responsible'),
                   value: personLabel(viewing.responsibleId),
                 },
+                {
+                  label: t('crm.legalDeadlines.critical'),
+                  value: viewing.isCritical
+                    ? t('crm.legalDeadlines.criticalYes')
+                    : t('crm.legalDeadlines.criticalNo'),
+                },
+                {
+                  label: t('crm.legalDeadlines.secondConfirmation'),
+                  value:
+                    viewing.confirmedById && viewing.confirmedAt
+                      ? t('crm.legalDeadlines.confirmedByAt', {
+                          person: personLabel(viewing.confirmedById),
+                          date: formatDueAt(viewing.confirmedAt, locale),
+                        })
+                      : t('crm.legalDeadlines.notConfirmed'),
+                },
+                ...(viewing.confirmationOutcome
+                  ? [
+                      {
+                        label: t('crm.legalDeadlines.confirmationOutcome'),
+                        value: t(
+                          `crm.confirmationOutcome.${viewing.confirmationOutcome}`,
+                          { defaultValue: viewing.confirmationOutcome },
+                        ),
+                      },
+                    ]
+                  : []),
+                ...(viewing.confirmationNote
+                  ? [
+                      {
+                        label: t('crm.legalDeadlines.confirmationNote'),
+                        value: viewing.confirmationNote,
+                      },
+                    ]
+                  : []),
                 {
                   label: t('crm.legalDeadlines.verificationStatus'),
                   value: t(

@@ -118,8 +118,19 @@ export interface CrmLegalDeadline {
   readonly verificationStatus: string;
   readonly fulfillmentStatus: string;
   readonly notes?: string | null;
+  readonly isCritical: boolean;
+  readonly confirmedById?: string | null;
+  readonly confirmedAt?: string | null;
+  readonly confirmationOutcome?: string | null;
+  readonly confirmationNote?: string | null;
   readonly ownerId: string;
   readonly createdAt: string;
+}
+
+/** One recorded second-person confirmation of a critical legal deadline. */
+export interface CrmLegalConfirmationInput {
+  readonly outcome: 'confirmed' | 'rejected';
+  readonly note?: string;
 }
 
 export function parseDateOnly(
@@ -470,6 +481,23 @@ export async function deleteCrmLegalDeadline(
   await api.request({
     path: `/crmLegalDeadlines/${encodeURIComponent(id)}/delete`,
     method: 'POST',
+  });
+}
+
+/**
+ * Records the signed-in person's second-person confirmation of a critical
+ * legal deadline; the server refuses it for the responsible person.
+ */
+export async function confirmCrmLegalDeadline(
+  api: ApiClient,
+  id: string,
+  values: CrmLegalConfirmationInput,
+): Promise<void> {
+  await api.request({
+    path: `/crmLegalDeadlines/${encodeURIComponent(id)}/confirm`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(values),
   });
 }
 

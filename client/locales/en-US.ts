@@ -266,7 +266,7 @@ const enUS = {
       legalDeadlines: {
         view: 'Read legal deadlines and their cases.',
         create: 'Create legal deadlines and cases.',
-        edit: 'Edit legal deadlines.',
+        edit: 'Edit legal deadlines and record second-person confirmations.',
         delete: 'Delete legal deadlines.',
       },
     },
@@ -357,6 +357,31 @@ const enUS = {
         'You cannot choose a responsible person without permission to read users.',
       verificationStatus: 'Verification',
       fulfillmentStatus: 'Status',
+      critical: 'Critical deadline',
+      criticalHint:
+        'A critical deadline needs confirmation by a second person, different from the responsible person, before it can be verified.',
+      criticalYes: 'Critical',
+      criticalNo: 'Standard',
+      verificationNeedsConfirmation:
+        'A critical deadline can be marked verified only after a second person confirms it.',
+      secondConfirmation: 'Second-person confirmation',
+      confirmedByAt: '{{person}} on {{date}}',
+      notConfirmed: 'Not confirmed',
+      confirmationOutcome: 'Confirmation outcome',
+      confirmationNote: 'Confirmation note',
+      confirm: 'Confirm',
+      confirmTitle: 'Second-person confirmation',
+      confirmDescription:
+        'Record a confirmation of “{{subject}}”. The responsible person ({{responsible}}) cannot confirm their own deadline.',
+      confirmSelfDenied:
+        'You are the responsible person for this deadline, so you cannot confirm it.',
+      confirmVerified:
+        'The deadline is already verified. Set it back to unverified before changing its confirmation.',
+      confirmNotCritical:
+        'Only a critical deadline needs a second-person confirmation.',
+      confirmFailed: 'The confirmation could not be saved. Try again.',
+      secondConfirmationRequired:
+        'A critical deadline needs confirmation by a second person before it can be verified.',
       notes: 'Notes',
       titleField: 'Title',
       viewList: 'List',
@@ -395,6 +420,10 @@ const enUS = {
     verificationStatus: {
       unverified: 'Unverified',
       verified: 'Verified',
+    },
+    confirmationOutcome: {
+      confirmed: 'Confirmed',
+      rejected: 'Rejected',
     },
     fulfillmentStatus: {
       open: 'Open',

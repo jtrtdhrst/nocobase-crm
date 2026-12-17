@@ -28,6 +28,8 @@ import {
   type DatabaseConnection,
   type DatabaseManager,
   type FilterAst,
+  type RepositoryPolicy,
+  type RepositoryRecord,
 } from '@nocobase/db';
 import {
   LifecycleError,
@@ -347,6 +349,7 @@ const LEGAL_DEADLINE_TYPES = [
   'other',
 ] as const;
 const LEGAL_VERIFICATION_STATUSES = ['unverified', 'verified'] as const;
+const LEGAL_CONFIRMATION_OUTCOMES = ['confirmed', 'rejected'] as const;
 const LEGAL_FULFILLMENT_STATUSES = [
   'open',
   'in_progress',
@@ -368,6 +371,7 @@ const legalDeadlineCreateSchema = z.strictObject({
   responsibleId: z.string().min(1).max(64),
   verificationStatus: z.enum(LEGAL_VERIFICATION_STATUSES).default('unverified'),
   fulfillmentStatus: z.enum(LEGAL_FULFILLMENT_STATUSES).default('open'),
+  isCritical: z.boolean().default(false),
   notes: z.string().max(5000).optional(),
 });
 const legalDeadlineUpdateSchema = z.strictObject({
@@ -382,9 +386,14 @@ const legalDeadlineUpdateSchema = z.strictObject({
       responsibleId: z.string().min(1).max(64).optional(),
       verificationStatus: z.enum(LEGAL_VERIFICATION_STATUSES).optional(),
       fulfillmentStatus: z.enum(LEGAL_FULFILLMENT_STATUSES).optional(),
+      isCritical: z.boolean().optional(),
       notes: z.string().max(5000).nullable().optional(),
     })
     .refine((values) => Object.keys(values).length > 0),
+});
+const legalDeadlineConfirmSchema = z.strictObject({
+  outcome: z.enum(LEGAL_CONFIRMATION_OUTCOMES).default('confirmed'),
+  note: z.string().max(5000).optional(),
 });
 const fireSchema = z.strictObject({
   transition: z.string().min(1).max(64),
@@ -401,6 +410,49 @@ const opportunityActivityIdempotencyHeaderSchema = z.object({
     .string()
     .regex(/^\d{13}\.[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu),
 });
+
+const LEGAL_CONFIRMATION_FIELDS = [
+  'confirmedById',
+  'confirmedAt',
+  'confirmationOutcome',
+  'confirmationNote',
+] as const;
+
+const LEGAL_CONFIRMATION_CLEARED = {
+  confirmedById: null,
+  confirmedAt: null,
+  confirmationOutcome: null,
+  confirmationNote: null,
+} as const;
+
+/**
+ * Whether a critical deadline carries a usable four-eyes confirmation: a
+ * confirmation by someone other than the responsible person, with an outcome
+ * that allows verification.
+ */
+function hasLegalSecondConfirmation(deadline: {
+  readonly responsibleId?: string | null;
+  readonly confirmedById?: string | null;
+  readonly confirmedAt?: string | Date | null;
+  readonly confirmationOutcome?: string | null;
+}): boolean {
+  return (
+    Boolean(deadline.confirmedById) &&
+    Boolean(deadline.confirmedAt) &&
+    deadline.confirmationOutcome === 'confirmed' &&
+    deadline.confirmedById !== deadline.responsibleId
+  );
+}
+
+function legalSecondConfirmationRequired(): ApiError {
+  return new ApiError({
+    status: 'FAILED_PRECONDITION',
+    reason: 'LEGAL_SECOND_CONFIRMATION_REQUIRED',
+    domain: 'crm',
+    message:
+      'A critical legal deadline needs a confirmation by a second person, different from the responsible person, before it can be verified.',
+  });
+}
 
 /** A lifecycle refusal as the standard error body; anything else rethrown. */
 function toApiError(error: unknown): unknown {
@@ -494,14 +546,16 @@ function allowServerInternalReadFields(
 function allowServerGeneratedUpdateFields(
   policy: unknown,
   fields: readonly string[],
-): unknown {
+): RepositoryPolicy<RepositoryRecord> {
   const updatePolicy = policy as {
     update?: true | { fields?: readonly string[]; scope?: unknown };
   };
   if (!updatePolicy.update) {
     throw new Error('The CRM update policy is missing its field permissions.');
   }
-  if (updatePolicy.update === true) return updatePolicy;
+  if (updatePolicy.update === true) {
+    return updatePolicy as RepositoryPolicy<RepositoryRecord>;
+  }
   return {
     ...updatePolicy,
     update: {
@@ -509,7 +563,7 @@ function allowServerGeneratedUpdateFields(
       scope: updatePolicy.update.scope ?? true,
       fields: [...new Set([...(updatePolicy.update.fields ?? []), ...fields])],
     },
-  };
+  } as unknown as RepositoryPolicy<RepositoryRecord>;
 }
 
 const INTERNAL_COMPANY_CREATE_FIELDS = [
@@ -1430,7 +1484,7 @@ export default defineApiRoutes(async (app: Application) => {
               .withPolicy(
                 allowServerGeneratedUpdateFields(taskPolicies.crmTasks, [
                   'leadId',
-                ]) as never,
+                ]),
               )
               .updateOne({
                 filter: { id: taskId },
@@ -2416,6 +2470,9 @@ export default defineApiRoutes(async (app: Application) => {
         .withPolicy(policies.crmLegalCases)
         .findOne({ filter: { id: input.caseId } });
       if (!legalCase) throw denied(decision);
+      if (input.isCritical && input.verificationStatus === 'verified') {
+        throw legalSecondConfirmationRequired();
+      }
       const record = await connection
         .repository('crmLegalDeadlines')
         .withPolicy(policies.crmLegalDeadlines)
@@ -2447,7 +2504,12 @@ export default defineApiRoutes(async (app: Application) => {
       );
       const repository = connection
         .repository('crmLegalDeadlines')
-        .withPolicy(policies.crmLegalDeadlines);
+        .withPolicy(
+          allowServerGeneratedUpdateFields(
+            policies.crmLegalDeadlines,
+            LEGAL_CONFIRMATION_FIELDS,
+          ),
+        );
       const existing = await repository.findOne({ filter: { id } });
       if (!existing) {
         throw new ApiError({
@@ -2464,9 +2526,105 @@ export default defineApiRoutes(async (app: Application) => {
           .findOne({ filter: { id: values.caseId } });
         if (!legalCase) throw denied(decision);
       }
+      // A confirmation belongs to one critical state and one responsible
+      // person: changing either makes the second person confirm again.
+      const clearConfirmation =
+        (values.isCritical !== undefined &&
+          values.isCritical !== existing.isCritical) ||
+        (values.responsibleId !== undefined &&
+          values.responsibleId !== existing.responsibleId);
+      const effective = {
+        ...existing,
+        ...values,
+        ...(clearConfirmation ? LEGAL_CONFIRMATION_CLEARED : {}),
+      };
+      if (
+        effective.isCritical &&
+        effective.verificationStatus === 'verified' &&
+        !hasLegalSecondConfirmation(effective)
+      ) {
+        throw legalSecondConfirmationRequired();
+      }
       const record = await repository.updateOne({
         filter: { id },
-        values,
+        values: clearConfirmation
+          ? { ...values, ...LEGAL_CONFIRMATION_CLEARED }
+          : values,
+      });
+      return c.json({ data: record });
+    },
+  );
+
+  router.post(
+    '/crmLegalDeadlines/:id/confirm',
+    info(
+      'crmConfirmLegalDeadline',
+      'Record a second-person confirmation for a legal deadline',
+    ),
+    apiValidator('param', z.object({ id: z.string().min(1).max(64) })),
+    apiValidator('json', legalDeadlineConfirmSchema),
+    async (c) => {
+      const actorId = signedInId(c);
+      const { id } = c.req.valid('param');
+      const { outcome, note } = c.req.valid('json');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'edit',
+        ['crmLegalDeadlines'],
+      );
+      const repository = connection
+        .repository('crmLegalDeadlines')
+        .withPolicy(
+          allowServerGeneratedUpdateFields(
+            policies.crmLegalDeadlines,
+            LEGAL_CONFIRMATION_FIELDS,
+          ),
+        );
+      const existing = await repository.findOne({ filter: { id } });
+      if (!existing) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'LEGAL_DEADLINE_NOT_FOUND',
+          domain: 'crm',
+          message: 'Legal deadline not found.',
+        });
+      }
+      if (!existing.isCritical) {
+        throw new ApiError({
+          status: 'FAILED_PRECONDITION',
+          reason: 'LEGAL_DEADLINE_NOT_CRITICAL',
+          domain: 'crm',
+          message:
+            'Only a critical legal deadline needs a second-person confirmation.',
+        });
+      }
+      if (existing.responsibleId === actorId) {
+        throw new ApiError({
+          status: 'PERMISSION_DENIED',
+          reason: 'LEGAL_SECOND_CONFIRMATION_SELF_DENIED',
+          domain: 'crm',
+          message:
+            'The responsible person cannot confirm their own legal deadline.',
+        });
+      }
+      if (existing.verificationStatus === 'verified') {
+        throw new ApiError({
+          status: 'FAILED_PRECONDITION',
+          reason: 'LEGAL_DEADLINE_ALREADY_VERIFIED',
+          domain: 'crm',
+          message:
+            'Unverify the legal deadline before changing its second-person confirmation.',
+        });
+      }
+      const record = await repository.updateOne({
+        filter: { id },
+        values: {
+          confirmedById: actorId,
+          confirmedAt: new Date(),
+          confirmationOutcome: outcome,
+          confirmationNote: note ?? null,
+        },
       });
       return c.json({ data: record });
     },
