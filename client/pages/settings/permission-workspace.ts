@@ -104,6 +104,9 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
         crmLegalCases: { key: 'crm.legalDeadlines.case' },
       },
       hiddenActionScopes: {
+        // The slot key is the grant key from server/crm-resources.ts, not the
+        // collection name: `deadlines` hides the record being created, the
+        // same way `tasks` does for crmTasks.
         create: ['deadlines'],
       },
     },
