@@ -1,0 +1,37 @@
+name: Studio mechanisms test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NB_STUDIO_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/main'
+
+jobs:
+  mechanisms:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install and authenticate nb-studio
+        id: install-studio
+        env:
+          NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
+        run: |
+          test -n "$NB_STUDIO_API_KEY"
+          NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
+          eval "$NB_STUDIO_CLI_ENV"
+          mkdir -p "$RUNNER_TEMP/nb-studio"
+          curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
+          echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
+          printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
+      - name: Version
+        run: nb-studio --version
+      - name: Git resource help
+        run: nb-studio git resource --help || true
+      - name: Get git resource
+        run: nb-studio git resource get jtrtdhrst/nocobase-crm --json || true
+      - name: Project manager help
+        run: nb-studio project-manager --help || true
+      - name: Get project manager
+        run: nb-studio project-manager get jtrtdhrst/nocobase-crm --json || true
