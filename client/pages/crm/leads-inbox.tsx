@@ -24,6 +24,8 @@ import {
   DataTableFilter,
   DataTableSearch,
 } from '#components/data-table';
+import { PageContainer } from '#components/page-container';
+import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
 import { StatusBadge } from '#components/status-badge';
 import { Button } from '#components/ui/button';
@@ -300,25 +302,23 @@ export default function CrmLeadsInboxPage(): ReactElement {
   );
 
   return (
-    <section className='space-y-4'>
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <div>
-          <h2 className='text-lg font-semibold'>{t('crm.leads.title')}</h2>
-          <p className='text-sm text-muted-foreground'>
-            {t('crm.leads.count', { count: rows.length })}
-          </p>
-        </div>
-        {canCreateLead ? (
-          <Button
-            onClick={() =>
-              void navigate({ pathname: 'new', search: location.search })
-            }
-          >
-            <Plus data-icon='inline-start' aria-hidden='true' />
-            {t('crm.leads.new')}
-          </Button>
-        ) : null}
-      </div>
+    <PageContainer>
+      <PageHeader
+        title={t('crm.leads.title')}
+        description={t('crm.leads.count', { count: rows.length })}
+        actions={
+          canCreateLead ? (
+            <Button
+              onClick={() =>
+                void navigate({ pathname: 'new', search: location.search })
+              }
+            >
+              <Plus data-icon='inline-start' aria-hidden='true' />
+              {t('crm.leads.new')}
+            </Button>
+          ) : undefined
+        }
+      />
       <MailLeadIntake leads={rows} onCaptured={reload} />
       <Tabs
         value={queueFilter}
@@ -513,7 +513,7 @@ export default function CrmLeadsInboxPage(): ReactElement {
           } satisfies LeadsInboxOutletContext
         }
       />
-    </section>
+    </PageContainer>
   );
 }
 

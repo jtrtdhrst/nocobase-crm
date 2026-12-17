@@ -19,6 +19,7 @@ import {
   FINAL_STAGES,
   OPPORTUNITY_STAGES,
   parseDateOnly,
+  transitionsForStageMove,
   type CrmOpportunity,
 } from './model.js';
 import {
@@ -98,9 +99,15 @@ export function OpportunitiesKanban({
               event.dataTransfer.dropEffect = 'move';
               setOverStage(stage);
             }}
-            onDragLeave={() =>
-              setOverStage((current) => (current === stage ? null : current))
-            }
+            onDragLeave={(event) => {
+              // Moving over a child fires dragleave on the column too; keep the highlight until the pointer leaves the column.
+              if (
+                event.relatedTarget instanceof Node &&
+                event.currentTarget.contains(event.relatedTarget)
+              )
+                return;
+              setOverStage((current) => (current === stage ? null : current));
+            }}
             onDrop={(event) => dropOnStage(event, stage)}
           >
             <header className='space-y-2 px-0.5'>
@@ -218,7 +225,15 @@ export function OpportunitiesKanban({
                           ]}
                         />
                       </div>
-                      <p className='truncate text-xs text-muted-foreground'>
+                      <p
+                        className='truncate text-xs text-muted-foreground'
+                        title={
+                          opportunity.companyId
+                            ? (companyNames.get(opportunity.companyId) ??
+                              undefined)
+                            : undefined
+                        }
+                      >
                         {opportunity.companyId
                           ? (companyNames.get(opportunity.companyId) ?? '—')
                           : '—'}
@@ -237,11 +252,9 @@ export function OpportunitiesKanban({
                         {dateLabel ? (
                           <span
                             className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${
-                              isOverdue
-                                ? 'bg-destructive/10 text-destructive'
-                                : isToday
-                                  ? statusToneClasses.warning
-                                  : 'bg-muted text-muted-foreground'
+                              isOverdue || isToday
+                                ? statusToneClasses.warning
+                                : 'bg-muted text-muted-foreground'
                             }`}
                             title={
                               isOverdue
@@ -275,7 +288,9 @@ export function OpportunitiesKanban({
                           }}
                         >
                           <SelectTrigger
-                            aria-label={t('crm.opportunities.stage')}
+                            aria-label={t('crm.opportunities.stageFor', {
+                              subject: opportunity.title,
+                            })}
                             className='h-7 w-auto min-w-28 rounded-md border-border/70 bg-muted/40 text-xs shadow-none'
                             data-testid={`stage-select-${opportunity.id}`}
                           >
@@ -288,7 +303,12 @@ export function OpportunitiesKanban({
                             </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
-                            {OPPORTUNITY_STAGES.map((option) => (
+                            {/* Only the moves the lifecycle allows: no backward step, no way out of won or lost. */}
+                            {OPPORTUNITY_STAGES.filter(
+                              (option) =>
+                                option === stage ||
+                                transitionsForStageMove(stage, option) !== null,
+                            ).map((option) => (
                               <SelectItem key={option} value={option}>
                                 {t(`crm.stage.${option}`)}
                               </SelectItem>

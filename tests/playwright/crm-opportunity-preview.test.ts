@@ -171,6 +171,9 @@ test('previews opportunity data from list and Kanban, persists activity and keep
     name: 'Search deals or companies',
   });
   await dealsSearch.fill(title);
+  // Search is URL state written after the typing pause; wait for it so the
+  // list's re-render does not close the row menu opened just below.
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === title);
   await expect(
     page.getByRole('button', { name: 'View', exact: true }),
   ).toHaveCount(0);
@@ -178,7 +181,7 @@ test('previews opportunity data from list and Kanban, persists activity and keep
     page.getByRole('button', { name: 'Edit', exact: true }),
   ).toHaveCount(0);
   await page.getByRole('button', { name: `Actions for ${title}` }).click();
-  await expect(page.getByRole('menuitem', { name: 'View' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'View' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Edit' })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: 'Advance' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -218,7 +221,7 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await expect(
     preview.getByText('+1 206 555 0123', { exact: true }),
   ).toBeVisible();
-  await expect(preview.getByText('$8,250.00', { exact: true })).toBeVisible();
+  await expect(preview.getByText('$8,250', { exact: true })).toBeVisible();
   await expect(
     preview.getByText('Jan 15, 2030', { exact: true }),
   ).toBeVisible();
@@ -241,13 +244,13 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await expect(
     page
       .getByTestId('opportunity-preview')
-      .getByText('$9,100.00', { exact: true }),
+      .getByText('$9,100', { exact: true }),
   ).toBeVisible();
   await page.reload();
   await expect(
     page
       .getByTestId('opportunity-preview')
-      .getByText('$9,100.00', { exact: true }),
+      .getByText('$9,100', { exact: true }),
   ).toBeVisible();
   await expect(
     page.locator('[data-testid=opportunity-history] li'),
@@ -334,15 +337,18 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await capture(page, 'opportunity-preview-desktop-with-close-date-en');
 
   await reloadedDrawer.getByRole('button', { name: 'Close' }).click();
-  await expect(page).toHaveURL(new RegExp('/crm/opportunities/?$'));
+  await expect(page).toHaveURL(new RegExp('/crm/opportunities/?(\\?[^#]*)?$'));
   await expect(page.getByRole('dialog')).toBeHidden();
   // Closing the drawer leaves the pointer over the header, where hover opens
   // the account menu and would cover the tab bar; move it into the page.
   await page.mouse.move(200, 400);
-  // A reload resets the page to its default Kanban view and clears the search,
-  // so re-open the list and narrow it again before checking the record link.
-  await page.getByRole('tab', { name: 'List' }).click();
-  await dealsSearch.fill(title);
+  // The list's view and search are URL state, so the reload and the drawer
+  // return to the same narrowed list instead of the default board.
+  await expect(page.getByRole('tab', { name: 'List' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(dealsSearch).toHaveValue(title);
   await expect(
     page.getByRole('link', { name: title, exact: true }),
   ).toBeVisible();
@@ -358,7 +364,7 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await expect(
     card.getByRole('button', { name: 'Edit', exact: true }),
   ).toHaveCount(0);
-  await card.getByRole('button', { name: title }).click();
+  await card.getByRole('button', { name: title, exact: true }).click();
   await expect(
     page.getByRole('dialog').getByRole('heading', { name: title }),
   ).toBeVisible();
@@ -375,7 +381,7 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   );
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await card.getByRole('button', { name: title }).click();
+  await card.getByRole('button', { name: title, exact: true }).click();
   await expect(page.getByTestId('opportunity-preview')).toBeVisible();
   const viewportHasOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,

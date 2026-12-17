@@ -520,11 +520,11 @@ export default function CrmOpportunityPreview(): ReactElement {
                     {
                       label: t('crm.opportunities.amount'),
                       value:
-                        opportunity.amountCents == null
+                        opportunity.amountCents == null || !opportunity.currency
                           ? null
                           : formatMoney(
                               opportunity.amountCents,
-                              opportunity.currency ?? 'PLN',
+                              opportunity.currency,
                               i18n.language,
                             ),
                     },

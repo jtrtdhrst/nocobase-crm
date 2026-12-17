@@ -1,5 +1,14 @@
 import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
-import { Building2, Home, ListTodo, Scale, Target, Users } from 'lucide-react';
+import {
+  Building2,
+  CalendarClock,
+  Contact,
+  Home,
+  ListTodo,
+  Scale,
+  Target,
+  Users,
+} from 'lucide-react';
 import personalSettingsRoutes from './pages/me/routes.js';
 import workflowSettingsRoutes from './pages/settings/workflows/routes.js';
 import settingsShellRoutes from './pages/settings/shell-routes.js';
@@ -143,7 +152,7 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
         authz: 'skip',
         componentLoader: () => import('./pages/crm/contacts.js'),
         name: 'crmContacts',
-        navigation: { title: 'navigation.crmContacts', icon: Users },
+        navigation: { title: 'navigation.crmContacts', icon: Contact },
         path: '/crm/contacts',
       },
     ],
@@ -222,7 +231,7 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     authz: 'skip',
     componentLoader: () => import('./pages/crm/legal-deadlines.js'),
     name: 'crmLegalDeadlines',
-    navigation: { title: 'navigation.crmLegalDeadlines', icon: Scale },
+    navigation: { title: 'navigation.crmLegalDeadlines', icon: CalendarClock },
     path: '/crm/legal-deadlines',
   },
 ]);
