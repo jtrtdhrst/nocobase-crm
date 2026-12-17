@@ -236,7 +236,18 @@ export class RepositoryBusinessContextVaultService
       });
       return null;
     }
-    const payload = this.decrypt(record);
+    let payload: BusinessContextPayload;
+    try {
+      payload = this.decrypt(record);
+    } catch (error) {
+      await this.writeAudit({
+        ...input,
+        operation: 'read',
+        outcome: 'denied',
+        fieldCount: 0,
+      });
+      throw error;
+    }
     await this.writeAudit({
       ...input,
       operation: 'read',
