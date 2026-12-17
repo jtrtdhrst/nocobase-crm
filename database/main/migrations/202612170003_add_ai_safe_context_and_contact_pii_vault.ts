@@ -12,22 +12,22 @@ const migration: MigrationDefinition = defineMigration({
     await builder.createCollection('crmCompanyBusinessContext', (c) => {
       c.string('id', { length: 64 }).primary().notNull();
       c.string('companyId', { length: 64 }).notNull();
-      c.text('businessGoals').nullable();
-      c.text('businessProblems').nullable();
-      c.text('purchasingNeeds').nullable();
-      c.text('currentSolutions').nullable();
-      c.text('competitors').nullable();
-      c.string('budgetRange', { length: 255 }).nullable();
-      c.text('purchaseCriteria').nullable();
+      c.text('celeBiznesowe').nullable();
+      c.text('problemyBiznesowe').nullable();
+      c.text('potrzebyZakupowe').nullable();
+      c.text('obecneRozwiazania').nullable();
+      c.text('konkurencja').nullable();
+      c.string('zakresBudzetu', { length: 255 }).nullable();
+      c.text('kryteriaZakupu').nullable();
       // Decision roles and process only. Do not enter named natural persons.
-      c.text('decisionStructure').nullable();
-      c.text('objections').nullable();
-      c.text('negotiationHistory').nullable();
-      c.text('commercialTerms').nullable();
-      c.text('contractTerms').nullable();
-      c.text('relationshipHistory').nullable();
-      c.text('nextStep').nullable();
-      c.date('nextContactDate').nullable();
+      c.text('strukturaDecyzyjna').nullable();
+      c.text('obiekcje').nullable();
+      c.text('historiaNegocjacji').nullable();
+      c.text('warunkiHandlowe').nullable();
+      c.text('warunkiUmowy').nullable();
+      c.text('historiaRelacji').nullable();
+      c.text('nastepnyKrok').nullable();
+      c.date('dataNastepnegoKontaktu').nullable();
       c.string('createdBy', { length: 64 }).notNull();
       c.string('updatedBy', { length: 64 }).notNull();
       c.datetimeTz('createdAt').notNull();
