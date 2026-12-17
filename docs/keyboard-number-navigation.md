@@ -30,17 +30,19 @@ Nie dodawać nowego pluginu tylko po to, aby nasłuchiwać klawiszy. To funkcja 
 
 Numery poniżej są przypisane do aktualnych głównych pozycji CRM. Nazwa „Clients” jest nagłówkiem grupy, a nie osobną stroną — nie zużywa numeru.
 
-| Klawisz | Pozycja menu | Trasa / identyfikator |
-|---|---|---|
-| `1` | Home | `home` |
-| `2` | Inbox | `crmInbox` |
-| `3` | Leads | `crmLeads` |
-| `4` | Companies | `crmCompanies` |
-| `5` | Contacts | `crmContacts` |
-| `6` | Legal matters | `crmMatters` |
-| `7` | Opportunities | `crmOpportunities` |
-| `8` | Tasks | `crmTasks` |
-| `9` | More | Otwiera listę pozostałych pozycji |
+| Klawisz | Pozycja menu                         | Trasa / identyfikator             |
+| ------- | ------------------------------------ | --------------------------------- |
+| `1`     | Home                                 | `home`                            |
+| `2`     | Inbox (widok „Do obsłużenia” leadów) | `crmInbox`                        |
+| `3`     | Leads                                | `crmLeads`                        |
+| `4`     | Companies                            | `crmCompanies`                    |
+| `5`     | Contacts                             | `crmContacts`                     |
+| `6`     | Legal matters                        | `crmMatters`                      |
+| `7`     | Opportunities                        | `crmOpportunities`                |
+| `8`     | Tasks                                | `crmTasks`                        |
+| `9`     | More                                 | Otwiera listę pozostałych pozycji |
+
+Po połączeniu Inbox i Leads w jedną przestrzeń Inbox nie ma osobnej pozycji w menu: `/crm/inbox` przekierowuje do `/crm/leads?queue=inbox`. Klawisz `2` nadal otwiera ten widok, a `3` pozostaje przy Leads; cyfra `2` nie jest wyświetlana przy żadnej pozycji menu, bo żadna pozycja jej nie odpowiada.
 
 Pozycja `9 – More` ma zawierać wszystkie pozostałe widoczne pozycje menu, w ich dotychczasowej kolejności. W obecnym menu są to:
 
@@ -124,6 +126,7 @@ W przyszłości nowe pozycje menu, które nie mają jawnie przypisanego numeru g
 ### Kontrola regresji
 
 Sprawdzić również, że:
+
 - normalne wpisywanie cyfr w formularzach, tabelach, wyszukiwarce i edytorze działa bez zmian;
 - menu działa na desktopie, w zwiniętym sidebarze i w mobilnym sheet;
 - zwykłe kliknięcia i nawigacja przeglądarki nadal działają;

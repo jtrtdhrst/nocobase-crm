@@ -35,11 +35,14 @@ test('digits open the CRM sections and 9 opens the More menu', async ({
   const navigation = page.getByRole('navigation', {
     name: 'Application navigation',
   });
-  for (const digit of [1, 2, 3, 4, 5, 6, 7, 8]) {
+  for (const digit of [1, 3, 4, 5, 6, 7, 8]) {
     await expect(
       navigation.locator(`[aria-keyshortcuts="${digit}"]`),
     ).toHaveCount(1);
   }
+  // Inbox is a view of Leads now, so the old Inbox page has no menu entry to badge;
+  // 2 still opens it below.
+  await expect(navigation.locator('[aria-keyshortcuts="2"]')).toHaveCount(0);
   const more = navigation.getByRole('button', { name: 'More' });
   await expect(more).toHaveAttribute('aria-keyshortcuts', '9');
 
@@ -105,7 +108,9 @@ test('shortcuts are inactive in System settings and work again in the CRM', asyn
   await page.goto(new URL('settings', appRoot).toString());
   // The settings menu replaces the CRM menu; wait until it is drawn.
   await expect(page.getByRole('link', { name: 'Users' })).toBeVisible();
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
   await page.keyboard.press('4');
   await expect(page).toHaveURL(/\/settings/);
 
@@ -115,7 +120,9 @@ test('shortcuts are inactive in System settings and work again in the CRM', asyn
       .getByRole('navigation', { name: 'Application navigation' })
       .locator('[aria-keyshortcuts="4"]'),
   ).toBeVisible();
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
   await page.keyboard.press('4');
   await expect(page).toHaveURL(/\/crm\/companies/);
 });

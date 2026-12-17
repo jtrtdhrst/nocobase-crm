@@ -146,6 +146,24 @@ describe('planNavigationShortcuts', () => {
     ]);
   });
 
+  it('keeps a digit for an entry that left the menu but stays registered', () => {
+    const menuWithoutInbox = menu.filter(
+      (item) => item.route.name !== 'crmInbox',
+    );
+    const inbox = {
+      route: { ...page('crmInbox'), navigation: undefined },
+      children: [],
+    };
+    const plan = planNavigationShortcuts(menuWithoutInbox, [inbox]);
+    // 2 still opens the Inbox view, but it has no menu row to badge.
+    expect(plan.targets.find(({ digit }) => digit === 2)?.item.route.name).toBe(
+      'crmInbox',
+    );
+    expect(plan.digits.has('test:/crmInbox:crmInbox')).toBe(false);
+    expect(names(plan.main)).not.toContain('crmInbox');
+    expect(plan.more.map((item) => item.route.name)).not.toContain('crmInbox');
+  });
+
   it('finds an entry at any depth', () => {
     const nested = [group('outer', [group('inner', [entry('crmTasks')])])];
     expect(

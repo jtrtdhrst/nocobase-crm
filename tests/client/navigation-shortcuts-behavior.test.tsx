@@ -177,6 +177,19 @@ it('does nothing while disabled, and keeps More closed', async () => {
   expect(location()).toBe('/crm/inbox');
 });
 
+it('keeps 2 opening the Inbox after the consolidation removed its menu entry', async () => {
+  const user = userEvent.setup();
+  const routes = pages.map((route) =>
+    route.name === 'crmInbox' ? { ...route, navigation: undefined } : route,
+  );
+  show({
+    menu: items.filter((item) => item.route.name !== 'crmInbox'),
+    routes,
+  });
+  await user.keyboard('2');
+  expect(location()).toBe('/crm/inbox');
+});
+
 it('registers one listener and keeps it across navigation', async () => {
   const added = vi.spyOn(document, 'addEventListener');
   const user = userEvent.setup();

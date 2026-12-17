@@ -11,7 +11,28 @@ import {
 
 import { navigationDestination } from '../routing/navigation-destination.js';
 import type { RouteAccess } from '../routing/route-context.js';
-import type { RouteNavigationItem } from '../routing/route-navigation.js';
+import {
+  routeKey,
+  type RouteNavigationItem,
+} from '../routing/route-navigation.js';
+
+/**
+ * The registered entries the menu cannot show because they declare no navigation entry (the Inbox,
+ * kept only so old links work, is one), minus what authorization denied. This is only the fallback for
+ * a digit whose entry left the menu: it never adds a menu entry, and the destination still goes
+ * through `navigationDestination`.
+ */
+function registeredItems(
+  routes: readonly AppClientRegisteredRoute[],
+  denied: ReadonlySet<string>,
+): RouteNavigationItem[] {
+  return routes.flatMap((route) => [
+    ...(!route.navigation && !denied.has(routeKey(route))
+      ? [{ route, children: [] }]
+      : []),
+    ...registeredItems(route.children ?? [], denied),
+  ]);
+}
 
 /** What the sidebar needs to draw the digits and the More menu they open. */
 export interface NavigationShortcutMenu {
@@ -49,7 +70,11 @@ export function useNavigationShortcuts({
   access,
   enabled,
 }: NavigationShortcutOptions): NavigationShortcutState {
-  const plan = useMemo(() => planNavigationShortcuts(items), [items]);
+  const plan = useMemo(
+    () =>
+      planNavigationShortcuts(items, registeredItems(routes, access.denied)),
+    [items, routes, access.denied],
+  );
   const [more, setMore] = useState({ enabled, open: false });
   // A settings menu replacing the CRM one drops More; when the CRM menu returns it starts closed again.
   if (more.enabled !== enabled) setMore({ enabled, open: false });

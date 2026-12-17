@@ -41,21 +41,32 @@ export interface NavigationShortcutPlan {
  * Groups stay in the main menu so their entries remain reachable: the "Clients" heading stays with
  * Companies and Contacts, while Legal deadlines, Mail, Knowledge and any future top-level page without
  * an explicit number move to More, in their existing order.
+ *
+ * `fallback` holds authorized registered entries that left the menu but keep their digit: after the
+ * Inbox became a view of Leads it is no longer a menu entry, yet `2` still opens it. A fallback entry
+ * never joins the menu or gets a badge; the destination is still resolved against the route tree, so
+ * an unauthorized page stays unreachable.
  */
 export function planNavigationShortcuts(
   items: readonly RouteNavigationItem[],
+  fallback: readonly RouteNavigationItem[] = [],
 ): NavigationShortcutPlan {
   const targets: NavigationShortcutTarget[] = [];
+  const digits = new Map<string, number>();
   for (const { digit, name } of MAIN_NAVIGATION_SHORTCUTS) {
-    const item = findNavigationItem(
+    const shown = findNavigationItem(
       items,
       (candidate) => candidate.route.name === name,
     );
+    const item =
+      shown ??
+      findNavigationItem(
+        fallback,
+        (candidate) => candidate.route.name === name,
+      );
     if (item) targets.push({ digit, item });
+    if (shown) digits.set(routeKey(shown.route), digit);
   }
-  const digits = new Map(
-    targets.map(({ digit, item }) => [routeKey(item.route), digit]),
-  );
   // Nothing to number (another layout's menu, or a test application): keep the menu exactly as it is.
   if (targets.length === 0) return { main: items, targets, digits, more: [] };
   const numbered: ReadonlySet<string> = new Set(
