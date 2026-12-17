@@ -205,7 +205,7 @@ test('requires a second person to confirm a critical deadline', async ({
   await page.locator('#deadline-dueTime').fill('14:30');
   await page.locator('#deadline-responsible').click();
   await page.getByRole('option', { name: ownerName }).click();
-  await page.getByLabel('Critical deadline').click();
+  await page.getByRole('checkbox', { name: 'Critical deadline' }).click();
   await screenshot(page, 'legal-deadline-critical-form.png');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
 
@@ -220,7 +220,7 @@ test('requires a second person to confirm a critical deadline', async ({
     .click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   await page.locator('#deadline-verification').click();
-  await page.getByRole('option', { name: 'Verified' }).click();
+  await page.getByRole('option', { name: 'Verified', exact: true }).click();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(
     page.getByText(
@@ -252,7 +252,7 @@ test('requires a second person to confirm a critical deadline', async ({
     .click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   await page.locator('#deadline-verification').click();
-  await page.getByRole('option', { name: 'Verified' }).click();
+  await page.getByRole('option', { name: 'Verified', exact: true }).click();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(criticalRow).toContainText('Verified');
 
@@ -288,7 +288,7 @@ test('requires a second person to confirm a critical deadline', async ({
     .click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   await page.locator('#deadline-verification').click();
-  await page.getByRole('option', { name: 'Verified' }).click();
+  await page.getByRole('option', { name: 'Verified', exact: true }).click();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(normalRow).toContainText('Verified');
   await screenshot(page, 'legal-deadline-normal-verified.png');
