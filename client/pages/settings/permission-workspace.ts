@@ -89,6 +89,24 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
         trackTime: ['timeEntries'],
       },
     },
+    {
+      type: 'composite',
+      id: 'crm.legalDeadlines',
+      actions: ['view', 'create', 'edit', 'delete'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.legalDeadlines.view' },
+        create: { key: 'crm.permissions.legalDeadlines.create' },
+        edit: { key: 'crm.permissions.legalDeadlines.edit' },
+        delete: { key: 'crm.permissions.legalDeadlines.delete' },
+      },
+      scopeTitles: {
+        crmLegalDeadlines: { key: 'crm.legalDeadlines.title' },
+        crmLegalCases: { key: 'crm.legalDeadlines.case' },
+      },
+      hiddenActionScopes: {
+        create: ['deadlines'],
+      },
+    },
   ],
   pages: {
     crmOpportunities: {

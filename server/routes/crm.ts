@@ -184,7 +184,11 @@ const undecidedLeadFilter = (leadId: string): FilterAst => ({
     logic: 'and',
     items: [
       { kind: 'condition', path: ['id'], operator: '$eq', value: leadId },
-      { kind: 'condition', path: ['convertedOpportunityId'], operator: '$empty' },
+      {
+        kind: 'condition',
+        path: ['convertedOpportunityId'],
+        operator: '$empty',
+      },
       { kind: 'condition', path: ['rejectedAt'], operator: '$empty' },
     ],
   },
@@ -216,52 +220,58 @@ const taskTimeEntryRecordSchema = z.object({
   tags: z.array(z.string()).optional(),
 });
 
-const companyCreateSchema = z.strictObject({
-  name: z.string().trim().min(1).max(255),
-  industry: z.string().max(128).optional(),
-  website: z.string().max(255).optional(),
-  phone: z.string().max(64).optional(),
-  email: z.string().email().max(255).optional(),
-  address: z.string().max(500).optional(),
-  nip: z.string().trim().max(32).optional(),
-  regon: z.string().max(20).optional(),
-  krs: z.string().max(20).optional(),
-  vatStatus: z.string().max(32).optional(),
-  workingAddress: z.string().max(500).optional(),
-  residenceAddress: z.string().max(500).optional(),
-}).superRefine((input, context) => {
-  if (input.nip && !isValidPolishNip(input.nip)) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Enter a valid Polish NIP.',
-      path: ['nip'],
-    });
-  }
-});
-const companyUpdateSchema = z.strictObject({
-  values: z.strictObject({
-    name: z.string().trim().min(1).max(255).optional(),
+const companyCreateSchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(255),
     industry: z.string().max(128).optional(),
     website: z.string().max(255).optional(),
     phone: z.string().max(64).optional(),
     email: z.string().email().max(255).optional(),
     address: z.string().max(500).optional(),
-    nip: z.string().trim().max(32).nullable().optional(),
-    regon: z.string().max(20).nullable().optional(),
-    krs: z.string().max(20).nullable().optional(),
-    vatStatus: z.string().max(32).nullable().optional(),
-    workingAddress: z.string().max(500).nullable().optional(),
-    residenceAddress: z.string().max(500).nullable().optional(),
-  }).refine((values) => Object.keys(values).length > 0),
-}).superRefine((input, context) => {
-  if (input.values.nip && !isValidPolishNip(input.values.nip)) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Enter a valid Polish NIP.',
-      path: ['values', 'nip'],
-    });
-  }
-});
+    nip: z.string().trim().max(32).optional(),
+    regon: z.string().max(20).optional(),
+    krs: z.string().max(20).optional(),
+    vatStatus: z.string().max(32).optional(),
+    workingAddress: z.string().max(500).optional(),
+    residenceAddress: z.string().max(500).optional(),
+  })
+  .superRefine((input, context) => {
+    if (input.nip && !isValidPolishNip(input.nip)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Enter a valid Polish NIP.',
+        path: ['nip'],
+      });
+    }
+  });
+const companyUpdateSchema = z
+  .strictObject({
+    values: z
+      .strictObject({
+        name: z.string().trim().min(1).max(255).optional(),
+        industry: z.string().max(128).optional(),
+        website: z.string().max(255).optional(),
+        phone: z.string().max(64).optional(),
+        email: z.string().email().max(255).optional(),
+        address: z.string().max(500).optional(),
+        nip: z.string().trim().max(32).nullable().optional(),
+        regon: z.string().max(20).nullable().optional(),
+        krs: z.string().max(20).nullable().optional(),
+        vatStatus: z.string().max(32).nullable().optional(),
+        workingAddress: z.string().max(500).nullable().optional(),
+        residenceAddress: z.string().max(500).nullable().optional(),
+      })
+      .refine((values) => Object.keys(values).length > 0),
+  })
+  .superRefine((input, context) => {
+    if (input.values.nip && !isValidPolishNip(input.values.nip)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Enter a valid Polish NIP.',
+        path: ['values', 'nip'],
+      });
+    }
+  });
 const companyLookupSchema = z
   .strictObject({
     nip: z.string().trim().min(1).max(32),
@@ -326,6 +336,55 @@ const taskCreateSchema = z.strictObject({
   companyId: z.string().min(1).max(64).optional(),
   opportunityId: z.string().min(1).max(64).optional(),
   contactId: z.string().min(1).max(64).optional(),
+});
+const LEGAL_DEADLINE_TYPES = [
+  'court_procedural',
+  'statute_of_limitations',
+  'contractual',
+  'document_filing',
+  'response_to_demand',
+  'execution_obligation',
+  'other',
+] as const;
+const LEGAL_VERIFICATION_STATUSES = ['unverified', 'verified'] as const;
+const LEGAL_FULFILLMENT_STATUSES = [
+  'open',
+  'in_progress',
+  'fulfilled',
+  'missed',
+  'cancelled',
+] as const;
+const legalCaseCreateSchema = z.strictObject({
+  caseNumber: z.string().trim().min(1).max(128),
+  title: z.string().trim().min(1).max(255),
+});
+const legalDeadlineCreateSchema = z.strictObject({
+  title: z.string().trim().min(1).max(255),
+  type: z.enum(LEGAL_DEADLINE_TYPES),
+  dueAt: z.string().datetime(),
+  caseId: z.string().min(1).max(64),
+  source: z.string().trim().max(500).optional(),
+  calculationBasis: z.string().max(5000).optional(),
+  responsibleId: z.string().min(1).max(64),
+  verificationStatus: z.enum(LEGAL_VERIFICATION_STATUSES).default('unverified'),
+  fulfillmentStatus: z.enum(LEGAL_FULFILLMENT_STATUSES).default('open'),
+  notes: z.string().max(5000).optional(),
+});
+const legalDeadlineUpdateSchema = z.strictObject({
+  values: z
+    .strictObject({
+      title: z.string().trim().min(1).max(255).optional(),
+      type: z.enum(LEGAL_DEADLINE_TYPES).optional(),
+      dueAt: z.string().datetime().optional(),
+      caseId: z.string().min(1).max(64).optional(),
+      source: z.string().trim().max(500).nullable().optional(),
+      calculationBasis: z.string().max(5000).nullable().optional(),
+      responsibleId: z.string().min(1).max(64).optional(),
+      verificationStatus: z.enum(LEGAL_VERIFICATION_STATUSES).optional(),
+      fulfillmentStatus: z.enum(LEGAL_FULFILLMENT_STATUSES).optional(),
+      notes: z.string().max(5000).nullable().optional(),
+    })
+    .refine((values) => Object.keys(values).length > 0),
 });
 const fireSchema = z.strictObject({
   transition: z.string().min(1).max(64),
@@ -493,7 +552,8 @@ function companyManualFields(
   for (const field of companyVatMappedFields()) {
     if (
       Object.hasOwn(values, field) &&
-      String((current[field] as string) ?? '') !== String((values[field] as string) ?? '')
+      String((current[field] as string) ?? '') !==
+        String((values[field] as string) ?? '')
     ) {
       fields.add(field);
     }
@@ -504,8 +564,7 @@ function companyManualFields(
 function vatRegistryApiError(error: unknown): unknown {
   if (!(error instanceof VatRegistryError)) return error;
   const status =
-    error.code === 'INVALID_NIP' ||
-    error.code.endsWith('_HTTP_400')
+    error.code === 'INVALID_NIP' || error.code.endsWith('_HTTP_400')
       ? 'INVALID_ARGUMENT'
       : error.code.endsWith('_HTTP_429')
         ? 'RESOURCE_EXHAUSTED'
@@ -648,6 +707,8 @@ export default defineApiRoutes(async (app: Application) => {
     '/crmOpportunities/*',
     '/crmLeads/*',
     '/crmTasks/*',
+    '/crmLegalCases/*',
+    '/crmLegalDeadlines/*',
   ]) {
     router.use(path, auth.required(), authorization.middleware());
   }
@@ -898,7 +959,10 @@ export default defineApiRoutes(async (app: Application) => {
   // mailbox owner can be captured, and the same message yields one CRM lead.
   router.post(
     '/crmLeads/captureMail',
-    info('crmCaptureMailLead', 'Capture an incoming Mail message as a CRM lead'),
+    info(
+      'crmCaptureMailLead',
+      'Capture an incoming Mail message as a CRM lead',
+    ),
     apiValidator('header', idempotencyHeaderSchema),
     apiValidator('json', mailLeadCaptureSchema),
     async (c) => {
@@ -918,10 +982,17 @@ export default defineApiRoutes(async (app: Application) => {
           message: 'No incoming mail message was found for this account.',
         });
       }
-      const folders = await mailService.listFolders(mailContext, input.accountId);
-      if (!folders.some((folder) =>
-        folder.type === 'inbox' && message.folderIds.includes(folder.providerFolderId)
-      )) {
+      const folders = await mailService.listFolders(
+        mailContext,
+        input.accountId,
+      );
+      if (
+        !folders.some(
+          (folder) =>
+            folder.type === 'inbox' &&
+            message.folderIds.includes(folder.providerFolderId),
+        )
+      ) {
         throw new ApiError({
           status: 'INVALID_ARGUMENT',
           reason: 'CRM_MAIL_NOT_IN_INBOX',
@@ -930,10 +1001,16 @@ export default defineApiRoutes(async (app: Application) => {
         });
       }
       const sender = message.from.address.toLowerCase().trim().slice(0, 255);
-      const title = (message.subject.trim() || `Email from ${sender}`).slice(0, 255);
-      const authorizeCreate = () => requirePolicies(
-        c.get('authz'), 'crm.leads', 'create', ['crmLeads', 'crmCompanies', 'crmContacts']
+      const title = (message.subject.trim() || `Email from ${sender}`).slice(
+        0,
+        255,
       );
+      const authorizeCreate = () =>
+        requirePolicies(c.get('authz'), 'crm.leads', 'create', [
+          'crmLeads',
+          'crmCompanies',
+          'crmContacts',
+        ]);
       let run: { data: { id: string }; replayed: boolean };
       try {
         run = await executeIdempotentMutation<{ id: string }>({
@@ -942,31 +1019,49 @@ export default defineApiRoutes(async (app: Application) => {
           principal: `${app.appName}:${actorId}`,
           operation: 'crm/leads/captureMail',
           input,
-          authorize: async () => { await authorizeCreate(); },
+          authorize: async () => {
+            await authorizeCreate();
+          },
           authorizeReplay: async (result) => {
             await authorizeCreate();
             const { decision, policies } = await requirePolicies(
-              c.get('authz'), 'crm.leads', 'view', ['crmLeads']
+              c.get('authz'),
+              'crm.leads',
+              'view',
+              ['crmLeads'],
             );
-            const lead = await connection.repository('crmLeads')
+            const lead = await connection
+              .repository('crmLeads')
               .withPolicy(policies.crmLeads)
               .findOne({ filter: { id: result.id, ownerId: actorId } });
             if (!lead) throw denied(decision);
           },
           execute: async (tx) => {
             const { policies } = await authorizeCreate();
-            const repository = tx.repository('crmLeads').withPolicy(policies.crmLeads);
-            const existing = await repository.findOne({ filter: {
-              ownerId: actorId,
-              sourceMailAccountId: input.accountId,
-              sourceMailMessageId: input.messageId,
-            } });
-            if (existing) return { id: databaseString(existing.id, 'crmLeads.id') };
-            const created = await tx.repository('crmLeads')
-              .withPolicy(allowServerGeneratedCreateFields(policies.crmLeads, [
-                'id', 'ownerId', 'sourceMailAccountId',
-                'sourceMailMessageId', 'sourceMailSender', 'sourceMailReceivedAt',
-              ]) as never)
+            const repository = tx
+              .repository('crmLeads')
+              .withPolicy(policies.crmLeads);
+            const existing = await repository.findOne({
+              filter: {
+                ownerId: actorId,
+                sourceMailAccountId: input.accountId,
+                sourceMailMessageId: input.messageId,
+              },
+            });
+            if (existing)
+              return { id: databaseString(existing.id, 'crmLeads.id') };
+            const created = await tx
+              .repository('crmLeads')
+              .withPolicy(
+                allowServerGeneratedCreateFields(policies.crmLeads, [
+                  'id',
+                  'ownerId',
+                  'sourceMailAccountId',
+                  'sourceMailMessageId',
+                  'sourceMailSender',
+                  'sourceMailReceivedAt',
+                ]) as never,
+              )
               .createOne({
                 values: {
                   id: randomUUID(),
@@ -976,7 +1071,9 @@ export default defineApiRoutes(async (app: Application) => {
                   sourceMailAccountId: input.accountId,
                   sourceMailMessageId: input.messageId,
                   sourceMailSender: sender,
-                  ...(message.receivedAt ? { sourceMailReceivedAt: new Date(message.receivedAt) } : {}),
+                  ...(message.receivedAt
+                    ? { sourceMailReceivedAt: new Date(message.receivedAt) }
+                    : {}),
                 },
                 select: (select) => select.fields('id'),
               });
@@ -988,15 +1085,21 @@ export default defineApiRoutes(async (app: Application) => {
         // A concurrent capture created the same Mail message first. The
         // failed insert rolled back, so return the existing lead.
         const { policies } = await requirePolicies(
-          c.get('authz'), 'crm.leads', 'view', ['crmLeads'],
+          c.get('authz'),
+          'crm.leads',
+          'view',
+          ['crmLeads'],
         );
-        const existing = await connection.repository('crmLeads')
+        const existing = await connection
+          .repository('crmLeads')
           .withPolicy(policies.crmLeads)
-          .findOne({ filter: {
-            ownerId: actorId,
-            sourceMailAccountId: input.accountId,
-            sourceMailMessageId: input.messageId,
-          } });
+          .findOne({
+            filter: {
+              ownerId: actorId,
+              sourceMailAccountId: input.accountId,
+              sourceMailMessageId: input.messageId,
+            },
+          });
         if (!existing) throw error;
         run = {
           data: { id: databaseString(existing.id, 'crmLeads.id') },
@@ -1495,7 +1598,10 @@ export default defineApiRoutes(async (app: Application) => {
           } catch (error) {
             // A concurrent decision won the conditional update; the error
             // below reports which one from a fresh read.
-            if (!(error instanceof RepositoryError && error.code === 'RECORD_NOT_FOUND')) {
+            if (!(
+              error instanceof RepositoryError &&
+              error.code === 'RECORD_NOT_FOUND'
+            )) {
               throw error;
             }
           }
@@ -1503,7 +1609,11 @@ export default defineApiRoutes(async (app: Application) => {
             .repository('crmLeads')
             .withPolicy(leadPolicies.crmLeads)
             .findOne({ filter: { id: leadId } });
-          if (!convertedLead || convertedLead.rejectedAt || convertedLead.convertedOpportunityId !== opportunityId) {
+          if (
+            !convertedLead ||
+            convertedLead.rejectedAt ||
+            convertedLead.convertedOpportunityId !== opportunityId
+          ) {
             if (convertedLead?.rejectedAt) {
               throw new ApiError({
                 status: 'INVALID_ARGUMENT',
@@ -1537,7 +1647,10 @@ export default defineApiRoutes(async (app: Application) => {
       // Resolve the policies before the transaction: authorization reads the
       // database and would otherwise wait for a second pooled connection.
       const { decision, policies } = await requirePolicies(
-        c.get('authz'), 'crm.leads', 'edit', ['crmLeads']
+        c.get('authz'),
+        'crm.leads',
+        'edit',
+        ['crmLeads'],
       );
       const data = await database.transaction(async (tx) => {
         const repository = tx
@@ -1564,7 +1677,10 @@ export default defineApiRoutes(async (app: Application) => {
         } catch (error) {
           // A concurrent decision won the conditional update; the checks
           // below report which one from a fresh read.
-          if (!(error instanceof RepositoryError && error.code === 'RECORD_NOT_FOUND')) {
+          if (!(
+            error instanceof RepositoryError &&
+            error.code === 'RECORD_NOT_FOUND'
+          )) {
             throw error;
           }
         }
@@ -1622,18 +1738,13 @@ export default defineApiRoutes(async (app: Application) => {
           });
         if (!company) throw denied(decision);
       } else {
-        await requirePolicies(
-          c.get('authz'),
-          'crm.companies',
-          'create',
-          ['crmCompanies'],
-        );
+        await requirePolicies(c.get('authz'), 'crm.companies', 'create', [
+          'crmCompanies',
+        ]);
       }
       try {
         return c.json({
-          data: companyLookupData(
-            await vatRegistry.lookup(normalizeNip(nip)),
-          ),
+          data: companyLookupData(await vatRegistry.lookup(normalizeNip(nip))),
         });
       } catch (error) {
         throw vatRegistryApiError(error);
@@ -1853,7 +1964,9 @@ export default defineApiRoutes(async (app: Application) => {
           });
           if (!current) throw denied(decision);
 
-          const previousNip = normalizeNip(String((current.nip as string) ?? ''));
+          const previousNip = normalizeNip(
+            String((current.nip as string) ?? ''),
+          );
           const normalizedNextNip =
             nextNip === undefined ? previousNip : normalizeNip(nextNip);
           const updateValues = {
@@ -1863,8 +1976,8 @@ export default defineApiRoutes(async (app: Application) => {
           const manualFields = companyManualFields(
             current,
             updateValues,
-            (current as Record<string, unknown>)
-              .vatLookupManualFields as string[] | undefined,
+            (current as Record<string, unknown>).vatLookupManualFields as
+              string[] | undefined,
           );
           await repository.updateOne({
             filter: { id },
@@ -1881,22 +1994,17 @@ export default defineApiRoutes(async (app: Application) => {
                 ...updateValues,
                 vatLookupManualFields: manualFields,
               };
-              await runtime.fire(
-                COMPANY_VAT_LIFECYCLE,
-                id,
-                'requestLookup',
-                {
-                  actor,
-                  manual: false,
-                  input: vatLookupInput(
-                    normalizedNextNip,
-                    nextRecord,
-                    manualFields,
-                  ),
-                  requestId: crypto.randomUUID(),
-                  transaction: tx,
-                },
-              );
+              await runtime.fire(COMPANY_VAT_LIFECYCLE, id, 'requestLookup', {
+                actor,
+                manual: false,
+                input: vatLookupInput(
+                  normalizedNextNip,
+                  nextRecord,
+                  manualFields,
+                ),
+                requestId: crypto.randomUUID(),
+                transaction: tx,
+              });
             } else {
               await runtime.fire(COMPANY_VAT_LIFECYCLE, id, 'clearNip', {
                 actor,
@@ -1962,12 +2070,9 @@ export default defineApiRoutes(async (app: Application) => {
         operation: `crm.companies.refreshVat:${id}`,
         input: { id },
         authorize: async () => {
-          await requirePolicies(
-            c.get('authz'),
-            'crm.companies',
-            'refreshVat',
-            ['crmCompanies'],
-          );
+          await requirePolicies(c.get('authz'), 'crm.companies', 'refreshVat', [
+            'crmCompanies',
+          ]);
         },
         authorizeReplay: async () => {
           const { decision, policies } = await requirePolicies(
@@ -2021,8 +2126,8 @@ export default defineApiRoutes(async (app: Application) => {
             input: vatLookupInput(
               nip,
               company,
-              (company as Record<string, unknown>)
-                .vatLookupManualFields as string[] | undefined,
+              (company as Record<string, unknown>).vatLookupManualFields as
+                string[] | undefined,
             ),
             requestId: crypto.randomUUID(),
             transaction: tx,
@@ -2172,6 +2277,224 @@ export default defineApiRoutes(async (app: Application) => {
           });
       });
       return c.json({ data: record });
+    },
+  );
+
+  router.get(
+    '/crmLegalDeadlines/list',
+    info(
+      'crmLegalDeadlineList',
+      'List legal deadlines with their cases',
+      z.object({
+        deadlines: z.array(z.unknown()),
+        cases: z.array(
+          z.object({
+            id: z.string(),
+            caseNumber: z.string(),
+            title: z.string(),
+            status: z.string(),
+          }),
+        ),
+      }),
+    ),
+    async (c) => {
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'view',
+        ['crmLegalDeadlines', 'crmLegalCases'],
+      );
+      const [deadlines, cases] = await Promise.all([
+        connection
+          .repository('crmLegalDeadlines')
+          .withPolicy(policies.crmLegalDeadlines)
+          .findMany({
+            limit: 100,
+            sort: (sort) => sort.field('dueAt').asc(),
+          }),
+        connection
+          .repository('crmLegalCases')
+          .withPolicy(policies.crmLegalCases)
+          .findMany({
+            limit: 100,
+            sort: (sort) => sort.field('caseNumber').asc(),
+          }),
+      ]);
+      return c.json({ data: { deadlines, cases } });
+    },
+  );
+
+  router.get(
+    '/crmLegalDeadlines/options',
+    info(
+      'crmLegalDeadlineOptions',
+      'List legal cases available to deadlines',
+      z.object({
+        cases: z.array(
+          z.object({
+            id: z.string(),
+            caseNumber: z.string(),
+            title: z.string(),
+            status: z.string(),
+          }),
+        ),
+      }),
+    ),
+    async (c) => {
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'view',
+        ['crmLegalCases'],
+      );
+      const cases = await connection
+        .repository('crmLegalCases')
+        .withPolicy(policies.crmLegalCases)
+        .findMany({
+          limit: 100,
+          sort: (sort) => sort.field('caseNumber').asc(),
+        });
+      return c.json({ data: { cases } });
+    },
+  );
+
+  router.post(
+    '/crmLegalCases/create',
+    info('crmCreateLegalCase', 'Create a legal case or matter'),
+    apiValidator('json', legalCaseCreateSchema),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const input = c.req.valid('json');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'create',
+        ['crmLegalCases'],
+      );
+      try {
+        const record = await connection
+          .repository('crmLegalCases')
+          .withPolicy(policies.crmLegalCases)
+          .createOne({
+            values: {
+              ...input,
+              id: randomUUID(),
+              status: 'open',
+              ownerId: actor.id,
+            },
+          });
+        return c.json({ data: record });
+      } catch (error) {
+        if (!isUniqueConstraintViolation(error)) throw error;
+        throw new ApiError({
+          status: 'ALREADY_EXISTS',
+          reason: 'LEGAL_CASE_NUMBER_EXISTS',
+          domain: 'crm',
+          message: 'A legal case with this case number already exists.',
+        });
+      }
+    },
+  );
+
+  router.post(
+    '/crmLegalDeadlines/create',
+    info('crmCreateLegalDeadline', 'Register a legal deadline'),
+    apiValidator('json', legalDeadlineCreateSchema),
+    async (c) => {
+      const actor = { id: signedInId(c) };
+      const input = c.req.valid('json');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'create',
+        ['crmLegalDeadlines', 'crmLegalCases'],
+      );
+      const legalCase = await connection
+        .repository('crmLegalCases')
+        .withPolicy(policies.crmLegalCases)
+        .findOne({ filter: { id: input.caseId } });
+      if (!legalCase) throw denied(decision);
+      const record = await connection
+        .repository('crmLegalDeadlines')
+        .withPolicy(policies.crmLegalDeadlines)
+        .createOne({
+          values: {
+            ...input,
+            id: randomUUID(),
+            ownerId: actor.id,
+            createdAt: new Date(),
+          },
+        });
+      return c.json({ data: record });
+    },
+  );
+
+  router.post(
+    '/crmLegalDeadlines/:id/update',
+    info('crmUpdateLegalDeadline', 'Update a legal deadline'),
+    apiValidator('param', z.object({ id: z.string().min(1).max(64) })),
+    apiValidator('json', legalDeadlineUpdateSchema),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const { values } = c.req.valid('json');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'edit',
+        ['crmLegalDeadlines', 'crmLegalCases'],
+      );
+      const repository = connection
+        .repository('crmLegalDeadlines')
+        .withPolicy(policies.crmLegalDeadlines);
+      const existing = await repository.findOne({ filter: { id } });
+      if (!existing) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'LEGAL_DEADLINE_NOT_FOUND',
+          domain: 'crm',
+          message: 'Legal deadline not found.',
+        });
+      }
+      if (values.caseId) {
+        const legalCase = await connection
+          .repository('crmLegalCases')
+          .withPolicy(policies.crmLegalCases)
+          .findOne({ filter: { id: values.caseId } });
+        if (!legalCase) throw denied(decision);
+      }
+      const record = await repository.updateOne({
+        filter: { id },
+        values,
+      });
+      return c.json({ data: record });
+    },
+  );
+
+  router.post(
+    '/crmLegalDeadlines/:id/delete',
+    info('crmDeleteLegalDeadline', 'Delete a legal deadline'),
+    apiValidator('param', z.object({ id: z.string().min(1).max(64) })),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.legalDeadlines',
+        'delete',
+        ['crmLegalDeadlines'],
+      );
+      const deleted = await connection
+        .repository('crmLegalDeadlines')
+        .withPolicy(policies.crmLegalDeadlines)
+        .deleteOne({ filter: { id } });
+      if (!deleted) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'LEGAL_DEADLINE_NOT_FOUND',
+          domain: 'crm',
+          message: 'Legal deadline not found.',
+        });
+      }
+      return c.json({ data: { deleted: true } });
     },
   );
 
