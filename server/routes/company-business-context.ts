@@ -86,7 +86,7 @@ async function requireCompanyAccess(
   const company = await database
     .repository('crmCompanies')
     .withPolicy(policies.crmCompanies as never)
-    .findOne({ filter: { id: companyId }, fields: ['id'] });
+    .findOne({ filter: { id: companyId } });
   if (!company) {
     throw new ApiError({
       status: 'NOT_FOUND',
