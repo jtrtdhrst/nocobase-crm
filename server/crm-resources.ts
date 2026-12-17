@@ -22,6 +22,7 @@ const companyData = defineDatabasePermission((p) =>
       'nip',
       'regon',
       'krs',
+      'legalForm',
       'vatStatus',
       'workingAddress',
       'residenceAddress',
@@ -42,6 +43,7 @@ const companyData = defineDatabasePermission((p) =>
       'nip',
       'regon',
       'krs',
+      'legalForm',
       'vatStatus',
       'workingAddress',
       'residenceAddress',
@@ -60,6 +62,7 @@ const companyData = defineDatabasePermission((p) =>
       'nip',
       'regon',
       'krs',
+      'legalForm',
       'vatStatus',
       'workingAddress',
       'residenceAddress',
@@ -115,17 +118,31 @@ const leadFields = [
   'sourceMailSender',
   'sourceMailReceivedAt',
   'rejectedAt',
+  'intakeSource',
+  'intakeSummary',
+  'requestedOutcome',
+  'prospectStatus',
+] as const;
+
+const leadIntakeFields = [
+  'intakeSource',
+  'intakeSummary',
+  'requestedOutcome',
 ] as const;
 
 const leadData = defineDatabasePermission((p) =>
   p.collection('crmLeads').read(leadFields),
 );
 
+const leadPickerData = defineDatabasePermission((p) =>
+  p.collection('crmLeads').read(['id', 'title', 'companyId', 'contactId']),
+);
+
 const leadCreateData = defineDatabasePermission((p) =>
   p
     .collection('crmLeads')
     .read(['id'])
-    .create(['title', 'companyId', 'contactId', 'labels']),
+    .create(['title', 'companyId', 'contactId', 'labels', ...leadIntakeFields]),
 );
 
 const leadEditData = defineDatabasePermission((p) =>
@@ -134,14 +151,41 @@ const leadEditData = defineDatabasePermission((p) =>
     .read(leadFields)
     // Rejecting a lead is an edit decision; the reject route enforces that
     // only an undecided lead can be rejected.
-    .update(['title', 'companyId', 'contactId', 'labels', 'rejectedAt']),
+    .update([
+      'title',
+      'companyId',
+      'contactId',
+      'labels',
+      'rejectedAt',
+      ...leadIntakeFields,
+      'prospectStatus',
+    ]),
 );
 
 const leadConvertData = defineDatabasePermission((p) =>
   p
     .collection('crmLeads')
     .read(leadFields)
-    .update(['convertedOpportunityId', 'convertedAt']),
+    .update(['convertedOpportunityId', 'convertedAt', 'prospectStatus']),
+);
+
+const relationshipFields = [
+  'id',
+  'leadId',
+  'opportunityId',
+  'contactId',
+  'companyId',
+  'partyRole',
+  'ownerId',
+] as const;
+
+const relationshipData = defineDatabasePermission((p) =>
+  p
+    .collection('crmClientRelationships')
+    .read(relationshipFields)
+    .create(['leadId', 'opportunityId', 'contactId', 'companyId', 'partyRole'])
+    .update(['partyRole', 'contactId', 'companyId'])
+    .delete(),
 );
 
 const contactData = defineDatabasePermission((p) =>
@@ -236,81 +280,6 @@ const taskTimeLookupData = defineDatabasePermission((p) =>
   p.collection('crmTasks').read(['id']),
 );
 
-const legalCaseFields = [
-  'id',
-  'caseNumber',
-  'title',
-  'status',
-  'ownerId',
-] as const;
-
-const legalCasePickerData = defineDatabasePermission((p) =>
-  p.collection('crmLegalCases').read(legalCaseFields),
-);
-
-const legalCaseManageData = defineDatabasePermission((p) =>
-  p
-    .collection('crmLegalCases')
-    .read(legalCaseFields)
-    .create(['id', 'caseNumber', 'title', 'status', 'ownerId']),
-);
-
-const legalDeadlineFields = [
-  'id',
-  'title',
-  'type',
-  'dueAt',
-  'caseId',
-  'source',
-  'calculationBasis',
-  'responsibleId',
-  'verificationStatus',
-  'fulfillmentStatus',
-  'notes',
-  'ownerId',
-  'createdAt',
-] as const;
-
-const legalDeadlineEditFields = [
-  'title',
-  'type',
-  'dueAt',
-  'caseId',
-  'source',
-  'calculationBasis',
-  'responsibleId',
-  'verificationStatus',
-  'fulfillmentStatus',
-  'notes',
-] as const;
-
-const legalDeadlineData = defineDatabasePermission((p) =>
-  p
-    .collection('crmLegalDeadlines')
-    .read(legalDeadlineFields)
-    // The application-owned create route derives these values; its strict
-    // request schema controls what the caller may supply.
-    .create(legalDeadlineFields)
-    .update(legalDeadlineEditFields)
-    .delete(),
-);
-
-const legalDeadlineEventFields = [
-  'id',
-  'deadlineId',
-  'field',
-  'fromValue',
-  'toValue',
-  'changedById',
-  'changedAt',
-] as const;
-
-// The audit trail is written by the deadline update route only; the register
-// grants reading it, never changing it.
-const legalDeadlineEventData = defineDatabasePermission((p) =>
-  p.collection('crmLegalDeadlineEvents').read(legalDeadlineEventFields),
-);
-
 const taskTimeEntryData = defineDatabasePermission((p) =>
   p
     .collection('crmTaskTimeEntries')
@@ -386,7 +355,8 @@ export const opportunityResource = defineCompositeResource(
           .title('Create')
           .grant('opportunities', opportunityData)
           .grant('companies', companyPickerData)
-          .grant('contacts', contactPickerData),
+          .grant('contacts', contactPickerData)
+          .grant('clientRelationships', relationshipData),
       )
       .action('edit', (action) =>
         action.title('Edit').grant('opportunities', opportunityData),
@@ -408,6 +378,7 @@ export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
         .title('Create')
         .grant('tasks', taskData)
         .grant('companies', companyPickerData)
+        .grant('contacts', contactPickerData)
         .grant('opportunities', opportunityPickerData),
     )
     .action('edit', (action) => action.title('Edit').grant('tasks', taskData))
@@ -422,6 +393,49 @@ export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
     ),
 );
 
+const matterFields = [
+  'id',
+  'matterNumber',
+  'title',
+  'description',
+  'status',
+  'clientCompanyId',
+  'clientContactId',
+  'leadId',
+  'opportunityId',
+  'ownerId',
+  'openedAt',
+  'closedAt',
+] as const;
+
+const matterData = defineDatabasePermission((p) =>
+  p
+    .collection('crmMatters')
+    .read(matterFields)
+    .create([
+      'matterNumber',
+      'title',
+      'description',
+      'status',
+      'clientCompanyId',
+      'clientContactId',
+      'leadId',
+      'opportunityId',
+    ])
+    .update([
+      'matterNumber',
+      'title',
+      'description',
+      'status',
+      'clientCompanyId',
+      'clientContactId',
+      'leadId',
+      'opportunityId',
+      'closedAt',
+    ])
+    .delete(),
+);
+
 export const leadResource = defineCompositeResource('crm.leads', (resource) =>
   resource
     .title('Leads')
@@ -432,6 +446,7 @@ export const leadResource = defineCompositeResource('crm.leads', (resource) =>
         .grant('leads', leadData)
         .grant('companies', companyPickerData)
         .grant('contacts', contactPickerData)
+        .grant('clientRelationships', relationshipData)
         .grant('tasks', taskPickerData),
     )
     .action('create', (action) =>
@@ -439,14 +454,16 @@ export const leadResource = defineCompositeResource('crm.leads', (resource) =>
         .title('Create')
         .grant('leads', leadCreateData)
         .grant('companies', companyPickerData)
-        .grant('contacts', contactPickerData),
+        .grant('contacts', contactPickerData)
+        .grant('clientRelationships', relationshipData),
     )
     .action('edit', (action) =>
       action
         .title('Edit')
         .grant('leads', leadEditData)
         .grant('companies', companyPickerData)
-        .grant('contacts', contactPickerData),
+        .grant('contacts', contactPickerData)
+        .grant('clientRelationships', relationshipData),
     )
     .action('convert', (action) =>
       action.title('Convert').grant('leads', leadConvertData),
@@ -456,7 +473,90 @@ export const leadResource = defineCompositeResource('crm.leads', (resource) =>
         .title('Link task')
         .grant('leads', leadData)
         .grant('tasks', taskPickerData),
+    )
+    .action('linkMatter', (action) =>
+      action
+        .title('Link matter')
+        .grant('leads', leadData)
+        .grant('matters', matterData)
+        .grant('companies', companyPickerData)
+        .grant('contacts', contactPickerData),
     ),
+);
+
+const legalCaseFields = [
+  'id',
+  'caseNumber',
+  'title',
+  'status',
+  'ownerId',
+] as const;
+
+const legalCasePickerData = defineDatabasePermission((p) =>
+  p.collection('crmLegalCases').read(legalCaseFields),
+);
+
+const legalCaseManageData = defineDatabasePermission((p) =>
+  p
+    .collection('crmLegalCases')
+    .read(legalCaseFields)
+    .create(['id', 'caseNumber', 'title', 'status', 'ownerId']),
+);
+
+const legalDeadlineFields = [
+  'id',
+  'title',
+  'type',
+  'dueAt',
+  'caseId',
+  'source',
+  'calculationBasis',
+  'responsibleId',
+  'verificationStatus',
+  'fulfillmentStatus',
+  'notes',
+  'ownerId',
+  'createdAt',
+] as const;
+
+const legalDeadlineEditFields = [
+  'title',
+  'type',
+  'dueAt',
+  'caseId',
+  'source',
+  'calculationBasis',
+  'responsibleId',
+  'verificationStatus',
+  'fulfillmentStatus',
+  'notes',
+] as const;
+
+const legalDeadlineData = defineDatabasePermission((p) =>
+  p
+    .collection('crmLegalDeadlines')
+    .read(legalDeadlineFields)
+    // The application-owned create route derives these values; its strict
+    // request schema controls what the caller may supply.
+    .create(legalDeadlineFields)
+    .update(legalDeadlineEditFields)
+    .delete(),
+);
+
+const legalDeadlineEventFields = [
+  'id',
+  'deadlineId',
+  'field',
+  'fromValue',
+  'toValue',
+  'changedById',
+  'changedAt',
+] as const;
+
+// The audit trail is written by the deadline update route only; the register
+// grants reading it, never changing it.
+const legalDeadlineEventData = defineDatabasePermission((p) =>
+  p.collection('crmLegalDeadlineEvents').read(legalDeadlineEventFields),
 );
 
 export const legalDeadlineResource = defineCompositeResource(
@@ -486,5 +586,55 @@ export const legalDeadlineResource = defineCompositeResource(
       )
       .action('delete', (action) =>
         action.title('Delete').grant('deadlines', legalDeadlineData),
+      ),
+);
+
+export const clientRelationshipResource = defineCompositeResource(
+  'crm.clientRelationships',
+  (resource) =>
+    resource
+      .title('Client relationships')
+      .action('view', (action) =>
+        action.title('View').grant('clientRelationships', relationshipData),
+      )
+      .action('create', (action) =>
+        action
+          .title('Create')
+          .grant('clientRelationships', relationshipData)
+          .grant('leads', leadPickerData)
+          .grant('opportunities', opportunityPickerData)
+          .grant('companies', companyPickerData)
+          .grant('contacts', contactPickerData),
+      )
+      .action('edit', (action) =>
+        action.title('Edit').grant('clientRelationships', relationshipData),
+      )
+      .action('delete', (action) =>
+        action.title('Delete').grant('clientRelationships', relationshipData),
+      ),
+);
+
+export const matterResource = defineCompositeResource(
+  'crm.matters',
+  (resource) =>
+    resource
+      .title('Legal matters')
+      .action('view', (action) =>
+        action.title('View').grant('matters', matterData),
+      )
+      .action('create', (action) =>
+        action
+          .title('Create')
+          .grant('matters', matterData)
+          .grant('companies', companyPickerData)
+          .grant('contacts', contactPickerData)
+          .grant('leads', leadPickerData)
+          .grant('opportunities', opportunityPickerData),
+      )
+      .action('edit', (action) =>
+        action.title('Edit').grant('matters', matterData),
+      )
+      .action('delete', (action) =>
+        action.title('Delete').grant('matters', matterData),
       ),
 );

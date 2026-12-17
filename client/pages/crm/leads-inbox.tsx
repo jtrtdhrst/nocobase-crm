@@ -4,6 +4,7 @@ import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { UsersClient } from '@nocobase/app-plugin-users/client/user-client';
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
+import { Plus } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -14,7 +15,7 @@ import {
 import {
   Outlet,
   useLocation,
-  useOutletContext,
+  useNavigate,
   useSearchParams,
 } from 'react-router';
 import {
@@ -41,10 +42,7 @@ import {
   type CrmLead,
   type CrmLeadOptions,
 } from './model.js';
-import type {
-  LeadsInboxOutletContext,
-  OpportunitiesOutletContext,
-} from './leads-context.js';
+import type { LeadsInboxOutletContext } from './leads-context.js';
 import { leadLabelTone, leadLabels } from './lead-utils.js';
 import { MailLeadIntake } from './mail-lead-intake.js';
 
@@ -55,8 +53,12 @@ const EMPTY_OPTIONS: CrmLeadOptions = { companies: [], contacts: [] };
 export default function CrmLeadsInboxPage(): ReactElement {
   const { t } = useTranslation();
   const { session } = useAuthentication();
-  const opportunityContext = useOutletContext<OpportunitiesOutletContext>();
+  const navigate = useNavigate();
   const { api, rows, loading, error, errorStatus, reload } = useLeads();
+  const { can: canCreateLead } = useCan({
+    resource: { type: 'composite', id: 'crm.leads' },
+    action: 'create',
+  });
   const viewRelatedPermission = useCan({
     resource: { type: 'composite', id: 'crm.leads' },
     action: 'viewRelated',
@@ -100,6 +102,7 @@ export default function CrmLeadsInboxPage(): ReactElement {
 
   const search = params.get('q')?.trim() ?? '';
   const selectedLabel = params.get('label') ?? '';
+  const queueFilter = params.get('queue') === 'inbox' ? 'inbox' : 'all';
   const ownerFilter = params.get('owner') === 'mine' ? 'mine' : 'everyone';
   const userId = session?.user.id ? String(session.user.id) : '';
   const ownerIds = useMemo(
@@ -145,6 +148,11 @@ export default function CrmLeadsInboxPage(): ReactElement {
   const filteredRows = useMemo(() => {
     const query = search.toLocaleLowerCase();
     return rows.filter((lead) => {
+      if (
+        queueFilter === 'inbox' &&
+        (lead.convertedOpportunityId || lead.rejectedAt)
+      )
+        return false;
       if (ownerFilter === 'mine' && (!userId || lead.ownerId !== userId))
         return false;
       const labels = leadLabels(lead);
@@ -154,6 +162,8 @@ export default function CrmLeadsInboxPage(): ReactElement {
         lead.title,
         lead.contactId ? contactNames.get(lead.contactId) : '',
         lead.companyId ? companyNames.get(lead.companyId) : '',
+        lead.intakeSummary ?? '',
+        lead.requestedOutcome ?? '',
         ...labels,
       ]
         .join(' ')
@@ -164,13 +174,17 @@ export default function CrmLeadsInboxPage(): ReactElement {
     companyNames,
     contactNames,
     ownerFilter,
+    queueFilter,
     rows,
     search,
     selectedLabel,
     userId,
   ]);
   const activeFilters = Boolean(
-    search || selectedLabel || ownerFilter === 'mine',
+    search ||
+    selectedLabel ||
+    queueFilter === 'inbox' ||
+    ownerFilter === 'mine',
   );
   const tableState = useTableUrlState({
     sortColumns: SORT_COLUMNS,
@@ -206,6 +220,7 @@ export default function CrmLeadsInboxPage(): ReactElement {
         const next = new URLSearchParams(previous);
         next.delete('q');
         next.delete('label');
+        next.delete('queue');
         next.delete('owner');
         next.delete('page');
         return next;
@@ -289,11 +304,23 @@ export default function CrmLeadsInboxPage(): ReactElement {
 
   return (
     <section className='space-y-4'>
-      <div>
-        <h2 className='text-lg font-semibold'>{t('crm.leads.title')}</h2>
-        <p className='text-sm text-muted-foreground'>
-          {t('crm.leads.count', { count: rows.length })}
-        </p>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <div>
+          <h2 className='text-lg font-semibold'>{t('crm.leads.title')}</h2>
+          <p className='text-sm text-muted-foreground'>
+            {t('crm.leads.count', { count: rows.length })}
+          </p>
+        </div>
+        {canCreateLead ? (
+          <Button
+            onClick={() =>
+              void navigate({ pathname: 'new', search: location.search })
+            }
+          >
+            <Plus data-icon='inline-start' aria-hidden='true' />
+            {t('crm.leads.new')}
+          </Button>
+        ) : null}
       </div>
       <MailLeadIntake leads={rows} onCaptured={reload} />
       {error ? (
@@ -325,6 +352,35 @@ export default function CrmLeadsInboxPage(): ReactElement {
           }
           filters={
             <>
+              <DataTableFilter label={t('crm.leads.queue')}>
+                <Select
+                  value={queueFilter}
+                  onValueChange={(value) =>
+                    changeParam('queue', String(value), 'all')
+                  }
+                >
+                  <SelectTrigger
+                    id='crm-leads-queue-filter'
+                    aria-label={t('crm.leads.queue')}
+                  >
+                    <SelectValue>
+                      {(value: unknown) =>
+                        value === 'inbox'
+                          ? t('crm.leads.queueInbox')
+                          : t('crm.leads.queueAll')
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value='all'>
+                      {t('crm.leads.queueAll')}
+                    </SelectItem>
+                    <SelectItem value='inbox'>
+                      {t('crm.leads.queueInbox')}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </DataTableFilter>
               <DataTableFilter label={t('crm.leads.labels')}>
                 <Select
                   value={selectedLabel || ALL_LABELS}
@@ -390,7 +446,9 @@ export default function CrmLeadsInboxPage(): ReactElement {
             </>
           }
           filterCount={
-            Number(Boolean(selectedLabel)) + Number(ownerFilter === 'mine')
+            Number(Boolean(selectedLabel)) +
+            Number(ownerFilter === 'mine') +
+            Number(queueFilter === 'inbox')
           }
           filtered={activeFilters}
           onClearFilters={clearFilters}
@@ -466,7 +524,6 @@ export default function CrmLeadsInboxPage(): ReactElement {
       <Outlet
         context={
           {
-            ...opportunityContext,
             companies: relatedOptions.companies,
             contacts: relatedOptions.contacts,
             api,
