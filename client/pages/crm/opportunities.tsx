@@ -185,8 +185,11 @@ export default function CrmOpportunitiesPage(): ReactElement {
     [companies.rows],
   );
   const userId = session?.user.id ? String(session.user.id) : '';
+  // "My deals" needs someone to mean; a shared link's `owner=mine` falls back to everyone until a user is signed in.
+  const canFilterMine = Boolean(userId);
+  const ownerFilter: OwnerFilter = canFilterMine ? owner : 'everyone';
   const filtered =
-    Boolean(query.trim()) || stage !== ALL_STAGES || owner === 'mine';
+    Boolean(query.trim()) || stage !== ALL_STAGES || ownerFilter === 'mine';
   const errorCopy =
     errorStatus === 403
       ? t('crm.opportunities.loadDenied')
@@ -196,7 +199,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const filteredRows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return rows.filter((opportunity) => {
-      if (owner === 'mine' && (!userId || opportunity.ownerId !== userId))
+      if (ownerFilter === 'mine' && opportunity.ownerId !== userId)
         return false;
       if (stage !== ALL_STAGES && opportunity.stage !== stage) return false;
       if (!needle) return true;
@@ -209,7 +212,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
         t(`crm.stage.${opportunity.stage}`),
       ].some((value) => value.toLocaleLowerCase().includes(needle));
     });
-  }, [companyNames, owner, query, rows, stage, t, userId]);
+  }, [companyNames, ownerFilter, query, rows, stage, t, userId]);
   const summary = useMemo(
     () => opportunitySummary(filteredRows, i18n.language),
     [filteredRows, i18n.language],
@@ -476,7 +479,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
       </DataTableFilter>
       <DataTableFilter label={t('crm.opportunities.owner')}>
         <Select
-          value={owner}
+          value={ownerFilter}
           onValueChange={(value) =>
             setOwner(value === 'mine' ? 'mine' : 'everyone')
           }
@@ -497,14 +500,16 @@ export default function CrmOpportunitiesPage(): ReactElement {
             <SelectItem value='everyone'>
               {t('crm.opportunities.everyone')}
             </SelectItem>
-            <SelectItem value='mine'>{t('crm.opportunities.mine')}</SelectItem>
+            <SelectItem value='mine' disabled={!canFilterMine}>
+              {t('crm.opportunities.mine')}
+            </SelectItem>
           </SelectContent>
         </Select>
       </DataTableFilter>
     </>
   );
   const appliedFilterCount =
-    (stage === ALL_STAGES ? 0 : 1) + (owner === 'mine' ? 1 : 0);
+    (stage === ALL_STAGES ? 0 : 1) + (ownerFilter === 'mine' ? 1 : 0);
   const viewSwitch = (
     <Tabs
       value={view}
