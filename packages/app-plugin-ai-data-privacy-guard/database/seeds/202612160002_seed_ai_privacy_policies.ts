@@ -5,7 +5,7 @@ import { defineSeed, type SeedDefinition } from '@nocobase/db';
  * Only non-confidential identifiers and grouping values are ALLOWed; names,
  * contact data, addresses, amounts and free text are REDACTED for AI.
  * Administrators can change any row in System settings; the seed never
- * overwrites an existing policy table on replay.
+ * overwrites an existing policy; it only inserts missing global defaults.
  */
 const DEFAULTS: ReadonlyArray<readonly [string, string, string]> = [
   ['crmCompanies', 'id', 'ALLOW'],
@@ -43,6 +43,25 @@ const DEFAULTS: ReadonlyArray<readonly [string, string, string]> = [
   ['crmTasks', 'leadId', 'ALLOW'],
   ['crmTasks', 'subject', 'REDACT'],
   ['crmTasks', 'description', 'REDACT'],
+  // These fields describe company operations, not named natural persons.
+  // PII patterns inside the free text are still redacted by sanitize.ts.
+  ['crmCompanyBusinessContext', 'id', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'companyId', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'celeBiznesowe', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'problemyBiznesowe', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'potrzebyZakupowe', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'obecneRozwiazania', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'konkurencja', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'zakresBudzetu', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'kryteriaZakupu', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'strukturaDecyzyjna', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'obiekcje', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'historiaNegocjacji', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'warunkiHandlowe', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'warunkiUmowy', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'historiaRelacji', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'nastepnyKrok', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'dataNastepnegoKontaktu', 'ALLOW'],
 ];
 
 const seed: SeedDefinition = defineSeed({
@@ -51,15 +70,22 @@ const seed: SeedDefinition = defineSeed({
   async run({ query }) {
     const existing = await query
       .selectFrom('aiPrivacyPolicies')
-      .select('id')
-      .limit(1)
+      .select(['collection', 'field', 'agentId', 'toolId'])
       .execute();
-    if (existing.length > 0) return;
+    const known = new Set(
+      existing
+        .filter((row) => row.agentId === null && row.toolId === null)
+        .map((row) => `${row.collection}.${row.field}`),
+    );
+    const missing = DEFAULTS.filter(
+      ([collection, field]) => !known.has(`${collection}.${field}`),
+    );
+    if (missing.length === 0) return;
     const now = new Date();
     await query
       .insertInto('aiPrivacyPolicies')
       .values(
-        DEFAULTS.map(([collection, field, action]) => ({
+        missing.map(([collection, field, action]) => ({
           collection,
           field,
           action,

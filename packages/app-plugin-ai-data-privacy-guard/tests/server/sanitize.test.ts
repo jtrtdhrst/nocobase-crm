@@ -52,6 +52,104 @@ describe('AI privacy sanitization', () => {
     expect(serialized).not.toContain('Jan Kowalski');
   });
 
+  it('never allows personal identity fields even with an explicit ALLOW policy', () => {
+    const result = sanitizeAiRecords(
+      [{
+        id: 'contact-1',
+        firstName: 'Jan',
+        lastName: 'Kowalski',
+        pesel: CANARY_PESEL,
+        passportNumber: 'AB1234567',
+        identityDocumentNumber: 'ABC123456',
+        dateOfBirth: '1990-05-14',
+        privateAddress: 'ul. Przykładowa 1',
+      }],
+      rules({
+        id: { action: 'ALLOW', maskSuffix: null },
+        firstName: { action: 'ALLOW', maskSuffix: null },
+        lastName: { action: 'ALLOW', maskSuffix: null },
+        pesel: { action: 'ALLOW', maskSuffix: null },
+        passportNumber: { action: 'ALLOW', maskSuffix: null },
+        identityDocumentNumber: { action: 'ALLOW', maskSuffix: null },
+        dateOfBirth: { action: 'ALLOW', maskSuffix: null },
+        privateAddress: { action: 'ALLOW', maskSuffix: null },
+      }),
+    );
+    expect(result.records[0]).toEqual({
+      id: 'contact-1',
+      firstName: '[REDACTED]',
+      lastName: '[REDACTED]',
+      pesel: '[REDACTED]',
+      passportNumber: '[REDACTED]',
+      identityDocumentNumber: '[REDACTED]',
+      dateOfBirth: '[REDACTED]',
+      privateAddress: '[REDACTED]',
+    });
+  });
+
+  it('keeps non-identifying business context while redacting PII in free text', () => {
+    const result = sanitizeAiRecords(
+      [{
+        celeBiznesowe: 'Reduce purchasing costs by 12 percent.',
+        problemyBiznesowe: 'Long order processing cycle.',
+        strukturaDecyzyjna: 'Operations director recommends; board approves.',
+        historiaNegocjacji:
+          'The operations director called from +48 600 100 200. PESEL: 92051412345.',
+      }],
+      rules({
+        celeBiznesowe: { action: 'ALLOW', maskSuffix: null },
+        problemyBiznesowe: { action: 'ALLOW', maskSuffix: null },
+        strukturaDecyzyjna: { action: 'ALLOW', maskSuffix: null },
+        historiaNegocjacji: { action: 'ALLOW', maskSuffix: null },
+      }),
+    );
+    expect(result.records[0]?.celeBiznesowe).toBe(
+      'Reduce purchasing costs by 12 percent.',
+    );
+    expect(result.records[0]?.problemyBiznesowe).toBe(
+      'Long order processing cycle.',
+    );
+    expect(result.records[0]?.strukturaDecyzyjna).toBe(
+      'Operations director recommends; board approves.',
+    );
+    expect(String(result.records[0]?.historiaNegocjacji)).not.toContain(
+      '+48 600 100 200',
+    );
+    expect(String(result.records[0]?.historiaNegocjacji)).not.toContain(
+      '92051412345',
+    );
+  });
+
+  it('redacts labelled Polish identity documents, birth dates and personal names in allowed free text', () => {
+    const text =
+      'Osoba decyzyjna: Anna Nowak. Dowód osobisty: ABC123456. Paszport: AA1234567. Data urodzenia: 1992-05-14.';
+    const result = sanitizeAiRecords(
+      [{ opis: text }],
+      rules({ opis: { action: 'ALLOW', maskSuffix: null } }),
+    );
+    const output = String(result.records[0]?.opis);
+    expect(output).not.toContain('Anna Nowak');
+    expect(output).not.toContain('ABC123456');
+    expect(output).not.toContain('AA1234567');
+    expect(output).not.toContain('1992-05-14');
+    expect(output).toContain('[REDACTED]');
+  });
+
+  it('redacts labelled NIP, REGON and KRS values in business notes', () => {
+    const result = sanitizeAiRecords(
+      [{
+        opis:
+          'NIP: 1234567890; REGON: 123456789; KRS: 0000123456. Keep the purchasing goal intact.',
+      }],
+      rules({ opis: { action: 'ALLOW', maskSuffix: null } }),
+    );
+    const output = String(result.records[0]?.opis);
+    expect(output).not.toContain('1234567890');
+    expect(output).not.toContain('123456789');
+    expect(output).not.toContain('0000123456');
+    expect(output).toContain('Keep the purchasing goal intact.');
+  });
+
   it('omits unclassified fields by default', () => {
     const result = sanitizeAiRecords(
       [{ id: '1', secretNote: CANARY_TOKEN }],
@@ -90,6 +188,7 @@ describe('AI privacy sanitization', () => {
     );
     const serialized = JSON.stringify(result.records);
     expect(serialized).not.toContain(CANARY_EMAIL);
+    expect(serialized).not.toContain(CANARY_PHONE);
     expect(serialized).not.toContain(CANARY_NIP);
     expect(serialized).not.toContain(CANARY_PESEL);
     expect(serialized).not.toContain(CANARY_TOKEN);

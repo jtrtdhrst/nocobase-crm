@@ -40,6 +40,7 @@ export const crmLifecycleRuntimeToken = createServiceToken<LifecycleRuntime>(
 
 const COLLECTIONS = [
   { name: 'crmCompanies', title: 'Companies' },
+  { name: 'crmCompanyBusinessContext', title: 'Company business context' },
   { name: 'crmContacts', title: 'Contacts' },
   { name: 'crmOpportunities', title: 'Opportunities' },
   { name: 'crmLeads', title: 'Leads' },

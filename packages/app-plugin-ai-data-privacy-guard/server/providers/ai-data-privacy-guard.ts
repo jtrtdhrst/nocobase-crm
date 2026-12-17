@@ -29,6 +29,7 @@ const READ_TOOL_RESOURCES: Readonly<Record<string, string>> = {
   crmOpportunities: 'crm.opportunities',
   crmLeads: 'crm.leads',
   crmTasks: 'crm.tasks',
+  crmCompanyBusinessContext: 'crm.companies',
 };
 
 const ReadInput = z.strictObject({
@@ -38,6 +39,7 @@ const ReadInput = z.strictObject({
     'crmOpportunities',
     'crmLeads',
     'crmTasks',
+    'crmCompanyBusinessContext',
   ]),
   id: z.string().min(1).max(64).optional(),
   limit: z.number().int().min(1).max(100).optional(),
