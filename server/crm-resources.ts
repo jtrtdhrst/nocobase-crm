@@ -515,6 +515,11 @@ const legalDeadlineFields = [
   'verificationStatus',
   'fulfillmentStatus',
   'notes',
+  'isCritical',
+  'confirmedById',
+  'confirmedAt',
+  'confirmationOutcome',
+  'confirmationNote',
   'ownerId',
   'createdAt',
 ] as const;
@@ -530,6 +535,7 @@ const legalDeadlineEditFields = [
   'verificationStatus',
   'fulfillmentStatus',
   'notes',
+  'isCritical',
 ] as const;
 
 const legalDeadlineData = defineDatabasePermission((p) =>

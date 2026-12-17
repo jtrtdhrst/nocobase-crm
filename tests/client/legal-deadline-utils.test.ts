@@ -7,6 +7,7 @@ import {
   dueDateKey,
   dueDistanceLabel,
   formatDueAt,
+  hasSecondPersonConfirmation,
   localDueAt,
   markedDays,
   myAtRiskDeadlines,
@@ -37,6 +38,7 @@ function deadline(
     responsibleId: 'user-1',
     verificationStatus: 'unverified',
     fulfillmentStatus: 'open',
+    isCritical: false,
     ownerId: 'user-1',
     createdAt: '2026-12-01T08:00:00.000Z',
     ...overrides,
@@ -114,6 +116,34 @@ describe('legal deadline date handling', () => {
     expect(
       formatDueAt(new Date(2026, 11, 17, 9, 30).toISOString(), 'en-US'),
     ).toContain('2026');
+  });
+
+  it('accepts only a confirmation by a second person as four-eyes proof', () => {
+    const confirmed = {
+      responsibleId: 'user-1',
+      confirmedById: 'user-2',
+      confirmedAt: '2026-12-17T09:00:00.000Z',
+      confirmationOutcome: 'confirmed',
+    };
+    expect(hasSecondPersonConfirmation(confirmed)).toBe(true);
+    expect(
+      hasSecondPersonConfirmation({ ...confirmed, confirmedById: 'user-1' }),
+    ).toBe(false);
+    expect(
+      hasSecondPersonConfirmation({ ...confirmed, confirmedById: null }),
+    ).toBe(false);
+    expect(
+      hasSecondPersonConfirmation({ ...confirmed, confirmedAt: null }),
+    ).toBe(false);
+    expect(
+      hasSecondPersonConfirmation({ ...confirmed, confirmationOutcome: null }),
+    ).toBe(false);
+    expect(
+      hasSecondPersonConfirmation({
+        ...confirmed,
+        confirmationOutcome: 'rejected',
+      }),
+    ).toBe(false);
   });
 });
 

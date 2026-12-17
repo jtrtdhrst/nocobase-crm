@@ -18,6 +18,26 @@ export const LEGAL_DEADLINE_TYPES = [
 
 export const LEGAL_VERIFICATION_STATUSES = ['unverified', 'verified'] as const;
 
+export const LEGAL_CONFIRMATION_OUTCOMES = ['confirmed', 'rejected'] as const;
+
+/**
+ * Whether a critical deadline carries a usable four-eyes confirmation: it was
+ * confirmed by someone other than the responsible person.
+ */
+export function hasSecondPersonConfirmation(
+  deadline: Pick<
+    CrmLegalDeadline,
+    'responsibleId' | 'confirmedById' | 'confirmedAt' | 'confirmationOutcome'
+  >,
+): boolean {
+  return (
+    Boolean(deadline.confirmedById) &&
+    Boolean(deadline.confirmedAt) &&
+    deadline.confirmationOutcome === 'confirmed' &&
+    deadline.confirmedById !== deadline.responsibleId
+  );
+}
+
 export const LEGAL_FULFILLMENT_STATUSES = [
   'open',
   'in_progress',
