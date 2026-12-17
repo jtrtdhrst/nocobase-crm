@@ -8,7 +8,6 @@ import {
 } from '@nocobase/app-plugin-authorization';
 import { settingsGuard } from '@nocobase/app-plugin-authorization/server/route-kit';
 import { AuthorizationDeniedError } from '@nocobase/authorization/core';
-import type { AppPluginApplication } from '@nocobase/app-server/plugins';
 import {
   ApiError,
   apiErrorHandler,
@@ -18,7 +17,8 @@ import {
   defineApiRoutes,
   describeRoute,
 } from '@nocobase/app-server/router';
-import { databaseManagerToken } from '@nocobase/db';
+import { databaseManagerToken, type DatabaseManager } from '@nocobase/db';
+import type { AuthorizationContext } from '@nocobase/app-plugin-authorization/server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { randomUUID } from 'node:crypto';
@@ -89,34 +89,36 @@ export const apiRoutes = defineApiRoutes(({ container }) => {
     authorization.middleware(),
   );
 
-  const requireCompanyAccess = async (
-    c: Parameters<Parameters<typeof router.get>[1]>[0],
-    companyId: string,
-    action: 'view' | 'edit',
-  ): Promise<void> => {
-    const decision = await c.get('authz').authorize({
-      resource: { type: 'composite', id: 'crm.companies' },
-      action,
+async function requireCompanyAccess(
+  authorization: AuthorizationContext,
+  database: DatabaseManager,
+  companyId: string,
+  action: 'view' | 'edit',
+): Promise<void> {
+  const decision = await authorization.authorize({
+    resource: { type: 'composite', id: 'crm.companies' },
+    action,
+  });
+  const policies = decision.conditions?.database as
+    | Record<string, unknown>
+    | undefined;
+  if (decision.effect === 'deny' || !policies?.crmCompanies) {
+    throw new AuthorizationDeniedError(decision as never);
+  }
+  const company = await database
+    .repository('crmCompanies')
+    .withPolicy(policies.crmCompanies as never)
+    .findOne({ filter: { id: companyId }, fields: ['id'] });
+  if (!company) {
+    throw new ApiError({
+      status: 'NOT_FOUND',
+      reason: 'CRM_COMPANY_NOT_FOUND',
+      domain: 'businessContextVault',
+      message: 'Company not found.',
     });
-    const policies = decision.conditions?.database as
-      | Record<string, unknown>
-      | undefined;
-    if (decision.effect === 'deny' || !policies?.crmCompanies) {
-      throw new AuthorizationDeniedError(decision as never);
-    }
-    const company = await database
-      .repository('crmCompanies')
-      .withPolicy(policies.crmCompanies as never)
-      .findOne({ filter: { id: companyId }, fields: ['id'] });
-    if (!company) {
-      throw new ApiError({
-        status: 'NOT_FOUND',
-        reason: 'CRM_COMPANY_NOT_FOUND',
-        domain: 'businessContextVault',
-        message: 'Company not found.',
-      });
-    }
-  };
+  }
+}
+
 
   const mapVaultError = (error: unknown): never => {
     if (error instanceof BusinessContextVaultUnavailableError) {
@@ -142,7 +144,7 @@ export const apiRoutes = defineApiRoutes(({ container }) => {
     apiValidator('param', CompanyParam),
     async (c) => {
       const { companyId } = c.req.valid('param');
-      await requireCompanyAccess(c, companyId, 'view');
+      await requireCompanyAccess(c.get('authz'), database, companyId, 'view');
       const actorUserId = String(c.get('auth')?.user?.id ?? '');
       const correlationId = randomUUID();
       try {
@@ -178,7 +180,7 @@ export const apiRoutes = defineApiRoutes(({ container }) => {
     apiValidator('json', ContextInput),
     async (c) => {
       const { companyId } = c.req.valid('param');
-      await requireCompanyAccess(c, companyId, 'edit');
+      await requireCompanyAccess(c.get('authz'), database, companyId, 'edit');
       const actorUserId = String(c.get('auth')?.user?.id ?? '');
       const correlationId = randomUUID();
       try {
