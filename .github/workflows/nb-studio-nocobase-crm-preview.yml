@@ -57,5 +57,15 @@ jobs:
       # Uploads the archive and deploys it; a protected environment asks its approvers instead.
       - if: ${{ !(steps.ensure.outputs.skip != '') }}
         run: nb-studio deploy --app "$APP_ID" --file storage/exports/dist.tar.gz
+      - if: ${{ !(steps.ensure.outputs.skip != '') }}
+        name: Install Chromium for browser tests
+        run: pnpm exec playwright install --with-deps chromium
+      - if: ${{ !(steps.ensure.outputs.skip != '') }}
+        name: Run CRM Playwright E2E against this PR preview
+        env:
+          APP_URL: https://nocobase-git-hooks.kompaszbiorek.pl/${{ env.APP_ID }}/crm
+          E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
+        run: pnpm test:e2e
       - if: failure()
         run: nb-studio build status --app "$APP_ID" --state failed --logs "$LOGS"
