@@ -32,10 +32,14 @@ import {
 import { announceDataChange } from '#hooks/use-data-changes';
 import { LeadLabelEditor } from './lead-label-editor.js';
 import { leadLabels } from './lead-utils.js';
+import { Textarea } from '#components/ui/textarea';
 import {
   getCrmLeadOptions,
+  LEAD_INTAKE_SOURCES,
   updateCrmLead,
   type CrmLeadOptions,
+  type LeadIntakeSource,
+  type LeadProspectStatus,
 } from './model.js';
 import type { LeadDetailOutletContext } from './leads-context.js';
 
@@ -47,6 +51,10 @@ interface LeadDraft {
   readonly contactId: string;
   readonly labels: readonly string[];
   readonly labelInput: string;
+  readonly intakeSource: LeadIntakeSource;
+  readonly intakeSummary: string;
+  readonly requestedOutcome: string;
+  readonly prospectStatus: Exclude<LeadProspectStatus, 'converted'>;
 }
 
 export default function CrmLeadLabelsPage(): ReactElement {
@@ -98,6 +106,19 @@ function LeadLabelForm({
       contactId: context.lead.contactId ?? '',
       labels: leadLabels(context.lead),
       labelInput: '',
+      intakeSource: (LEAD_INTAKE_SOURCES.includes(
+        context.lead.intakeSource as LeadIntakeSource,
+      )
+        ? context.lead.intakeSource
+        : 'manual') as LeadIntakeSource,
+      intakeSummary: context.lead.intakeSummary ?? '',
+      requestedOutcome: context.lead.requestedOutcome ?? '',
+      prospectStatus:
+        context.lead.prospectStatus === 'contacted' ||
+        context.lead.prospectStatus === 'qualified' ||
+        context.lead.prospectStatus === 'disqualified'
+          ? context.lead.prospectStatus
+          : 'new',
     }),
     [context.lead],
   );
@@ -151,6 +172,18 @@ function LeadLabelForm({
                 : {}),
               ...(input.contactId !== saved.contactId
                 ? { contactId: input.contactId || null }
+                : {}),
+              ...(input.intakeSource !== saved.intakeSource
+                ? { intakeSource: input.intakeSource }
+                : {}),
+              ...(input.intakeSummary !== saved.intakeSummary
+                ? { intakeSummary: input.intakeSummary.trim() || null }
+                : {}),
+              ...(input.requestedOutcome !== saved.requestedOutcome
+                ? { requestedOutcome: input.requestedOutcome.trim() || null }
+                : {}),
+              ...(input.prospectStatus !== saved.prospectStatus
+                ? { prospectStatus: input.prospectStatus }
                 : {}),
             },
             key,
@@ -271,7 +304,7 @@ function LeadLabelForm({
                   setDraft((current) => ({
                     ...current,
                     contactId,
-                    ...(contact ? { companyId: contact.companyId } : {}),
+                    ...(contact ? { companyId: contact.companyId ?? '' } : {}),
                   }));
                 }}
               >
@@ -290,6 +323,104 @@ function LeadLabelForm({
                 </SelectContent>
               </Select>
             </Field>
+            <Field>
+              <FieldLabel htmlFor={`${formId}-intake-source`}>
+                {t('crm.leads.intakeSource')}
+              </FieldLabel>
+              <Select
+                disabled={optionsStatus !== 'ready'}
+                value={draft.intakeSource}
+                onValueChange={(value) =>
+                  setDraft((current) => ({
+                    ...current,
+                    intakeSource: String(value) as LeadIntakeSource,
+                  }))
+                }
+              >
+                <SelectTrigger id={`${formId}-intake-source`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LEAD_INTAKE_SOURCES.map((source) => (
+                    <SelectItem key={source} value={source}>
+                      {t(`crm.leads.intakeSources.${source}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${formId}-intake-summary`}>
+                {t('crm.leads.intakeSummary')}
+              </FieldLabel>
+              <Textarea
+                id={`${formId}-intake-summary`}
+                value={draft.intakeSummary}
+                maxLength={1000}
+                rows={3}
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    intakeSummary: event.target.value,
+                  }))
+                }
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${formId}-requested-outcome`}>
+                {t('crm.leads.requestedOutcome')}
+              </FieldLabel>
+              <Textarea
+                id={`${formId}-requested-outcome`}
+                value={draft.requestedOutcome}
+                maxLength={1000}
+                rows={3}
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    requestedOutcome: event.target.value,
+                  }))
+                }
+              />
+            </Field>
+            {!context.lead.convertedOpportunityId ? (
+              <Field>
+                <FieldLabel htmlFor={`${formId}-prospect-status`}>
+                  {t('crm.leads.prospectStatus')}
+                </FieldLabel>
+                <Select
+                  value={draft.prospectStatus}
+                  onValueChange={(value) =>
+                    setDraft((current) => ({
+                      ...current,
+                      prospectStatus: String(value) as Exclude<
+                        LeadProspectStatus,
+                        'converted'
+                      >,
+                    }))
+                  }
+                >
+                  <SelectTrigger id={`${formId}-prospect-status`}>
+                    <SelectValue>
+                      {(value: unknown) =>
+                        typeof value === 'string'
+                          ? t(`crm.prospectStatus.${value}`)
+                          : ''
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(
+                      ['new', 'contacted', 'qualified', 'disqualified'] as const
+                    ).map((status) => (
+                      <SelectItem key={status} value={status}>
+                        {t(`crm.prospectStatus.${status}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : null}
             <LeadLabelEditor
               labels={[...draft.labels]}
               onChange={(labels) =>

@@ -25,6 +25,7 @@ const EMPTY = {
   nip: '',
   regon: '',
   krs: '',
+  legalForm: '',
   vatStatus: '',
   workingAddress: '',
   residenceAddress: '',
@@ -68,6 +69,7 @@ export default function CrmCompaniesPage(): ReactElement {
       nip: company.nip ?? '',
       regon: company.regon ?? '',
       krs: company.krs ?? '',
+      legalForm: company.legalForm ?? '',
       vatStatus: company.vatStatus ?? '',
       workingAddress: company.workingAddress ?? '',
       residenceAddress: company.residenceAddress ?? '',
@@ -91,6 +93,11 @@ export default function CrmCompaniesPage(): ReactElement {
       accessorKey: 'phone',
       header: t('crm.companies.phone'),
       cell: ({ row }) => row.original.phone || '—',
+    },
+    {
+      accessorKey: 'nip',
+      header: t('crm.companies.nip'),
+      cell: ({ row }) => row.original.nip || '—',
     },
     {
       id: 'actions',
@@ -320,6 +327,30 @@ export default function CrmCompaniesPage(): ReactElement {
           value={form.address}
           onChange={set('address')}
         />
+        <CrmTextField
+          label={t('crm.companies.nip')}
+          name='nip'
+          value={form.nip}
+          onChange={set('nip')}
+        />
+        <CrmTextField
+          label={t('crm.companies.regon')}
+          name='regon'
+          value={form.regon}
+          onChange={set('regon')}
+        />
+        <CrmTextField
+          label={t('crm.companies.krs')}
+          name='krs'
+          value={form.krs}
+          onChange={set('krs')}
+        />
+        <CrmTextField
+          label={t('crm.companies.legalForm')}
+          name='legalForm'
+          value={form.legalForm}
+          onChange={set('legalForm')}
+        />
       </CrmFormDialog>
       <CrmDetailDialog
         open={viewing !== null}
@@ -349,6 +380,10 @@ export default function CrmCompaniesPage(): ReactElement {
                 { label: t('crm.companies.nip'), value: viewing.nip ?? '' },
                 { label: t('crm.companies.regon'), value: viewing.regon ?? '' },
                 { label: t('crm.companies.krs'), value: viewing.krs ?? '' },
+                {
+                  label: t('crm.companies.legalForm'),
+                  value: viewing.legalForm ?? '',
+                },
                 {
                   label: t('crm.companies.vatStatus'),
                   value: viewing.vatStatus ?? '',
@@ -476,6 +511,30 @@ export default function CrmCompaniesPage(): ReactElement {
           name='edit-address'
           value={editForm.address}
           onChange={setEdit('address')}
+        />
+        <CrmTextField
+          label={t('crm.companies.nip')}
+          name='edit-nip'
+          value={editForm.nip}
+          onChange={setEdit('nip')}
+        />
+        <CrmTextField
+          label={t('crm.companies.regon')}
+          name='edit-regon'
+          value={editForm.regon}
+          onChange={setEdit('regon')}
+        />
+        <CrmTextField
+          label={t('crm.companies.krs')}
+          name='edit-krs'
+          value={editForm.krs}
+          onChange={setEdit('krs')}
+        />
+        <CrmTextField
+          label={t('crm.companies.legalForm')}
+          name='edit-legalForm'
+          value={editForm.legalForm}
+          onChange={setEdit('legalForm')}
         />
       </CrmFormDialog>
     </PageContainer>
