@@ -118,7 +118,7 @@ async function requireContactAccess(
   const contact = await database
     .repository('crmContacts')
     .withPolicy(policies.crmContacts as never)
-    .findOne({ filter: { id: contactId }, fields: ['id'] });
+    .findOne({ filter: { id: contactId } });
   if (!contact) {
     throw new ApiError({
       status: 'NOT_FOUND',
