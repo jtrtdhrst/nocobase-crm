@@ -356,7 +356,6 @@ const enUS = {
         edit: 'Edit matter details and links.',
         delete: 'Delete matters within the selected scope.',
       },
-      },
     },
     tasks: {
       title: 'Tasks',
