@@ -439,9 +439,7 @@ export const clientRelationshipResource = defineCompositeResource(
     resource
       .title('Client relationships')
       .action('view', (action) =>
-        action
-          .title('View')
-          .grant('clientRelationships', relationshipData),
+        action.title('View').grant('clientRelationships', relationshipData),
       )
       .action('create', (action) =>
         action
@@ -453,13 +451,9 @@ export const clientRelationshipResource = defineCompositeResource(
           .grant('contacts', contactPickerData),
       )
       .action('edit', (action) =>
-        action
-          .title('Edit')
-          .grant('clientRelationships', relationshipData),
+        action.title('Edit').grant('clientRelationships', relationshipData),
       )
       .action('delete', (action) =>
-        action
-          .title('Delete')
-          .grant('clientRelationships', relationshipData),
+        action.title('Delete').grant('clientRelationships', relationshipData),
       ),
 );

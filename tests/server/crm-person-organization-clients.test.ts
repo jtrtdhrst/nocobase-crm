@@ -52,7 +52,10 @@ async function createCompany(
 ): Promise<string> {
   const response = await session.fetch(
     '/crmCompanies/create',
-    json({ name: `Company ${Date.now()} ${randomUUID().slice(0, 8)}`, ...extra }),
+    json({
+      name: `Company ${Date.now()} ${randomUUID().slice(0, 8)}`,
+      ...extra,
+    }),
   );
   expect(response.status).toBe(200);
   return createdId((await response.json()) as CreatedBody);
@@ -85,7 +88,10 @@ async function findRows<T>(
   repository: string,
   filter: Record<string, unknown>,
 ): Promise<T[]> {
-  const response = await session.fetch(`/${repository}/findMany`, json({ filter }));
+  const response = await session.fetch(
+    `/${repository}/findMany`,
+    json({ filter }),
+  );
   expect(response.status).toBe(200);
   return ((await response.json()) as { data: T[] }).data;
 }
@@ -126,9 +132,13 @@ test('person-only and organization clients convert independently', async ({
     krs: '0000123456',
     legalForm: 'sp. z o.o.',
   });
-  const [company] = await findRows<Record<string, unknown>>(admin, 'crmCompanies', {
-    id: companyId,
-  });
+  const [company] = await findRows<Record<string, unknown>>(
+    admin,
+    'crmCompanies',
+    {
+      id: companyId,
+    },
+  );
   expect(company).toMatchObject({
     nip: '5261040828',
     regon: '012345678',
@@ -152,9 +162,13 @@ test('person-only and organization clients convert independently', async ({
     lastName: 'Kowalski',
     email: 'jan.kowalski@example.test',
   });
-  const [person] = await findRows<Record<string, unknown>>(admin, 'crmContacts', {
-    id: personId,
-  });
+  const [person] = await findRows<Record<string, unknown>>(
+    admin,
+    'crmContacts',
+    {
+      id: personId,
+    },
+  );
   expect(person?.companyId ?? null).toBeNull();
 
   const orgContactId = await createContact(admin, {
@@ -298,15 +312,21 @@ test('person-only and organization clients convert independently', async ({
     json({ subject: 'Ring Jan' }),
   );
   expect(personTask.status).toBe(200);
-  const personTasks = await findRows<Record<string, unknown>>(admin, 'crmTasks', {
-    leadId: personLeadId,
-  });
+  const personTasks = await findRows<Record<string, unknown>>(
+    admin,
+    'crmTasks',
+    {
+      leadId: personLeadId,
+    },
+  );
   expect(personTasks).toHaveLength(1);
   expect(personTasks[0]?.contactId).toBe(personId);
   expect(personTasks[0]?.companyId ?? null).toBeNull();
 
   // A lead with neither a person nor an organization cannot convert.
-  const bareLeadId = await createLead(admin, { title: `Bare lead ${Date.now()}` });
+  const bareLeadId = await createLead(admin, {
+    title: `Bare lead ${Date.now()}`,
+  });
   const bareConvert = await admin.fetch(`/crmLeads/${bareLeadId}/convert`, {
     method: 'POST',
     headers: headers(),
@@ -636,7 +656,11 @@ test('scoped users cannot use other people\u2019s clients', async ({
   // refused on every write path, exactly like a missing record.
   const foreignLead = await writer.fetch(
     '/crmLeads/create',
-    json({ title: 'Foreign person lead', contactId: adminPersonId, labels: [] }),
+    json({
+      title: 'Foreign person lead',
+      contactId: adminPersonId,
+      labels: [],
+    }),
   );
   expect(foreignLead.status).toBe(403);
 
@@ -683,6 +707,9 @@ test('scoped users cannot use other people\u2019s clients', async ({
     json({}),
   );
   expect(plainRelationships.status).toBe(403);
-  const plainOptions = await plain.fetch('/crmLeads/options?purpose=create', get());
+  const plainOptions = await plain.fetch(
+    '/crmLeads/options?purpose=create',
+    get(),
+  );
   expect(plainOptions.status).toBe(403);
 });

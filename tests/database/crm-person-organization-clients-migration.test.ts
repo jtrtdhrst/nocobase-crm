@@ -93,8 +93,7 @@ describeMigration('202612150002_crm_person_and_organization_clients', {
     const contacts = await expectCollection('crmContacts').toExist();
     expect(contacts.fields.companyId?.nullable).toBe(true);
 
-    const opportunities =
-      await expectCollection('crmOpportunities').toExist();
+    const opportunities = await expectCollection('crmOpportunities').toExist();
     expect(opportunities.fields.companyId?.nullable).toBe(true);
 
     const leads = await expectCollection('crmLeads').toExist();
@@ -108,8 +107,9 @@ describeMigration('202612150002_crm_person_and_organization_clients', {
     );
     expect(leads.fields.prospectStatus?.nullable).toBe(false);
 
-    const relationships =
-      await expectCollection('crmClientRelationships').toExist();
+    const relationships = await expectCollection(
+      'crmClientRelationships',
+    ).toExist();
     expect(Object.keys(relationships.fields)).toEqual(
       expect.arrayContaining([
         'leadId',
@@ -298,8 +298,7 @@ describeMigration('202612150002_crm_person_and_organization_clients', {
     expect(companies.fields).not.toHaveProperty('legalForm');
     const contacts = await expectCollection('crmContacts').toExist();
     expect(contacts.fields.companyId?.nullable).toBe(false);
-    const opportunities =
-      await expectCollection('crmOpportunities').toExist();
+    const opportunities = await expectCollection('crmOpportunities').toExist();
     expect(opportunities.fields.companyId?.nullable).toBe(false);
     const leads = await expectCollection('crmLeads').toExist();
     expect(leads.fields).not.toHaveProperty('prospectStatus');

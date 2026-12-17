@@ -39,6 +39,7 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
         crmOpportunities: { key: 'crm.opportunities.title' },
         crmCompanies: { key: 'crm.companies.title' },
         crmContacts: { key: 'crm.contacts.title' },
+        crmClientRelationships: { key: 'crm.clientRelationships.title' },
       },
       hiddenActionScopes: {
         create: ['opportunities'],
@@ -60,6 +61,7 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
         crmLeads: { key: 'crm.leads.title' },
         crmCompanies: { key: 'crm.companies.title' },
         crmContacts: { key: 'crm.contacts.title' },
+        crmClientRelationships: { key: 'crm.clientRelationships.title' },
         crmTasks: { key: 'crm.tasks.title' },
       },
       hiddenActionScopes: {
@@ -81,6 +83,7 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
       scopeTitles: {
         crmTasks: { key: 'crm.tasks.title' },
         crmCompanies: { key: 'crm.companies.title' },
+        crmContacts: { key: 'crm.contacts.title' },
         crmOpportunities: { key: 'crm.opportunities.title' },
         crmTaskTimeEntries: { key: 'crm.tasks.timeEntries' },
       },
@@ -89,11 +92,37 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
         trackTime: ['timeEntries'],
       },
     },
+    {
+      type: 'composite',
+      id: 'crm.clientRelationships',
+      actions: ['view', 'create', 'edit', 'delete'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.clientRelationships.view' },
+        create: { key: 'crm.permissions.clientRelationships.create' },
+        edit: { key: 'crm.permissions.clientRelationships.edit' },
+        delete: { key: 'crm.permissions.clientRelationships.delete' },
+      },
+      scopeTitles: {
+        crmClientRelationships: { key: 'crm.clientRelationships.title' },
+        crmLeads: { key: 'crm.leads.title' },
+        crmOpportunities: { key: 'crm.opportunities.title' },
+        crmCompanies: { key: 'crm.companies.title' },
+        crmContacts: { key: 'crm.contacts.title' },
+      },
+      hiddenActionScopes: {
+        create: ['clientRelationships'],
+      },
+    },
   ],
   pages: {
     crmOpportunities: {
       primary: ['crm.opportunities', 'crm.leads'],
-      related: ['crm.companies', 'crm.contacts', 'crm.tasks'],
+      related: [
+        'crm.companies',
+        'crm.contacts',
+        'crm.tasks',
+        'crm.clientRelationships',
+      ],
     },
     crmTasks: {
       primary: ['crm.tasks'],

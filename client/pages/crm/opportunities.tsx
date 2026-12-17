@@ -108,7 +108,9 @@ export default function CrmOpportunitiesPage(): ReactElement {
       if (!needle) return true;
       return [
         opportunity.title,
-        companyNames.get(opportunity.companyId) ?? '',
+        opportunity.companyId
+          ? (companyNames.get(opportunity.companyId) ?? '')
+          : '',
         opportunity.currency ?? '',
       ].some((value) => value.toLocaleLowerCase().includes(needle));
     });
@@ -208,7 +210,10 @@ export default function CrmOpportunitiesPage(): ReactElement {
     {
       accessorKey: 'companyId',
       header: t('crm.opportunities.company'),
-      cell: ({ row }) => companyNames.get(row.original.companyId) ?? '—',
+      cell: ({ row }) =>
+        row.original.companyId
+          ? (companyNames.get(row.original.companyId) ?? '—')
+          : '—',
     },
     {
       id: 'actions',
@@ -246,7 +251,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
     const amount = Number.parseFloat(form.amount);
     await createCrmRecord(api, 'crmOpportunities', {
       title: form.title,
-      companyId: form.companyId,
+      companyId: form.companyId || undefined,
       contactId: form.contactId || undefined,
       currency: form.currency || undefined,
       amountCents: Number.isFinite(amount)
@@ -401,7 +406,9 @@ export default function CrmOpportunitiesPage(): ReactElement {
                   </span>
                 </div>
                 <p className='break-words text-sm text-muted-foreground'>
-                  {companyNames.get(row.original.companyId) ?? '—'}
+                  {row.original.companyId
+                    ? (companyNames.get(row.original.companyId) ?? '—')
+                    : '—'}
                 </p>
               </div>
               {card.actions}
@@ -451,7 +458,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
         <CrmSelectField
           label={t('crm.opportunities.company')}
           name='companyId'
-          required
           value={form.companyId}
           onChange={set('companyId')}
           options={companyOptions}

@@ -58,6 +58,7 @@ const enUS = {
       nip: 'NIP',
       regon: 'REGON',
       krs: 'KRS',
+      legalForm: 'Legal form',
       vatStatus: 'VAT status',
       workingAddress: 'Working address',
       residenceAddress: 'Residence address',
@@ -81,6 +82,20 @@ const enUS = {
       phone: 'Phone',
       jobTitle: 'Job title',
       company: 'Company',
+      noCompany: 'No company (private person)',
+    },
+    clientRelationships: {
+      title: 'Client relationships',
+      client: 'Client',
+      otherParty: 'Other party',
+      representative: 'Representative',
+    },
+    prospectStatus: {
+      new: 'New prospect',
+      contacted: 'Contacted',
+      qualified: 'Qualified',
+      converted: 'Converted',
+      disqualified: 'Disqualified',
     },
     opportunities: {
       title: 'Opportunities',
@@ -188,10 +203,25 @@ const enUS = {
       noContact: 'No contact',
       converted: 'Converted',
       status: 'Status',
+      prospectStatus: 'Prospect status',
+      intakeSource: 'Intake source',
+      intakeSummary: 'Intake summary',
+      intakeSummaryHint:
+        'A short note from intake. Keep the original message in its source system.',
+      requestedOutcome: 'Requested outcome',
+      intakeSources: {
+        manual: 'Manual entry',
+        email: 'Email',
+        phone: 'Phone',
+        website: 'Website',
+        referral: 'Referral',
+        other: 'Other',
+      },
       convertedDescription:
         'This lead remains available with its linked tasks.',
       convert: 'Convert to opportunity',
-      convertDisabled: 'Choose an organization before converting.',
+      convertDisabled:
+        'Choose a contact person or an organization before converting.',
       conversionCreated: 'Opportunity created from the lead.',
       reject: 'Reject lead',
       rejecting: 'Rejecting…',
@@ -267,6 +297,13 @@ const enUS = {
         edit: 'Edit task details and move tasks between statuses.',
         delete: 'Delete tasks within the selected scope.',
         trackTime: 'Record time entries for tasks within the selected scope.',
+      },
+      clientRelationships: {
+        view: 'Read client and other-party relationships within the selected scope.',
+        create:
+          'Register the client or another party for a lead or opportunity.',
+        edit: 'Change a party\u2019s role or link.',
+        delete: 'Remove a party link within the selected scope.',
       },
     },
     tasks: {

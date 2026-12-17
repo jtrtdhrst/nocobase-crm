@@ -190,7 +190,9 @@ export function OpportunitiesKanban({
                         />
                       </div>
                       <p className='truncate text-xs text-muted-foreground'>
-                        {companyNames.get(opportunity.companyId) ?? '—'}
+                        {opportunity.companyId
+                          ? (companyNames.get(opportunity.companyId) ?? '—')
+                          : '—'}
                       </p>
                       <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5'>
                         <span className='text-sm font-semibold tabular-nums'>

@@ -1068,12 +1068,17 @@ export default defineApiRoutes(async (app: Application) => {
             });
           const leadId = databaseString(record.record.id, 'crmLeads.id');
           if (companyId || input.contactId) {
-            await createClientRelationship(tx, policies.crmClientRelationships, actorId, {
-              leadId,
-              companyId: companyId ?? null,
-              contactId: input.contactId ?? null,
-              partyRole: 'client',
-            });
+            await createClientRelationship(
+              tx,
+              policies.crmClientRelationships,
+              actorId,
+              {
+                leadId,
+                companyId: companyId ?? null,
+                contactId: input.contactId ?? null,
+                partyRole: 'client',
+              },
+            );
           }
           return { id: leadId };
         },
@@ -1251,16 +1256,12 @@ export default defineApiRoutes(async (app: Application) => {
             .withPolicy(policies.crmLeads);
           const current = await repository.findOne({ filter: { id } });
           if (!current) throw denied(decision);
-          if (
-            input.prospectStatus &&
-            current.convertedOpportunityId
-          ) {
+          if (input.prospectStatus && current.convertedOpportunityId) {
             throw new ApiError({
               status: 'INVALID_ARGUMENT',
               reason: 'CRM_LEAD_ALREADY_CONVERTED',
               domain: 'crm',
-              message:
-                'A converted lead keeps its converted prospect status.',
+              message: 'A converted lead keeps its converted prospect status.',
             });
           }
 
@@ -2485,11 +2486,7 @@ export default defineApiRoutes(async (app: Application) => {
             if (!contact) throw denied(decision);
             const contactCompanyId =
               (contact.companyId as string | null | undefined) ?? null;
-            if (
-              companyId &&
-              contactCompanyId &&
-              contactCompanyId !== companyId
-            )
+            if (companyId && contactCompanyId && contactCompanyId !== companyId)
               throw denied(decision);
             companyId ??= contactCompanyId ?? undefined;
           }

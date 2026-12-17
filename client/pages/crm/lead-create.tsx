@@ -30,10 +30,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#components/ui/select';
+import { Textarea } from '#components/ui/textarea';
 import {
   createCrmLead,
   getCrmLeadOptions,
+  LEAD_INTAKE_SOURCES,
   type CrmLeadOptions,
+  type LeadIntakeSource,
 } from './model.js';
 import type { LeadsInboxOutletContext } from './leads-context.js';
 import { LeadLabelEditor } from './lead-label-editor.js';
@@ -46,6 +49,9 @@ interface LeadDraft {
   readonly contactId: string;
   readonly labels: readonly string[];
   readonly labelInput: string;
+  readonly intakeSource: LeadIntakeSource;
+  readonly intakeSummary: string;
+  readonly requestedOutcome: string;
 }
 
 const EMPTY_DRAFT: LeadDraft = {
@@ -54,6 +60,9 @@ const EMPTY_DRAFT: LeadDraft = {
   contactId: '',
   labels: [],
   labelInput: '',
+  intakeSource: 'manual',
+  intakeSummary: '',
+  requestedOutcome: '',
 };
 const EMPTY_OPTIONS: CrmLeadOptions = { companies: [], contacts: [] };
 
@@ -164,6 +173,13 @@ function LeadCreateForm({
             ...(input.companyId ? { companyId: input.companyId } : {}),
             ...(input.contactId ? { contactId: input.contactId } : {}),
             labels: input.labels,
+            intakeSource: input.intakeSource,
+            ...(input.intakeSummary.trim()
+              ? { intakeSummary: input.intakeSummary.trim() }
+              : {}),
+            ...(input.requestedOutcome.trim()
+              ? { requestedOutcome: input.requestedOutcome.trim() }
+              : {}),
           },
           key,
           signal,
@@ -327,6 +343,68 @@ function LeadCreateForm({
                     ))}
                   </SelectContent>
                 </Select>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-intake-source`}>
+                  {t('crm.leads.intakeSource')}
+                </FieldLabel>
+                <Select
+                  value={draft.intakeSource}
+                  onValueChange={(value) =>
+                    setDraft((current) => ({
+                      ...current,
+                      intakeSource: String(value) as LeadIntakeSource,
+                    }))
+                  }
+                >
+                  <SelectTrigger id={`${formId}-intake-source`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LEAD_INTAKE_SOURCES.map((source) => (
+                      <SelectItem key={source} value={source}>
+                        {t(`crm.leads.intakeSources.${source}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-intake-summary`}>
+                  {t('crm.leads.intakeSummary')}
+                </FieldLabel>
+                <Textarea
+                  id={`${formId}-intake-summary`}
+                  value={draft.intakeSummary}
+                  maxLength={1000}
+                  rows={3}
+                  onChange={(event) =>
+                    setDraft((current) => ({
+                      ...current,
+                      intakeSummary: event.target.value,
+                    }))
+                  }
+                />
+                <p className='text-sm text-muted-foreground'>
+                  {t('crm.leads.intakeSummaryHint')}
+                </p>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-requested-outcome`}>
+                  {t('crm.leads.requestedOutcome')}
+                </FieldLabel>
+                <Textarea
+                  id={`${formId}-requested-outcome`}
+                  value={draft.requestedOutcome}
+                  maxLength={1000}
+                  rows={3}
+                  onChange={(event) =>
+                    setDraft((current) => ({
+                      ...current,
+                      requestedOutcome: event.target.value,
+                    }))
+                  }
+                />
               </Field>
               <FieldSet>
                 <LeadLabelEditor

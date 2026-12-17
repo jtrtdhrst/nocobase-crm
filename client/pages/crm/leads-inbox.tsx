@@ -154,6 +154,8 @@ export default function CrmLeadsInboxPage(): ReactElement {
         lead.title,
         lead.contactId ? contactNames.get(lead.contactId) : '',
         lead.companyId ? companyNames.get(lead.companyId) : '',
+        lead.intakeSummary ?? '',
+        lead.requestedOutcome ?? '',
         ...labels,
       ]
         .join(' ')

@@ -101,7 +101,10 @@ const OpportunityCreate = z
     contactId: z.string().min(1).max(64).optional(),
     title: z.string().trim().min(1).max(255),
     amountCents: z.number().int().min(0).optional(),
-    currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .optional(),
   })
   .refine((value) => Boolean(value.companyId || value.contactId), {
     message: 'Select an organization or a contact person.',

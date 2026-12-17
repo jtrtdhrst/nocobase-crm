@@ -252,6 +252,36 @@ export default function CrmLeadDetailPage(): ReactElement {
                 </dd>
               </div>
             ) : null}
+            <LeadDetailValue
+              label={t('crm.leads.prospectStatus')}
+              value={t(`crm.prospectStatus.${lead.prospectStatus ?? 'new'}`)}
+            />
+            {lead.intakeSource ? (
+              <LeadDetailValue
+                label={t('crm.leads.intakeSource')}
+                value={t(`crm.leads.intakeSources.${lead.intakeSource}`)}
+              />
+            ) : null}
+            {lead.intakeSummary ? (
+              <div className='grid gap-2'>
+                <dt className='text-sm text-muted-foreground'>
+                  {t('crm.leads.intakeSummary')}
+                </dt>
+                <dd className='min-w-0 break-words text-sm'>
+                  {lead.intakeSummary}
+                </dd>
+              </div>
+            ) : null}
+            {lead.requestedOutcome ? (
+              <div className='grid gap-2'>
+                <dt className='text-sm text-muted-foreground'>
+                  {t('crm.leads.requestedOutcome')}
+                </dt>
+                <dd className='min-w-0 break-words text-sm'>
+                  {lead.requestedOutcome}
+                </dd>
+              </div>
+            ) : null}
             <div className='grid gap-2'>
               <dt className='text-sm text-muted-foreground'>
                 {t('crm.leads.labels')}
@@ -428,7 +458,7 @@ export default function CrmLeadDetailPage(): ReactElement {
             <p className='text-sm text-muted-foreground'>
               {t('crm.leads.convertedDescription')}
             </p>
-          ) : !lead.companyId ? (
+          ) : !lead.companyId && !lead.contactId ? (
             <p className='text-sm text-muted-foreground'>
               {t('crm.leads.convertDisabled')}
             </p>
@@ -473,7 +503,7 @@ function LeadDetailFooter({
         <PendingButton
           type='button'
           busy={busy}
-          disabled={!lead.companyId}
+          disabled={!lead.companyId && !lead.contactId}
           onClick={onConvert}
         >
           {t('crm.leads.convert')}
