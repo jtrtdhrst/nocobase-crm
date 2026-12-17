@@ -17,6 +17,9 @@ importers:
       '@nocobase/app-plugin-ai-data-privacy-guard':
         specifier: workspace:*
         version: link:packages/app-plugin-ai-data-privacy-guard
+      '@nocobase/app-plugin-business-context-vault':
+        specifier: workspace:*
+        version: link:packages/app-plugin-business-context-vault
       '@nocobase/app-plugin-api-keys':
         specifier: 1.0.0-beta.35
         version: 1.0.0-beta.35(6a20222e3188b731084223e33a97d651)
@@ -393,6 +396,8 @@ importers:
       vitest:
         specifier: ^4.1.10
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.3(@noble/hashes@2.3.0))(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/app-plugin-business-context-vault: {}
 
   packages/app-plugin-ai-data-privacy-guard:
     dependencies:
