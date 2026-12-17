@@ -147,6 +147,7 @@ For Studio-managed repository changes, use the assigned worktree and configured 
 | [.agents/rules/execution-model.md](.agents/rules/execution-model.md)               | Delivery pipeline execution: Studio/GitHub native mechanisms, required checks, deploy verification, known defects |
 | [.agents/rules/agent-delivery-quality.md](.agents/rules/agent-delivery-quality.md) | Delivering agent changes end-to-end: wiring, async tests, response contracts, green PR checks                     |
 | [.agents/rules/ai-privacy-guard.md](.agents/rules/ai-privacy-guard.md)             | AI Data Privacy Guard: agent-read sanitization, policies, audit, limits                                           |
+| [.agents/rules/crm.md](.agents/rules/crm.md)                                       | CRM client model: person/organization clients, client relationships, lead intake and prospect status              |
 
 ## Visible and manageable role assignments
 

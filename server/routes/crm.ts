@@ -43,9 +43,11 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
 import {
+  clientRelationshipResource,
   companyResource,
   contactResource,
   leadResource,
+  matterResource,
   opportunityResource,
   taskResource,
 } from '../crm-resources.js';
@@ -75,6 +77,7 @@ const companyFields = [
   'nip',
   'regon',
   'krs',
+  'legalForm',
   'vatStatus',
   'workingAddress',
   'residenceAddress',
@@ -95,6 +98,7 @@ const companyWriteFields = [
   'nip',
   'regon',
   'krs',
+  'legalForm',
   'vatStatus',
   'workingAddress',
   'residenceAddress',
@@ -158,7 +162,51 @@ const leadFields = [
   'sourceMailSender',
   'sourceMailReceivedAt',
   'rejectedAt',
+  'intakeSource',
+  'intakeSummary',
+  'requestedOutcome',
+  'prospectStatus',
 ];
+const matterFields = [
+  'id',
+  'matterNumber',
+  'title',
+  'description',
+  'status',
+  'clientCompanyId',
+  'clientContactId',
+  'leadId',
+  'opportunityId',
+  'ownerId',
+  'openedAt',
+  'closedAt',
+];
+const relationshipFields = [
+  'id',
+  'leadId',
+  'opportunityId',
+  'contactId',
+  'companyId',
+  'partyRole',
+  'ownerId',
+];
+const LEAD_INTAKE_SOURCES = [
+  'manual',
+  'email',
+  'phone',
+  'website',
+  'referral',
+  'other',
+] as const;
+// `converted` arrives only through lead conversion; the edit form may move
+// a prospect between the pre-conversion states.
+const LEAD_EDITABLE_PROSPECT_STATUSES = [
+  'new',
+  'contacted',
+  'qualified',
+  'disqualified',
+] as const;
+const PARTY_ROLES = ['client', 'other_party', 'representative'] as const;
 const taskPickerFields = [
   'id',
   'subject',
@@ -220,6 +268,8 @@ const taskTimeEntryRecordSchema = z.object({
   tags: z.array(z.string()).optional(),
 });
 
+// Polish identifiers are stored as digits only; spaces and dashes in a
+// formatted value are presentation, not identity.
 const companyCreateSchema = z
   .strictObject({
     name: z.string().trim().min(1).max(255),
@@ -231,6 +281,7 @@ const companyCreateSchema = z
     nip: z.string().trim().max(32).optional(),
     regon: z.string().max(20).optional(),
     krs: z.string().max(20).optional(),
+    legalForm: z.string().trim().min(1).max(128).optional(),
     vatStatus: z.string().max(32).optional(),
     workingAddress: z.string().max(500).optional(),
     residenceAddress: z.string().max(500).optional(),
@@ -257,6 +308,7 @@ const companyUpdateSchema = z
         nip: z.string().trim().max(32).nullable().optional(),
         regon: z.string().max(20).nullable().optional(),
         krs: z.string().max(20).nullable().optional(),
+        legalForm: z.string().trim().max(128).nullable().optional(),
         vatStatus: z.string().max(32).nullable().optional(),
         workingAddress: z.string().max(500).nullable().optional(),
         residenceAddress: z.string().max(500).nullable().optional(),
@@ -283,29 +335,36 @@ const companyLookupSchema = z
   });
 const companyIdSchema = z.object({ id: z.string().min(1).max(64) });
 const contactCreateSchema = z.strictObject({
-  companyId: z.string().min(1).max(64),
+  companyId: z.string().min(1).max(64).optional(),
   firstName: z.string().min(1).max(128),
   lastName: z.string().min(1).max(128),
   email: z.string().email().max(255).optional(),
   phone: z.string().max(64).optional(),
   title: z.string().max(128).optional(),
 });
-const opportunityCreateSchema = z.strictObject({
-  companyId: z.string().min(1).max(64),
-  contactId: z.string().min(1).max(64).optional(),
-  title: z.string().min(1).max(255),
-  amountCents: z.number().int().min(0).optional(),
-  expectedCloseDate: z.iso.date().optional(),
-  currency: z
-    .string()
-    .regex(/^[A-Z]{3}$/)
-    .optional(),
-});
+const opportunityCreateSchema = z
+  .strictObject({
+    companyId: z.string().min(1).max(64).optional(),
+    contactId: z.string().min(1).max(64).optional(),
+    title: z.string().min(1).max(255),
+    amountCents: z.number().int().min(0).optional(),
+    expectedCloseDate: z.iso.date().optional(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .optional(),
+  })
+  .refine((value) => Boolean(value.companyId || value.contactId), {
+    message: 'Select an organization or a contact person.',
+  });
 const leadCreateSchema = z.strictObject({
   title: z.string().trim().min(1).max(255),
   companyId: z.string().min(1).max(64).optional(),
   contactId: z.string().min(1).max(64).optional(),
   labels: z.array(z.string().trim().min(1).max(64)).max(20).default([]),
+  intakeSource: z.enum(LEAD_INTAKE_SOURCES).optional(),
+  intakeSummary: z.string().trim().max(1000).optional(),
+  requestedOutcome: z.string().trim().max(1000).optional(),
 });
 const leadUpdateSchema = z
   .strictObject({
@@ -313,11 +372,43 @@ const leadUpdateSchema = z
     companyId: z.string().min(1).max(64).nullable().optional(),
     contactId: z.string().min(1).max(64).nullable().optional(),
     labels: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
+    intakeSource: z.enum(LEAD_INTAKE_SOURCES).nullable().optional(),
+    intakeSummary: z.string().trim().max(1000).nullable().optional(),
+    requestedOutcome: z.string().trim().max(1000).nullable().optional(),
+    prospectStatus: z.enum(LEAD_EDITABLE_PROSPECT_STATUSES).optional(),
   })
   .refine((value) => Object.keys(value).length > 0);
 const mailLeadCaptureSchema = z.strictObject({
   accountId: z.string().min(1).max(64),
   messageId: z.string().min(1).max(128),
+});
+const clientRelationshipCreateSchema = z
+  .strictObject({
+    partyRole: z.enum(PARTY_ROLES).default('client'),
+    leadId: z.string().min(1).max(64).optional(),
+    opportunityId: z.string().min(1).max(64).optional(),
+    contactId: z.string().min(1).max(64).optional(),
+    companyId: z.string().min(1).max(64).optional(),
+  })
+  .refine((value) => Boolean(value.leadId) !== Boolean(value.opportunityId), {
+    message: 'Select exactly one lead or opportunity.',
+  })
+  .refine((value) => Boolean(value.contactId || value.companyId), {
+    message: 'Select a contact person or an organization.',
+  });
+const MATTER_STATUSES = ['open', 'pending', 'closed'] as const;
+const matterCreateSchema = z.strictObject({
+  matterNumber: z.string().trim().min(1).max(64).optional(),
+  title: z.string().trim().min(1).max(255),
+  description: z.string().trim().max(5000).optional(),
+  status: z.enum(MATTER_STATUSES).default('open'),
+  clientCompanyId: z.string().min(1).max(64).optional(),
+  clientContactId: z.string().min(1).max(64).optional(),
+  leadId: z.string().min(1).max(64).optional(),
+  opportunityId: z.string().min(1).max(64).optional(),
+});
+const leadMatterLinkSchema = z.strictObject({
+  matterId: z.string().min(1).max(64),
 });
 const leadTaskLinkSchema = z.strictObject({
   taskId: z.string().min(1).max(64),
@@ -697,6 +788,56 @@ export default defineApiRoutes(async (app: Application) => {
           deleteOne: {},
         },
       },
+      {
+        name: 'crmClientRelationships',
+        collection: 'crmClientRelationships',
+        policy: {
+          read: { scope: true, fields: relationshipFields },
+          update: {
+            scope: true,
+            fields: ['partyRole', 'contactId', 'companyId'],
+          },
+          create: false,
+          delete: { scope: true },
+        },
+        actions: {
+          findMany: { maxLimit: 100 },
+          findOne: {},
+          count: {},
+          updateOne: {},
+          deleteOne: {},
+        },
+      },
+      {
+        name: 'crmMatters',
+        collection: 'crmMatters',
+        policy: {
+          read: { scope: true, fields: matterFields },
+          update: {
+            scope: true,
+            fields: [
+              'matterNumber',
+              'title',
+              'description',
+              'status',
+              'clientCompanyId',
+              'clientContactId',
+              'leadId',
+              'opportunityId',
+              'closedAt',
+            ],
+          },
+          create: false,
+          delete: { scope: true },
+        },
+        actions: {
+          findMany: { maxLimit: 100 },
+          findOne: {},
+          count: {},
+          updateOne: {},
+          deleteOne: {},
+        },
+      },
     ],
   });
 
@@ -709,6 +850,8 @@ export default defineApiRoutes(async (app: Application) => {
     '/crmTasks/*',
     '/crmLegalCases/*',
     '/crmLegalDeadlines/*',
+    '/crmClientRelationships/*',
+    '/crmMatters/*',
   ]) {
     router.use(path, auth.required(), authorization.middleware());
   }
@@ -741,6 +884,94 @@ export default defineApiRoutes(async (app: Application) => {
     throw new Error(`Expected ${field} to contain a string identifier.`);
   };
 
+  interface ClientRelationshipInput {
+    readonly leadId?: string | null;
+    readonly opportunityId?: string | null;
+    readonly contactId?: string | null;
+    readonly companyId?: string | null;
+    readonly partyRole: string;
+  }
+
+  // One row per subject + party + role. The scan stays inside the caller's
+  // transaction and policy scope, so a repeated registration returns the
+  // existing row instead of duplicating it.
+  const createClientRelationship = async (
+    tx: DatabaseConnection,
+    policy: unknown,
+    actorId: string,
+    relationship: ClientRelationshipInput,
+  ): Promise<string> => {
+    const subjectFilter = relationship.leadId
+      ? { leadId: relationship.leadId }
+      : { opportunityId: relationship.opportunityId };
+    const repository = tx
+      .repository('crmClientRelationships')
+      .withPolicy(policy as never);
+    const existing = await repository.findMany({ filter: subjectFilter });
+    const match = existing.find(
+      (row) =>
+        (row.contactId ?? null) === (relationship.contactId ?? null) &&
+        (row.companyId ?? null) === (relationship.companyId ?? null) &&
+        row.partyRole === relationship.partyRole,
+    );
+    if (match) {
+      return databaseString(match.id, 'crmClientRelationships.id');
+    }
+    const created = await tx
+      .repository('crmClientRelationships')
+      .withPolicy(
+        allowServerGeneratedCreateFields(policy, ['id', 'ownerId']) as never,
+      )
+      .createOne({
+        values: {
+          id: randomUUID(),
+          ownerId: actorId,
+          partyRole: relationship.partyRole,
+          ...(relationship.leadId ? { leadId: relationship.leadId } : {}),
+          ...(relationship.opportunityId
+            ? { opportunityId: relationship.opportunityId }
+            : {}),
+          ...(relationship.contactId
+            ? { contactId: relationship.contactId }
+            : {}),
+          ...(relationship.companyId
+            ? { companyId: relationship.companyId }
+            : {}),
+        },
+        select: (select) => select.fields('id'),
+      });
+    return databaseString(created.record.id, 'crmClientRelationships.id');
+  };
+
+  const syncLeadClientRelationship = async (
+    tx: DatabaseConnection,
+    policy: unknown,
+    actorId: string,
+    leadId: string,
+    companyId: string | null,
+    contactId: string | null,
+  ): Promise<void> => {
+    const repository = tx
+      .repository('crmClientRelationships')
+      .withPolicy(policy as never);
+    const rows = await repository.findMany({
+      filter: { leadId, partyRole: 'client' },
+    });
+    for (const row of rows) {
+      await repository.deleteOne({
+        filter: { id: databaseString(row.id, 'crmClientRelationships.id') },
+      });
+    }
+    if (companyId || contactId) {
+      await createClientRelationship(tx, policy, actorId, {
+        leadId,
+        companyId,
+        contactId,
+        partyRole: 'client',
+      });
+    }
+  };
+
   router.get(
     '/crmLeads/options',
     info(
@@ -751,7 +982,7 @@ export default defineApiRoutes(async (app: Application) => {
         contacts: z.array(
           z.object({
             id: z.string(),
-            companyId: z.string(),
+            companyId: z.string().nullable().optional(),
             firstName: z.string(),
             lastName: z.string(),
           }),
@@ -874,6 +1105,7 @@ export default defineApiRoutes(async (app: Application) => {
           'crmLeads',
           'crmCompanies',
           'crmContacts',
+          'crmClientRelationships',
         ]);
       const run = await executeIdempotentMutation<{ id: string }>({
         connection,
@@ -907,7 +1139,9 @@ export default defineApiRoutes(async (app: Application) => {
               .withPolicy(policies.crmContacts)
               .findOne({ filter: { id: input.contactId } });
             if (!contact) throw denied(decision);
-            if (companyId && contact.companyId !== companyId) {
+            const contactCompanyId =
+              (contact.companyId as string | null | undefined) ?? null;
+            if (companyId && contactCompanyId !== companyId) {
               throw new ApiError({
                 status: 'INVALID_ARGUMENT',
                 reason: 'CRM_LEAD_CONTACT_COMPANY_MISMATCH',
@@ -915,10 +1149,7 @@ export default defineApiRoutes(async (app: Application) => {
                 message: 'The contact must belong to the selected company.',
               });
             }
-            companyId ??= databaseString(
-              contact.companyId,
-              'crmContacts.companyId',
-            );
+            companyId ??= contactCompanyId ?? undefined;
           }
           if (companyId) {
             const company = await tx
@@ -934,6 +1165,7 @@ export default defineApiRoutes(async (app: Application) => {
               allowServerGeneratedCreateFields(policies.crmLeads, [
                 'id',
                 'ownerId',
+                'prospectStatus',
               ]) as never,
             )
             .createOne({
@@ -943,11 +1175,33 @@ export default defineApiRoutes(async (app: Application) => {
                 ...(companyId ? { companyId } : {}),
                 ...(input.contactId ? { contactId: input.contactId } : {}),
                 labels: uniqueLabels,
+                intakeSource: input.intakeSource ?? 'manual',
+                ...(input.intakeSummary
+                  ? { intakeSummary: input.intakeSummary }
+                  : {}),
+                ...(input.requestedOutcome
+                  ? { requestedOutcome: input.requestedOutcome }
+                  : {}),
+                prospectStatus: 'new',
                 ownerId: actorId,
               },
               select: (select) => select.fields('id'),
             });
-          return { id: databaseString(record.record.id, 'crmLeads.id') };
+          const leadId = databaseString(record.record.id, 'crmLeads.id');
+          if (companyId || input.contactId) {
+            await createClientRelationship(
+              tx,
+              policies.crmClientRelationships,
+              actorId,
+              {
+                leadId,
+                companyId: companyId ?? null,
+                contactId: input.contactId ?? null,
+                partyRole: 'client',
+              },
+            );
+          }
+          return { id: leadId };
         },
       });
       c.header('Idempotency-Replayed', String(run.replayed));
@@ -1114,7 +1368,7 @@ export default defineApiRoutes(async (app: Application) => {
         source: { type: 'crmLeads', referenceId: run.data.id },
         target: {
           type: 'route',
-          path: `/crm/opportunities/leads/${encodeURIComponent(run.data.id)}`,
+          path: `/crm/leads/${encodeURIComponent(run.data.id)}`,
         },
         idempotencyKey: `crm-mail-lead:${run.data.id}`,
       });
@@ -1138,6 +1392,7 @@ export default defineApiRoutes(async (app: Application) => {
           'crmLeads',
           'crmCompanies',
           'crmContacts',
+          'crmClientRelationships',
         ]);
       const run = await executeIdempotentMutation<{ id: string }>({
         connection,
@@ -1164,6 +1419,14 @@ export default defineApiRoutes(async (app: Application) => {
             .withPolicy(policies.crmLeads);
           const current = await repository.findOne({ filter: { id } });
           if (!current) throw denied(decision);
+          if (input.prospectStatus && current.convertedOpportunityId) {
+            throw new ApiError({
+              status: 'INVALID_ARGUMENT',
+              reason: 'CRM_LEAD_ALREADY_CONVERTED',
+              domain: 'crm',
+              message: 'A converted lead keeps its converted prospect status.',
+            });
+          }
 
           let companyId =
             input.companyId === undefined
@@ -1179,7 +1442,9 @@ export default defineApiRoutes(async (app: Application) => {
               .withPolicy(policies.crmContacts)
               .findOne({ filter: { id: contactId } });
             if (!contact) throw denied(decision);
-            if (companyId && contact.companyId !== companyId) {
+            const contactCompanyId =
+              (contact.companyId as string | null | undefined) ?? null;
+            if (companyId && contactCompanyId !== companyId) {
               throw new ApiError({
                 status: 'INVALID_ARGUMENT',
                 reason: 'CRM_LEAD_CONTACT_COMPANY_MISMATCH',
@@ -1187,10 +1452,7 @@ export default defineApiRoutes(async (app: Application) => {
                 message: 'The contact must belong to the selected company.',
               });
             }
-            companyId ??= databaseString(
-              contact.companyId,
-              'crmContacts.companyId',
-            );
+            companyId ??= contactCompanyId ?? undefined;
           }
           if (companyId) {
             const company = await tx
@@ -1207,6 +1469,16 @@ export default defineApiRoutes(async (app: Application) => {
             ...(input.labels ? { labels: [...new Set(input.labels)] } : {}),
           };
           await repository.updateOne({ filter: { id }, values });
+          if (input.companyId !== undefined || input.contactId !== undefined) {
+            await syncLeadClientRelationship(
+              tx,
+              policies.crmClientRelationships,
+              actorId,
+              id,
+              companyId ?? null,
+              contactId ?? null,
+            );
+          }
           return { id };
         },
       });
@@ -1231,6 +1503,7 @@ export default defineApiRoutes(async (app: Application) => {
         requirePolicies(c.get('authz'), 'crm.tasks', 'create', [
           'crmTasks',
           'crmCompanies',
+          'crmContacts',
           'crmOpportunities',
         ]);
       const authorize = async () => {
@@ -1277,6 +1550,7 @@ export default defineApiRoutes(async (app: Application) => {
           if (!lead) throw denied(leadDecision);
 
           const companyId = lead.companyId as string | null;
+          const contactId = lead.contactId as string | null;
           const opportunityId = lead.convertedOpportunityId as string | null;
           if (companyId) {
             const company = await tx
@@ -1284,6 +1558,13 @@ export default defineApiRoutes(async (app: Application) => {
               .withPolicy(taskPolicies.crmCompanies)
               .findOne({ filter: { id: companyId } });
             if (!company) throw denied(taskDecision);
+          }
+          if (contactId) {
+            const contact = await tx
+              .repository('crmContacts')
+              .withPolicy(taskPolicies.crmContacts)
+              .findOne({ filter: { id: contactId } });
+            if (!contact) throw denied(taskDecision);
           }
           if (opportunityId) {
             const opportunity = await tx
@@ -1311,6 +1592,7 @@ export default defineApiRoutes(async (app: Application) => {
                   ? { description: input.description }
                   : {}),
                 ...(companyId ? { companyId } : {}),
+                ...(contactId ? { contactId } : {}),
                 ...(opportunityId ? { opportunityId } : {}),
                 leadId,
                 ownerId: actorId,
@@ -1413,6 +1695,18 @@ export default defineApiRoutes(async (app: Application) => {
             });
           }
           if (
+            lead.contactId &&
+            task.contactId &&
+            lead.contactId !== task.contactId
+          ) {
+            throw new ApiError({
+              status: 'INVALID_ARGUMENT',
+              reason: 'CRM_TASK_CONTACT_MISMATCH',
+              domain: 'crm',
+              message: 'The task belongs to a different contact person.',
+            });
+          }
+          if (
             lead.convertedOpportunityId &&
             task.opportunityId &&
             lead.convertedOpportunityId !== task.opportunityId
@@ -1445,6 +1739,268 @@ export default defineApiRoutes(async (app: Application) => {
     },
   );
 
+  router.get(
+    '/crmLeads/:id/matters',
+    info(
+      'crmLeadMatters',
+      'List legal matters linked to a CRM lead',
+      z.array(
+        z.object({
+          id: z.string(),
+          matterNumber: z.string(),
+          title: z.string(),
+          status: z.string(),
+          clientCompanyId: z.string().nullable().optional(),
+          clientContactId: z.string().nullable().optional(),
+          opportunityId: z.string().nullable().optional(),
+        }),
+      ),
+      'This endpoint lists matters for a signed-in employee; Agent reads use the scoped CRM repositories.',
+    ),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.leads',
+        'linkMatter',
+        ['crmLeads', 'crmMatters'],
+      );
+      const lead = await connection
+        .repository('crmLeads')
+        .withPolicy(policies.crmLeads)
+        .findOne({ filter: { id } });
+      if (!lead) throw denied(decision);
+      const matters = await connection
+        .repository('crmMatters')
+        .withPolicy(policies.crmMatters)
+        .findMany({ filter: { leadId: id }, limit: 100 });
+      return c.json({ data: matters });
+    },
+  );
+
+  router.post(
+    '/crmLeads/:id/linkMatter',
+    info(
+      'crmLinkMatterToLead',
+      'Link a legal matter to a CRM lead',
+      z.object({ leadId: z.string(), matterId: z.string() }),
+    ),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    apiValidator('header', idempotencyHeaderSchema),
+    apiValidator('json', leadMatterLinkSchema),
+    async (c) => {
+      const actorId = signedInId(c);
+      const { id: leadId } = c.req.valid('param');
+      const { matterId } = c.req.valid('json');
+      const authorize = () =>
+        requirePolicies(c.get('authz'), 'crm.leads', 'linkMatter', [
+          'crmLeads',
+          'crmMatters',
+        ]);
+      const run = await executeIdempotentMutation<{
+        leadId: string;
+        matterId: string;
+      }>({
+        connection,
+        key: c.req.valid('header')['idempotency-key'],
+        principal: `${app.appName}:${actorId}`,
+        operation: `crm/leads/${leadId}/matters/link`,
+        input: { leadId, matterId },
+        authorize: async () => {
+          await authorize();
+        },
+        authorizeReplay: async (result) => {
+          const { decision, policies } = await authorize();
+          const [lead, matter] = await Promise.all([
+            connection
+              .repository('crmLeads')
+              .withPolicy(policies.crmLeads)
+              .findOne({ filter: { id: result.leadId } }),
+            connection
+              .repository('crmMatters')
+              .withPolicy(policies.crmMatters)
+              .findOne({ filter: { id: result.matterId } }),
+          ]);
+          if (!lead || !matter || matter.leadId !== result.leadId) {
+            throw denied(decision);
+          }
+        },
+        execute: async (tx) => {
+          const { decision, policies } = await authorize();
+          const [lead, matter] = await Promise.all([
+            tx
+              .repository('crmLeads')
+              .withPolicy(policies.crmLeads)
+              .findOne({ filter: { id: leadId } }),
+            tx
+              .repository('crmMatters')
+              .withPolicy(policies.crmMatters)
+              .findOne({ filter: { id: matterId } }),
+          ]);
+          if (!lead) throw denied(decision);
+          if (!matter) throw denied(decision);
+          const values = {
+            leadId,
+            ...(matter.clientCompanyId || !lead.companyId
+              ? {}
+              : { clientCompanyId: lead.companyId }),
+            ...(matter.clientContactId || !lead.contactId
+              ? {}
+              : { clientContactId: lead.contactId }),
+          };
+          await tx
+            .repository('crmMatters')
+            .withPolicy(
+              allowServerGeneratedUpdateFields(policies.crmMatters, [
+                'leadId',
+                'clientCompanyId',
+                'clientContactId',
+              ]) as never,
+            )
+            .updateOne({ filter: { id: matterId }, values });
+          return { leadId, matterId };
+        },
+      });
+      c.header('Idempotency-Replayed', String(run.replayed));
+      return c.json({ data: run.data });
+    },
+  );
+
+  router.post(
+    '/crmMatters/create',
+    info(
+      'crmCreateMatter',
+      'Create a legal matter for a client, lead or opportunity',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator('header', idempotencyHeaderSchema),
+    apiValidator('json', matterCreateSchema),
+    async (c) => {
+      const actorId = signedInId(c);
+      const input = c.req.valid('json');
+      const authorizeCreate = () =>
+        requirePolicies(c.get('authz'), 'crm.matters', 'create', [
+          'crmMatters',
+          'crmCompanies',
+          'crmContacts',
+          'crmLeads',
+          'crmOpportunities',
+        ]);
+      const run = await executeIdempotentMutation<{ id: string }>({
+        connection,
+        key: c.req.valid('header')['idempotency-key'],
+        principal: `${app.appName}:${actorId}`,
+        operation: 'crm/matters/create',
+        input,
+        authorize: async () => {
+          await authorizeCreate();
+        },
+        authorizeReplay: async (result) => {
+          await authorizeCreate();
+          const { decision, policies } = await requirePolicies(
+            c.get('authz'),
+            'crm.matters',
+            'view',
+            ['crmMatters'],
+          );
+          const matter = await connection
+            .repository('crmMatters')
+            .withPolicy(policies.crmMatters)
+            .findOne({ filter: { id: result.id } });
+          if (!matter) throw denied(decision);
+        },
+        execute: async (tx) => {
+          const { decision, policies } = await authorizeCreate();
+          const related = async (
+            table: string,
+            id: string | undefined,
+            policy: unknown,
+          ): Promise<void> => {
+            if (!id) return;
+            const record = await tx
+              .repository(table)
+              .withPolicy(policy as never)
+              .findOne({ filter: { id } });
+            if (!record) throw denied(decision);
+          };
+          await related(
+            'crmCompanies',
+            input.clientCompanyId,
+            policies.crmCompanies,
+          );
+          await related(
+            'crmContacts',
+            input.clientContactId,
+            policies.crmContacts,
+          );
+          await related('crmLeads', input.leadId, policies.crmLeads);
+          await related(
+            'crmOpportunities',
+            input.opportunityId,
+            policies.crmOpportunities,
+          );
+          const id = randomUUID();
+          const matterNumber =
+            input.matterNumber ??
+            `M-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${id.slice(0, 8).toUpperCase()}`;
+          try {
+            await tx
+              .repository('crmMatters')
+              .withPolicy(
+                allowServerGeneratedCreateFields(policies.crmMatters, [
+                  'id',
+                  'ownerId',
+                  'openedAt',
+                  'closedAt',
+                ]) as never,
+              )
+              .createOne({
+                values: {
+                  id,
+                  matterNumber,
+                  title: input.title,
+                  ...(input.description
+                    ? { description: input.description }
+                    : {}),
+                  status: input.status,
+                  ...(input.status === 'closed'
+                    ? { closedAt: new Date() }
+                    : {}),
+                  ...(input.clientCompanyId
+                    ? { clientCompanyId: input.clientCompanyId }
+                    : {}),
+                  ...(input.clientContactId
+                    ? { clientContactId: input.clientContactId }
+                    : {}),
+                  ...(input.leadId ? { leadId: input.leadId } : {}),
+                  ...(input.opportunityId
+                    ? { opportunityId: input.opportunityId }
+                    : {}),
+                  ownerId: actorId,
+                  openedAt: new Date(),
+                },
+                select: (select) => select.fields('id'),
+              });
+          } catch (error) {
+            if (isUniqueConstraintViolation(error)) {
+              throw new ApiError({
+                status: 'ALREADY_EXISTS',
+                reason: 'CRM_MATTER_NUMBER_EXISTS',
+                domain: 'crm',
+                message: 'A legal matter with this number already exists.',
+              });
+            }
+            throw error;
+          }
+          return { id };
+        },
+      });
+      c.header('Idempotency-Replayed', String(run.replayed));
+      return c.json({ data: run.data });
+    },
+  );
+
   router.post(
     '/crmLeads/:id/convert',
     info('crmConvertLead', 'Convert a CRM lead into an opportunity'),
@@ -1460,6 +2016,7 @@ export default defineApiRoutes(async (app: Application) => {
           'crmOpportunities',
           'crmCompanies',
           'crmContacts',
+          'crmClientRelationships',
         ]);
       // Authorization resolves policies through the database, so it runs
       // before the business transaction opens; a second connection request
@@ -1540,28 +2097,17 @@ export default defineApiRoutes(async (app: Application) => {
               message: 'This lead has been rejected.',
             });
           }
-          const companyId = lead.companyId as string | null;
-          if (!companyId) {
-            throw new ApiError({
-              status: 'INVALID_ARGUMENT',
-              reason: 'CRM_LEAD_COMPANY_REQUIRED',
-              domain: 'crm',
-              message: 'Select an organization before converting this lead.',
-            });
-          }
-          const company = await tx
-            .repository('crmCompanies')
-            .withPolicy(opportunityPolicies.crmCompanies)
-            .findOne({ filter: { id: companyId } });
-          if (!company) throw denied(opportunityDecision);
           const contactId = lead.contactId as string | null;
+          let companyId = lead.companyId as string | null;
           if (contactId) {
             const contact = await tx
               .repository('crmContacts')
               .withPolicy(opportunityPolicies.crmContacts)
               .findOne({ filter: { id: contactId } });
             if (!contact) throw denied(opportunityDecision);
-            if (contact.companyId !== companyId) {
+            const contactCompanyId =
+              (contact.companyId as string | null | undefined) ?? null;
+            if (companyId && contactCompanyId !== companyId) {
               throw new ApiError({
                 status: 'INVALID_ARGUMENT',
                 reason: 'CRM_LEAD_CONTACT_COMPANY_MISMATCH',
@@ -1569,13 +2115,30 @@ export default defineApiRoutes(async (app: Application) => {
                 message: 'The contact must belong to the lead organization.',
               });
             }
+            companyId ??= contactCompanyId;
+          }
+          if (!companyId && !contactId) {
+            throw new ApiError({
+              status: 'INVALID_ARGUMENT',
+              reason: 'CRM_LEAD_CLIENT_REQUIRED',
+              domain: 'crm',
+              message:
+                'Select a contact person or an organization before converting this lead.',
+            });
+          }
+          if (companyId) {
+            const company = await tx
+              .repository('crmCompanies')
+              .withPolicy(opportunityPolicies.crmCompanies)
+              .findOne({ filter: { id: companyId } });
+            if (!company) throw denied(opportunityDecision);
           }
 
           const opportunity = await runtime.create(
             'crmOpportunities',
             {
               id: randomUUID(),
-              companyId,
+              ...(companyId ? { companyId } : {}),
               ...(contactId ? { contactId } : {}),
               title: databaseString(lead.title, 'crmLeads.title'),
               currency: 'PLN',
@@ -1593,6 +2156,7 @@ export default defineApiRoutes(async (app: Application) => {
                 values: {
                   convertedOpportunityId: opportunityId,
                   convertedAt: new Date(),
+                  prospectStatus: 'converted',
                 },
               });
           } catch (error) {
@@ -1629,7 +2193,126 @@ export default defineApiRoutes(async (app: Application) => {
               message: 'This lead has already been converted.',
             });
           }
+          await createClientRelationship(
+            tx,
+            opportunityPolicies.crmClientRelationships,
+            actorId,
+            {
+              opportunityId,
+              companyId,
+              contactId,
+              partyRole: 'client',
+            },
+          );
           return { leadId, opportunityId };
+        },
+      });
+      c.header('Idempotency-Replayed', String(run.replayed));
+      return c.json({ data: run.data });
+    },
+  );
+
+  router.post(
+    '/crmClientRelationships/create',
+    info(
+      'crmCreateClientRelationship',
+      'Register a client or another party for a lead or opportunity',
+    ),
+    apiValidator('header', idempotencyHeaderSchema),
+    apiValidator('json', clientRelationshipCreateSchema),
+    async (c) => {
+      const actorId = signedInId(c);
+      const input = c.req.valid('json');
+      const authorizeCreate = () =>
+        requirePolicies(c.get('authz'), 'crm.clientRelationships', 'create', [
+          'crmClientRelationships',
+          'crmLeads',
+          'crmOpportunities',
+          'crmCompanies',
+          'crmContacts',
+        ]);
+      const run = await executeIdempotentMutation<{ id: string }>({
+        connection,
+        key: c.req.valid('header')['idempotency-key'],
+        principal: `${app.appName}:${actorId}`,
+        operation: 'crm/clientRelationships/create',
+        input,
+        authorize: async () => {
+          await authorizeCreate();
+        },
+        authorizeReplay: async (result) => {
+          await authorizeCreate();
+          const { decision, policies } = await requirePolicies(
+            c.get('authz'),
+            'crm.clientRelationships',
+            'view',
+            ['crmClientRelationships'],
+          );
+          const relationship = await connection
+            .repository('crmClientRelationships')
+            .withPolicy(policies.crmClientRelationships)
+            .findOne({ filter: { id: result.id } });
+          if (!relationship) throw denied(decision);
+        },
+        execute: async (tx) => {
+          const { decision, policies } = await authorizeCreate();
+          if (input.leadId) {
+            const lead = await tx
+              .repository('crmLeads')
+              .withPolicy(policies.crmLeads)
+              .findOne({ filter: { id: input.leadId } });
+            if (!lead) throw denied(decision);
+          }
+          if (input.opportunityId) {
+            const opportunity = await tx
+              .repository('crmOpportunities')
+              .withPolicy(policies.crmOpportunities)
+              .findOne({ filter: { id: input.opportunityId } });
+            if (!opportunity) throw denied(decision);
+          }
+          if (input.companyId) {
+            const company = await tx
+              .repository('crmCompanies')
+              .withPolicy(policies.crmCompanies)
+              .findOne({ filter: { id: input.companyId } });
+            if (!company) throw denied(decision);
+          }
+          let contactCompanyId: string | null = null;
+          if (input.contactId) {
+            const contact = await tx
+              .repository('crmContacts')
+              .withPolicy(policies.crmContacts)
+              .findOne({ filter: { id: input.contactId } });
+            if (!contact) throw denied(decision);
+            contactCompanyId =
+              (contact.companyId as string | null | undefined) ?? null;
+          }
+          if (
+            input.companyId &&
+            input.contactId &&
+            contactCompanyId &&
+            contactCompanyId !== input.companyId
+          ) {
+            throw new ApiError({
+              status: 'INVALID_ARGUMENT',
+              reason: 'CRM_RELATIONSHIP_PARTY_MISMATCH',
+              domain: 'crm',
+              message: 'The contact must belong to the selected company.',
+            });
+          }
+          const id = await createClientRelationship(
+            tx,
+            policies.crmClientRelationships,
+            actorId,
+            {
+              leadId: input.leadId ?? null,
+              opportunityId: input.opportunityId ?? null,
+              contactId: input.contactId ?? null,
+              companyId: input.companyId ?? null,
+              partyRole: input.partyRole,
+            },
+          );
+          return { id };
         },
       });
       c.header('Idempotency-Replayed', String(run.replayed));
@@ -1838,11 +2521,22 @@ export default defineApiRoutes(async (app: Application) => {
           });
           if (!validation.valid) throw denied(decision);
 
-          const created = await runtime.create(
-            COMPANY_VAT_LIFECYCLE,
-            createValues,
-            { actor, transaction: tx },
-          );
+          const created = await runtime
+            .create(COMPANY_VAT_LIFECYCLE, createValues, {
+              actor,
+              transaction: tx,
+            })
+            .catch((error: unknown) => {
+              if (isUniqueConstraintViolation(error)) {
+                throw new ApiError({
+                  status: 'ALREADY_EXISTS',
+                  reason: 'CRM_COMPANY_IDENTITY_EXISTS',
+                  domain: 'crm',
+                  message: 'A company with this NIP or KRS already exists.',
+                });
+              }
+              throw error;
+            });
           if (values.nip) {
             await runtime.fire(
               COMPANY_VAT_LIFECYCLE,
@@ -2154,16 +2848,29 @@ export default defineApiRoutes(async (app: Application) => {
         ['crmContacts', 'crmCompanies'],
       );
       const record = await database.transaction(async (tx) => {
-        const company = await tx
-          .repository('crmCompanies')
-          .withPolicy(policies.crmCompanies)
-          .findOne({ filter: { id: input.companyId } });
-        if (!company) throw denied(decision);
+        if (input.companyId) {
+          const company = await tx
+            .repository('crmCompanies')
+            .withPolicy(policies.crmCompanies)
+            .findOne({ filter: { id: input.companyId } });
+          if (!company) throw denied(decision);
+        }
+        const { companyId, ...person } = input;
         return tx
           .repository('crmContacts')
-          .withPolicy(policies.crmContacts)
+          .withPolicy(
+            allowServerGeneratedCreateFields(policies.crmContacts, [
+              'id',
+              'ownerId',
+            ]) as never,
+          )
           .createOne({
-            values: { ...input, id: randomUUID(), ownerId: actor.id },
+            values: {
+              ...person,
+              ...(companyId ? { companyId } : {}),
+              id: randomUUID(),
+              ownerId: actor.id,
+            },
           });
       });
       return c.json({ data: record });
@@ -2181,28 +2888,40 @@ export default defineApiRoutes(async (app: Application) => {
         c.get('authz'),
         'crm.opportunities',
         'create',
-        ['crmOpportunities', 'crmCompanies', 'crmContacts'],
+        [
+          'crmOpportunities',
+          'crmCompanies',
+          'crmContacts',
+          'crmClientRelationships',
+        ],
       );
       try {
         const record = await database.transaction(async (tx) => {
-          const company = await tx
-            .repository('crmCompanies')
-            .withPolicy(policies.crmCompanies)
-            .findOne({ filter: { id: input.companyId } });
-          if (!company) throw denied(decision);
+          let companyId = input.companyId;
+          if (companyId) {
+            const company = await tx
+              .repository('crmCompanies')
+              .withPolicy(policies.crmCompanies)
+              .findOne({ filter: { id: companyId } });
+            if (!company) throw denied(decision);
+          }
           if (input.contactId) {
             const contact = await tx
               .repository('crmContacts')
               .withPolicy(policies.crmContacts)
               .findOne({ filter: { id: input.contactId } });
-            if (!contact || contact.companyId !== input.companyId)
+            if (!contact) throw denied(decision);
+            const contactCompanyId =
+              (contact.companyId as string | null | undefined) ?? null;
+            if (companyId && contactCompanyId && contactCompanyId !== companyId)
               throw denied(decision);
+            companyId ??= contactCompanyId ?? undefined;
           }
-          return runtime.create(
+          const created = await runtime.create(
             'crmOpportunities',
             {
               id: randomUUID(),
-              companyId: input.companyId,
+              ...(companyId ? { companyId } : {}),
               ...(input.contactId ? { contactId: input.contactId } : {}),
               title: input.title,
               ...(input.amountCents === undefined
@@ -2216,6 +2935,18 @@ export default defineApiRoutes(async (app: Application) => {
             },
             { actor, transaction: tx },
           );
+          await createClientRelationship(
+            tx,
+            policies.crmClientRelationships,
+            actor.id,
+            {
+              opportunityId: String(created.record.id),
+              companyId: companyId ?? null,
+              contactId: input.contactId ?? null,
+              partyRole: 'client',
+            },
+          );
+          return created;
         });
         return c.json({ data: record });
       } catch (error) {
@@ -2235,7 +2966,7 @@ export default defineApiRoutes(async (app: Application) => {
         c.get('authz'),
         'crm.tasks',
         'create',
-        ['crmTasks', 'crmCompanies', 'crmOpportunities'],
+        ['crmTasks', 'crmCompanies', 'crmContacts', 'crmOpportunities'],
       );
       const record = await database.transaction(async (tx) => {
         if (input.companyId) {
@@ -2251,16 +2982,24 @@ export default defineApiRoutes(async (app: Application) => {
             .withPolicy(policies.crmOpportunities)
             .findOne({ filter: { id: input.opportunityId } });
           if (!opportunity) throw denied(decision);
-          if (input.companyId && opportunity.companyId !== input.companyId)
+          if (
+            input.companyId &&
+            opportunity.companyId &&
+            opportunity.companyId !== input.companyId
+          )
             throw denied(decision);
         }
         if (input.contactId) {
           const contact = await tx
             .repository('crmContacts')
-            .withPolicy(policies.crmContacts ?? policies.crmTasks)
+            .withPolicy(policies.crmContacts)
             .findOne({ filter: { id: input.contactId } });
           if (!contact) throw denied(decision);
-          if (input.companyId && contact.companyId !== input.companyId)
+          if (
+            input.companyId &&
+            contact.companyId &&
+            contact.companyId !== input.companyId
+          )
             throw denied(decision);
         }
         return tx
@@ -2565,13 +3304,14 @@ export default defineApiRoutes(async (app: Application) => {
           .findOne({ filter: { id } });
         if (!opportunity) throw denied(access.opportunity.decision);
         const companyId = relationId(opportunity.companyId);
-        if (!companyId) throw denied(access.opportunity.decision);
 
-        const company = await target
-          .repository('crmCompanies')
-          .withPolicy(access.tasks.policies.crmCompanies)
-          .findOne({ filter: { id: companyId } });
-        if (!company) throw denied(access.tasks.decision);
+        if (companyId) {
+          const company = await target
+            .repository('crmCompanies')
+            .withPolicy(access.tasks.policies.crmCompanies)
+            .findOne({ filter: { id: companyId } });
+          if (!company) throw denied(access.tasks.decision);
+        }
 
         return { opportunity, companyId };
       };
@@ -2614,7 +3354,7 @@ export default defineApiRoutes(async (app: Application) => {
                 status: 'open',
                 statusChangedAt: new Date(),
                 ownerId: actor.id,
-                companyId,
+                ...(companyId ? { companyId } : {}),
                 opportunityId: opportunity.id,
                 ...(opportunity.contactId
                   ? { contactId: opportunity.contactId }
@@ -3069,6 +3809,36 @@ export default defineApiRoutes(async (app: Application) => {
     authorization.database.authorizeRepository({
       repository: 'crmTasks',
       resource: taskResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+  );
+  router.use(
+    '/crmClientRelationships/*',
+    bodyLimit({ maxSize: 32 * 1024 }),
+    authorization.database.authorizeRepository({
+      repository: 'crmClientRelationships',
+      resource: clientRelationshipResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+  );
+  router.use(
+    '/crmMatters/*',
+    bodyLimit({ maxSize: 32 * 1024 }),
+    authorization.database.authorizeRepository({
+      repository: 'crmMatters',
+      resource: matterResource.reference(),
       actions: {
         findMany: 'view',
         findOne: 'view',

@@ -57,10 +57,13 @@ describe('app client routes', () => {
     }
   });
 
-  it('keeps opportunity preview and Leads Inbox child routes together', () => {
+  it('keeps the opportunity preview and the leads workspace child routes', () => {
     const paths = pagePaths(resolveRoutes().routes);
     expect(paths).toContain('/crm/opportunities/:id/drawer');
-    expect(paths).toContain('/crm/opportunities/leads');
+    expect(paths).toContain('/crm/leads');
+    expect(paths).toContain('/crm/leads/:leadId');
+    expect(paths).toContain('/crm/inbox');
+    expect(paths).toContain('/crm/matters');
   });
 
   it('pins the page authorization of every signed-in page', () => {
@@ -73,16 +76,18 @@ describe('app client routes', () => {
     // The landing page opted out of page authorization, so they are reachable by every signed-in user.
     expect(pageAuthorizations(resolved.routes)).toEqual([
       { name: 'home', authorizedAs: null },
+      { name: 'crmInbox', authorizedAs: null },
+      { name: 'crmLeads', authorizedAs: null },
+      { name: 'crmLeadCreate', authorizedAs: null },
+      { name: 'crmLeadDetail', authorizedAs: null },
+      { name: 'crmLeadLabels', authorizedAs: null },
+      { name: 'crmLeadTaskCreate', authorizedAs: null },
+      { name: 'crmLeadTaskLink', authorizedAs: null },
       { name: 'crmCompanies', authorizedAs: null },
       { name: 'crmContacts', authorizedAs: null },
+      { name: 'crmMatters', authorizedAs: null },
       { name: 'crmOpportunities', authorizedAs: null },
       { name: 'crmOpportunityPreview', authorizedAs: null },
-      { name: 'crmOpportunitiesLeads', authorizedAs: null },
-      { name: 'crmOpportunityLeadCreate', authorizedAs: null },
-      { name: 'crmOpportunityLeadDetail', authorizedAs: null },
-      { name: 'crmOpportunityLeadLabels', authorizedAs: null },
-      { name: 'crmOpportunityLeadTaskCreate', authorizedAs: null },
-      { name: 'crmOpportunityLeadTaskLink', authorizedAs: null },
       { name: 'crmTasks', authorizedAs: 'crm.tasks' },
       { name: 'crmTaskTimeEntry', authorizedAs: null },
       { name: 'crmLegalDeadlines', authorizedAs: null },
@@ -122,8 +127,14 @@ describe('app client routes', () => {
       },
       // Reading anyone's permissions is for an unrestricted role only.
       { name: 'settingsPermissionCheck', authorizedAs: 'unrestricted' },
-      { name: 'workflowDefinitions', authorizedAs: 'settings:workflow-management' },
-      { name: 'workflowExecutions', authorizedAs: 'settings:workflow-management' },
+      {
+        name: 'workflowDefinitions',
+        authorizedAs: 'settings:workflow-management',
+      },
+      {
+        name: 'workflowExecutions',
+        authorizedAs: 'settings:workflow-management',
+      },
       { name: 'databaseExplorer', authorizedAs: 'database-explorer' },
       // Personal settings belong to whoever is signed in, so they stay out of page authorization.
       { name: 'personalSettingsHome', authorizedAs: null },
