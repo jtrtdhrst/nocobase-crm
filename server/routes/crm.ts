@@ -81,6 +81,14 @@ const companyFields = [
   'vatStatus',
   'workingAddress',
   'residenceAddress',
+  'legalName',
+  'tradingName',
+  'businessStatus',
+  'businessStartDate',
+  'businessEndDate',
+  'primaryPkdCode',
+  'pkdCodes',
+  'activityAddresses',
   'vatLookupStatus',
   'vatLookupStatusChangedAt',
   'vatLookupDate',
@@ -102,6 +110,12 @@ const companyWriteFields = [
   'vatStatus',
   'workingAddress',
   'residenceAddress',
+  'legalName',
+  'tradingName',
+  'businessStatus',
+  'businessStartDate',
+  'businessEndDate',
+  'primaryPkdCode',
 ];
 const contactFields = [
   'id',
@@ -285,6 +299,12 @@ const companyCreateSchema = z
     vatStatus: z.string().max(32).optional(),
     workingAddress: z.string().max(500).optional(),
     residenceAddress: z.string().max(500).optional(),
+    legalName: z.string().trim().max(255).optional(),
+    tradingName: z.string().trim().max(255).optional(),
+    businessStatus: z.string().trim().max(32).optional(),
+    businessStartDate: z.iso.date().optional(),
+    businessEndDate: z.iso.date().optional(),
+    primaryPkdCode: z.string().trim().max(16).optional(),
   })
   .superRefine((input, context) => {
     if (input.nip && !isValidPolishNip(input.nip)) {
@@ -312,6 +332,12 @@ const companyUpdateSchema = z
         vatStatus: z.string().max(32).nullable().optional(),
         workingAddress: z.string().max(500).nullable().optional(),
         residenceAddress: z.string().max(500).nullable().optional(),
+        legalName: z.string().trim().max(255).nullable().optional(),
+        tradingName: z.string().trim().max(255).nullable().optional(),
+        businessStatus: z.string().trim().max(32).nullable().optional(),
+        businessStartDate: z.iso.date().nullable().optional(),
+        businessEndDate: z.iso.date().nullable().optional(),
+        primaryPkdCode: z.string().trim().max(16).nullable().optional(),
       })
       .refine((values) => Object.keys(values).length > 0),
   })
