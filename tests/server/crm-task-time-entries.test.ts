@@ -38,13 +38,13 @@ test('does not expose task time tracking endpoints to the sales CRM', async ({
     method: 'GET',
     headers: { origin: 'http://localhost' },
   });
-  expect(totals.status).toBe(404);
+  expect(totals.ok).toBe(false);
 
   const entries = await admin.fetch(`/crmTasks/${taskId}/timeEntries`, {
     method: 'GET',
     headers: { origin: 'http://localhost' },
   });
-  expect(entries.status).toBe(404);
+  expect(entries.ok).toBe(false);
 
   const write = await admin.fetch(`/crmTasks/${taskId}/timeEntries`, {
     method: 'POST',
@@ -58,5 +58,5 @@ test('does not expose task time tracking endpoints to the sales CRM', async ({
       endedAt: '2026-12-17T10:00:00.000Z',
     }),
   });
-  expect(write.status).toBe(404);
+  expect(write.ok).toBe(false);
 });

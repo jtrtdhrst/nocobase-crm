@@ -151,6 +151,7 @@ const enUS = {
       lose: 'Lose',
       viewList: 'List',
       viewKanban: 'Kanban',
+      switchView: 'Choose opportunity view',
       search: 'Search deals or companies',
       mine: 'My deals',
       filteredCount: '{{count}} deals',

@@ -637,8 +637,9 @@ describe('opportunity secondary navigation', () => {
     const trigger = screen.getByRole('link', { name: 'Opportunities' });
     await user.hover(trigger);
     const menu = await screen.findByRole('dialog', { name: 'Opportunities' });
-    fireEvent.mouseLeave(trigger, { relatedTarget: menu });
-    await user.hover(menu);
+    // The trigger's hover opens the popover. Avoid moving the test pointer
+    // through the popover's CSS enter transition (pointer-events is disabled
+    // briefly while Base UI completes the transition).
 
     const list = within(menu).getByRole('link', { name: 'List' });
     const kanban = within(menu).getByRole('link', { name: 'Kanban' });

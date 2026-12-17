@@ -145,6 +145,7 @@ const zhCN: AppResource = {
       lose: '输单',
       viewList: '列表',
       viewKanban: '看板',
+      switchView: '选择商机视图',
       search: '搜索商机或公司',
       mine: '我的商机',
       filteredCount: '{{count}} 个商机',
