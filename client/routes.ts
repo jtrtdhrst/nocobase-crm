@@ -167,7 +167,10 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
       },
       {
         auth: 'required',
-        authz: 'skip',
+        authz: {
+          resource: { type: 'settings', id: 'crmContactPrivateData.access' },
+          action: 'read',
+        },
         componentLoader: () => import('./pages/crm/private-data.js'),
         name: 'crmPrivateData',
         navigation: { title: 'navigation.crmPrivateData', icon: ShieldCheck },
