@@ -620,6 +620,34 @@ describe('collapsed navigation', () => {
   );
 });
 
+
+describe('opportunity secondary navigation', () => {
+  it('reveals List and Kanban on hover and links each view to its URL state', async () => {
+    const user = userEvent.setup();
+    const opportunities = {
+      ...page('crmOpportunities'),
+      path: '/crm/opportunities',
+      navigation: { title: 'Opportunities' },
+    };
+    render(
+      shell([{ route: opportunities, children: [] }], routeKey(opportunities)),
+      { wrapper: I18n },
+    );
+
+    const trigger = screen.getByRole('link', { name: 'Opportunities' });
+    await user.hover(trigger);
+    const menu = await screen.findByRole('dialog', { name: 'Opportunities' });
+    fireEvent.mouseLeave(trigger, { relatedTarget: menu });
+    await user.hover(menu);
+
+    const list = within(menu).getByRole('link', { name: 'List' });
+    const kanban = within(menu).getByRole('link', { name: 'Kanban' });
+    expect(list).toHaveAttribute('href', '/crm/opportunities?view=list');
+    expect(kanban).toHaveAttribute('href', '/crm/opportunities?view=kanban');
+    expect(kanban).toHaveAttribute('aria-current', 'page');
+  });
+});
+
 describe('sidebar shell', () => {
   it('collapses from the header toggle into the shared preference', async () => {
     const user = userEvent.setup();

@@ -357,6 +357,7 @@ const zhCN: AppResource = {
       viewList: '列表',
       viewKanban: '看板',
       kanbanEmpty: '该状态下暂无任务',
+      timeEntries: '历史工时记录',
       trackedTime: '已记录时间',
       statusUpdateFailed: '任务状态更新失败。',
       addTime: '记录时间',

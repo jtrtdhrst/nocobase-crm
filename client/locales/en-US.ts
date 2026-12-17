@@ -376,6 +376,7 @@ const enUS = {
       viewList: 'List',
       viewKanban: 'Kanban',
       kanbanEmpty: 'No tasks in this status',
+      timeEntries: 'Historical time entries',
       trackedTime: 'Tracked time',
       statusUpdateFailed: 'Task status could not be updated.',
       addTime: 'Add time',
