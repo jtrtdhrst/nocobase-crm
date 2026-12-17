@@ -43,6 +43,25 @@ const DEFAULTS: ReadonlyArray<readonly [string, string, string]> = [
   ['crmTasks', 'leadId', 'ALLOW'],
   ['crmTasks', 'subject', 'REDACT'],
   ['crmTasks', 'description', 'REDACT'],
+  // These fields describe company operations, not named natural persons.
+  // PII patterns inside the free text are still redacted by sanitize.ts.
+  ['crmCompanyBusinessContext', 'id', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'companyId', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'businessGoals', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'businessProblems', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'purchasingNeeds', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'currentSolutions', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'competitors', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'budgetRange', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'purchaseCriteria', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'decisionStructure', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'objections', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'negotiationHistory', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'commercialTerms', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'contractTerms', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'relationshipHistory', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'nextStep', 'ALLOW'],
+  ['crmCompanyBusinessContext', 'nextContactDate', 'ALLOW'],
 ];
 
 const seed: SeedDefinition = defineSeed({
@@ -51,15 +70,20 @@ const seed: SeedDefinition = defineSeed({
   async run({ query }) {
     const existing = await query
       .selectFrom('aiPrivacyPolicies')
-      .select('id')
-      .limit(1)
+      .select(['collection', 'field'])
       .execute();
-    if (existing.length > 0) return;
+    const known = new Set(
+      existing.map((row) => `${row.collection}.${row.field}`),
+    );
+    const missing = DEFAULTS.filter(
+      ([collection, field]) => !known.has(`${collection}.${field}`),
+    );
+    if (missing.length === 0) return;
     const now = new Date();
     await query
       .insertInto('aiPrivacyPolicies')
       .values(
-        DEFAULTS.map(([collection, field, action]) => ({
+        missing.map(([collection, field, action]) => ({
           collection,
           field,
           action,
