@@ -42,7 +42,7 @@ const BusinessContextInput = z.strictObject({
   warunkiUmowy: z.string().max(8000).default(''),
   historiaRelacji: z.string().max(8000).default(''),
   nastepnyKrok: z.string().max(2000).default(''),
-  dataNastepnegoKontaktu: z.string().max(10).default(''),
+  dataNastepnegoKontaktu: z.union([z.iso.date(), z.literal('')]).default(''),
 });
 
 const EMPTY_CONTEXT = {
