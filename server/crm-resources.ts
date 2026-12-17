@@ -393,6 +393,49 @@ export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
     ),
 );
 
+const matterFields = [
+  'id',
+  'matterNumber',
+  'title',
+  'description',
+  'status',
+  'clientCompanyId',
+  'clientContactId',
+  'leadId',
+  'opportunityId',
+  'ownerId',
+  'openedAt',
+  'closedAt',
+] as const;
+
+const matterData = defineDatabasePermission((p) =>
+  p
+    .collection('crmMatters')
+    .read(matterFields)
+    .create([
+      'matterNumber',
+      'title',
+      'description',
+      'status',
+      'clientCompanyId',
+      'clientContactId',
+      'leadId',
+      'opportunityId',
+    ])
+    .update([
+      'matterNumber',
+      'title',
+      'description',
+      'status',
+      'clientCompanyId',
+      'clientContactId',
+      'leadId',
+      'opportunityId',
+      'closedAt',
+    ])
+    .delete(),
+);
+
 export const leadResource = defineCompositeResource('crm.leads', (resource) =>
   resource
     .title('Leads')
@@ -430,6 +473,14 @@ export const leadResource = defineCompositeResource('crm.leads', (resource) =>
         .title('Link task')
         .grant('leads', leadData)
         .grant('tasks', taskPickerData),
+    )
+    .action('linkMatter', (action) =>
+      action
+        .title('Link matter')
+        .grant('leads', leadData)
+        .grant('matters', matterData)
+        .grant('companies', companyPickerData)
+        .grant('contacts', contactPickerData),
     ),
 );
 
@@ -455,5 +506,30 @@ export const clientRelationshipResource = defineCompositeResource(
       )
       .action('delete', (action) =>
         action.title('Delete').grant('clientRelationships', relationshipData),
+      ),
+);
+
+export const matterResource = defineCompositeResource(
+  'crm.matters',
+  (resource) =>
+    resource
+      .title('Legal matters')
+      .action('view', (action) =>
+        action.title('View').grant('matters', matterData),
+      )
+      .action('create', (action) =>
+        action
+          .title('Create')
+          .grant('matters', matterData)
+          .grant('companies', companyPickerData)
+          .grant('contacts', contactPickerData)
+          .grant('leads', leadPickerData)
+          .grant('opportunities', opportunityPickerData),
+      )
+      .action('edit', (action) =>
+        action.title('Edit').grant('matters', matterData),
+      )
+      .action('delete', (action) =>
+        action.title('Delete').grant('matters', matterData),
       ),
 );

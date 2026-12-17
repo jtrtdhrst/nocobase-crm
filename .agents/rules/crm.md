@@ -10,9 +10,10 @@ never duplicate a company to represent a person.
   private person client; a contact with one is that organization's person.
 - `crmOpportunities.companyId` is nullable. An opportunity needs a company,
   a contact, or both — never neither.
-- `crmCompanies` carries optional Polish identifiers: `nip` and `krs` are
-  unique, `regon` is indexed, `legalForm` is free text. Identifiers are
-  stored as digits only.
+- `crmCompanies` carries optional Polish identifiers: `nip` is unique, `krs`
+  and `regon` are indexed, `legalForm` is free text. Identifiers are stored
+  as digits only. KRS is not unique because the VAT registry can report a
+  KRS that another company row already holds.
 - `crmClientRelationships` is the unified party model: one row links a lead
   or an opportunity to a contact and/or company with a `partyRole` of
   `client`, `other_party`, or `representative`. Lead create/update and

@@ -18,12 +18,18 @@ import { Link } from 'react-router';
 import { StatusBadge } from '#components/status-badge';
 import { announceDataChange } from '#hooks/use-data-changes';
 import {
+  createMatter,
   getCrmLeadTasks,
+  getLeadMatters,
+  linkMatterToLead,
   convertCrmLead,
   rejectCrmLead,
+  useCrmRows,
   type CrmLead,
+  type CrmMatter,
   type CrmTask,
 } from './model.js';
+import { CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
 import type {
   LeadDetailOutletContext,
   LeadsInboxOutletContext,
@@ -71,6 +77,23 @@ export default function CrmLeadDetailPage(): ReactElement {
     resource: { type: 'composite', id: 'crm.opportunities' },
     action: 'create',
   });
+  const { can: canLinkMatter } = useCan({
+    resource: { type: 'composite', id: 'crm.leads' },
+    action: 'linkMatter',
+  });
+  const [matters, setMatters] = useState<readonly CrmMatter[]>([]);
+  const [mattersLoading, setMattersLoading] = useState(true);
+  const [mattersError, setMattersError] = useState(false);
+  const [matterDialog, setMatterDialog] = useState<'create' | 'link' | null>(
+    null,
+  );
+  const [matterForm, setMatterForm] = useState({
+    title: '',
+    matterNumber: '',
+    description: '',
+  });
+  const [linkMatterId, setLinkMatterId] = useState('');
+  const allMatters = useCrmRows<CrmMatter>('crmMatters');
   const userId = session?.user.id ? String(session.user.id) : '';
   const conversion = useSubmission({
     scope: `${userId || 'signed-in-user'}:crm.leads:convert:${leadId ?? 'missing'}`,
@@ -109,6 +132,39 @@ export default function CrmLeadDetailPage(): ReactElement {
     };
   }, [context.api, leadId, viewRelatedPermission.can]);
 
+  const refreshMatters = useCallback(async (): Promise<void> => {
+    if (!leadId) return;
+    try {
+      setMatters(await getLeadMatters(context.api, leadId));
+      setMattersError(false);
+    } catch {
+      setMattersError(true);
+    } finally {
+      setMattersLoading(false);
+    }
+  }, [context.api, leadId]);
+
+  useEffect(() => {
+    if (!canLinkMatter || !leadId) return;
+    let active = true;
+    void getLeadMatters(context.api, leadId).then(
+      (result) => {
+        if (!active) return;
+        setMatters(result);
+        setMattersError(false);
+        setMattersLoading(false);
+      },
+      () => {
+        if (!active) return;
+        setMattersError(true);
+        setMattersLoading(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [canLinkMatter, context.api, leadId]);
+
   const convert = async (): Promise<void> => {
     if (!lead) return;
     try {
@@ -123,10 +179,7 @@ export default function CrmLeadDetailPage(): ReactElement {
       announceDataChange({
         scopes: ['crmLeads', 'crmOpportunities'],
       });
-      await Promise.all([
-        context.refreshLeads(),
-        context.refreshOpportunities(),
-      ]);
+      await Promise.all([context.refreshLeads()]);
       toaster.show({
         type: 'success',
         title: t('crm.leads.conversionCreated'),
@@ -153,6 +206,50 @@ export default function CrmLeadDetailPage(): ReactElement {
       toaster.show({ type: 'error', title: t('crm.leads.rejectionFailed') });
     } finally {
       setRejecting(false);
+    }
+  };
+
+  const submitMatter = async (): Promise<void> => {
+    if (!lead || !matterForm.title.trim()) return;
+    try {
+      await createMatter(
+        context.api,
+        {
+          title: matterForm.title,
+          matterNumber: matterForm.matterNumber || undefined,
+          description: matterForm.description || undefined,
+          leadId: lead.id,
+          clientCompanyId: lead.companyId ?? undefined,
+          clientContactId: lead.contactId ?? undefined,
+        },
+        `${Date.now()}.${createUuid()}`,
+        new AbortController().signal,
+      );
+      setMatterDialog(null);
+      setMatterForm({ title: '', matterNumber: '', description: '' });
+      await Promise.all([refreshMatters(), allMatters.reload()]);
+      toaster.show({ type: 'success', title: t('crm.matters.created') });
+    } catch {
+      toaster.show({ type: 'error', title: t('crm.matters.saveFailed') });
+    }
+  };
+
+  const linkMatter = async (): Promise<void> => {
+    if (!lead || !linkMatterId) return;
+    try {
+      await linkMatterToLead(
+        context.api,
+        lead.id,
+        linkMatterId,
+        `${Date.now()}.${createUuid()}`,
+        new AbortController().signal,
+      );
+      setMatterDialog(null);
+      setLinkMatterId('');
+      await refreshMatters();
+      toaster.show({ type: 'success', title: t('crm.matters.linked') });
+    } catch {
+      toaster.show({ type: 'error', title: t('crm.matters.saveFailed') });
     }
   };
 
@@ -184,6 +281,13 @@ export default function CrmLeadDetailPage(): ReactElement {
         refreshTasks,
       }
     : null;
+
+  const linkOptions = allMatters.rows
+    .filter((matter) => matter.leadId !== (lead?.id ?? ''))
+    .map((matter) => ({
+      value: matter.id,
+      label: `${matter.matterNumber} · ${matter.title}`,
+    }));
 
   return (
     <RouteDrawer
@@ -454,6 +558,77 @@ export default function CrmLeadDetailPage(): ReactElement {
               )}
             </section>
           ) : null}
+          {canLinkMatter ? (
+            <section
+              aria-labelledby='lead-matters-heading'
+              className='grid gap-3'
+            >
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <h3 id='lead-matters-heading' className='font-medium'>
+                  {t('crm.matters.leadTitle')}
+                </h3>
+                <div className='flex flex-wrap gap-2'>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    onClick={() => setMatterDialog('create')}
+                  >
+                    {t('crm.matters.createFromLead')}
+                  </Button>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    onClick={() => setMatterDialog('link')}
+                  >
+                    {t('crm.matters.link')}
+                  </Button>
+                </div>
+              </div>
+              {mattersLoading ? (
+                <p className='text-sm text-muted-foreground' role='status'>
+                  {t('status.loading')}
+                </p>
+              ) : mattersError ? (
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <p className='text-sm text-destructive' role='alert'>
+                    {t('crm.matters.loadFailed')}
+                  </p>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    onClick={() => void refreshMatters()}
+                  >
+                    {t('crm.leads.retry')}
+                  </Button>
+                </div>
+              ) : matters.length === 0 ? (
+                <p className='text-sm text-muted-foreground'>
+                  {t('crm.matters.noMatters')}
+                </p>
+              ) : (
+                <ul className='grid gap-2'>
+                  {matters.map((matter) => (
+                    <li
+                      key={matter.id}
+                      className='flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border p-3'
+                    >
+                      <span
+                        className='min-w-0 flex-1 truncate'
+                        title={matter.title}
+                      >
+                        {matter.matterNumber} · {matter.title}
+                      </span>
+                      <StatusBadge
+                        tone={matter.status === 'closed' ? 'success' : 'info'}
+                      >
+                        {t(`crm.matters.statuses.${matter.status}`)}
+                      </StatusBadge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
           {lead.convertedOpportunityId ? (
             <p className='text-sm text-muted-foreground'>
               {t('crm.leads.convertedDescription')}
@@ -465,6 +640,64 @@ export default function CrmLeadDetailPage(): ReactElement {
           ) : null}
         </div>
       )}
+      <CrmFormDialog
+        open={matterDialog === 'create'}
+        onOpenChange={(next) => {
+          if (!next) setMatterDialog(null);
+        }}
+        title={t('crm.matters.createFromLead')}
+        onSubmit={submitMatter}
+      >
+        <CrmTextField
+          label={t('crm.matters.matterTitle')}
+          name='lead-matter-title'
+          required
+          value={matterForm.title}
+          onChange={(value) =>
+            setMatterForm((current) => ({ ...current, title: value }))
+          }
+        />
+        <CrmTextField
+          label={t('crm.matters.number')}
+          name='lead-matter-number'
+          value={matterForm.matterNumber}
+          onChange={(value) =>
+            setMatterForm((current) => ({ ...current, matterNumber: value }))
+          }
+        />
+        <CrmTextField
+          label={t('crm.matters.description')}
+          name='lead-matter-description'
+          value={matterForm.description}
+          onChange={(value) =>
+            setMatterForm((current) => ({ ...current, description: value }))
+          }
+        />
+      </CrmFormDialog>
+      <CrmFormDialog
+        open={matterDialog === 'link'}
+        onOpenChange={(next) => {
+          if (!next) setMatterDialog(null);
+        }}
+        title={t('crm.matters.link')}
+        submitLabel={t('crm.matters.link')}
+        onSubmit={linkMatter}
+      >
+        {linkOptions.length ? (
+          <CrmSelectField
+            label={t('crm.matters.existing')}
+            name='lead-link-matter'
+            required
+            value={linkMatterId}
+            onChange={setLinkMatterId}
+            options={linkOptions}
+          />
+        ) : (
+          <p className='text-sm text-muted-foreground'>
+            {t('crm.matters.nothingToLink')}
+          </p>
+        )}
+      </CrmFormDialog>
       {detailContext ? <Outlet context={detailContext} /> : null}
     </RouteDrawer>
   );

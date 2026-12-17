@@ -23,15 +23,13 @@ import {
   companyResource,
   contactResource,
   leadResource,
+  matterResource,
   opportunityResource,
   taskResource,
 } from '../crm-resources.js';
 import { companyVatLifecycle } from '../lifecycles/company-vat.js';
 import { opportunityLifecycle } from '../lifecycles/opportunity.js';
-import {
-  createVatRegistryService,
-  vatRegistryToken,
-} from './vat-registry.js';
+import { createVatRegistryService, vatRegistryToken } from './vat-registry.js';
 
 /** The single app-wide lifecycle runtime used by the CRM routes. */
 export const crmLifecycleRuntimeToken = createServiceToken<LifecycleRuntime>(
@@ -44,6 +42,7 @@ const COLLECTIONS = [
   { name: 'crmOpportunities', title: 'Opportunities' },
   { name: 'crmLeads', title: 'Leads' },
   { name: 'crmClientRelationships', title: 'Client relationships' },
+  { name: 'crmMatters', title: 'Legal matters' },
   { name: 'crmTasks', title: 'Tasks' },
   { name: 'crmTaskTimeEntries', title: 'Task time entries' },
 ] as const;
@@ -93,6 +92,14 @@ const AGENT_ACTIONS: readonly AgentActionOption[] = [
     description: { key: 'read CRM client relationship records', ns: '' },
     defaultOn: true,
   },
+  {
+    key: 'crm.matters/view',
+    group: 'crm.matters',
+    groupTitle: { key: 'CRM legal matters', ns: '' },
+    title: { key: 'view legal matters', ns: '' },
+    description: { key: 'read CRM legal matter records', ns: '' },
+    defaultOn: true,
+  },
 ];
 
 export default class CrmProvider extends ServiceProvider<Application> {
@@ -122,13 +129,15 @@ export default class CrmProvider extends ServiceProvider<Application> {
           name: 'Mail captured as lead',
           trigger: 'A Mail message is captured as a CRM lead.',
           recipients: 'The mailbox owner who captured the message.',
-          businessRule: 'A captured mail lead is ready for human qualification.',
+          businessRule:
+            'A captured mail lead is ready for human qualification.',
           locales: ['en-US'],
           languagePolicy: 'English',
           variables: [{ name: 'title', description: 'Lead subject' }],
           channels: { 'in-app': 'required' },
           content: ({ data }) => {
-            const title = typeof data.title === 'string' ? data.title : 'Untitled';
+            const title =
+              typeof data.title === 'string' ? data.title : 'Untitled';
             return {
               title: 'Review new lead',
               body: `Mail captured: ${title}`,
@@ -151,6 +160,7 @@ export default class CrmProvider extends ServiceProvider<Application> {
       authz.compositeResources.define(taskResource),
       authz.compositeResources.define(leadResource),
       authz.compositeResources.define(clientRelationshipResource),
+      authz.compositeResources.define(matterResource),
     ];
 
     authz.ui.sections.add({ name: 'crm', title: 'CRM', parent: 'business' });
@@ -190,7 +200,9 @@ export default class CrmProvider extends ServiceProvider<Application> {
       this.app.container
         .resolve(loggingToken)
         .getLogger('lifecycle')
-        .warn('Lifecycle effects are idle because their collections are not installed.');
+        .warn(
+          'Lifecycle effects are idle because their collections are not installed.',
+        );
       return;
     }
     await this.lifecycleJobs().start(this.lifecycleRuntime());

@@ -142,6 +142,25 @@ export interface CrmTaskTimeTotal {
   readonly totalSeconds: number;
 }
 
+export interface CrmMatter {
+  readonly id: string;
+  readonly matterNumber: string;
+  readonly title: string;
+  readonly description?: string | null;
+  readonly status: string;
+  readonly clientCompanyId?: string | null;
+  readonly clientContactId?: string | null;
+  readonly leadId?: string | null;
+  readonly opportunityId?: string | null;
+  readonly ownerId: string;
+  readonly openedAt: string;
+  readonly closedAt?: string | null;
+}
+
+export const MATTER_STATUSES = ['open', 'pending', 'closed'] as const;
+
+export type MatterStatus = (typeof MATTER_STATUSES)[number];
+
 export function parseDateOnly(
   value: string | null | undefined,
 ): Date | undefined {
@@ -179,6 +198,7 @@ export type CrmRepository =
   | 'crmContacts'
   | 'crmOpportunities'
   | 'crmLeads'
+  | 'crmMatters'
   | 'crmTasks'
   | 'crmClientRelationships';
 
@@ -435,6 +455,72 @@ export async function createCrmClientRelationship(
     throw new Error('The client relationship response was incomplete.');
   }
   return { id: data.id };
+}
+
+/** Lists the legal matters linked to one lead. */
+export async function getLeadMatters(
+  api: ApiClient,
+  leadId: string,
+): Promise<CrmMatter[]> {
+  const body = await api.request<unknown>({
+    path: `/crmLeads/${encodeURIComponent(leadId)}/matters`,
+    method: 'GET',
+  });
+  return unwrapRows<CrmMatter>(body);
+}
+
+/** Creates a legal matter, optionally linked to a client, lead or opportunity. */
+export async function createMatter(
+  api: ApiClient,
+  values: {
+    readonly matterNumber?: string;
+    readonly title: string;
+    readonly description?: string;
+    readonly status?: MatterStatus;
+    readonly clientCompanyId?: string;
+    readonly clientContactId?: string;
+    readonly leadId?: string;
+    readonly opportunityId?: string;
+  },
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<{ readonly id: string }> {
+  const body = await api.request<unknown>({
+    path: '/crmMatters/create',
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(values),
+    signal,
+  });
+  const data = (body as { data?: unknown } | null)?.data as
+    { id?: unknown } | undefined;
+  if (typeof data?.id !== 'string') {
+    throw new Error('The legal matter response was incomplete.');
+  }
+  return { id: data.id };
+}
+
+/** Links an existing legal matter to a lead and inherits its client when unset. */
+export async function linkMatterToLead(
+  api: ApiClient,
+  leadId: string,
+  matterId: string,
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<void> {
+  await api.request({
+    path: `/crmLeads/${encodeURIComponent(leadId)}/linkMatter`,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify({ matterId }),
+    signal,
+  });
 }
 
 /** Creates one record through the application's own create endpoint. Empty optional fields are omitted. */

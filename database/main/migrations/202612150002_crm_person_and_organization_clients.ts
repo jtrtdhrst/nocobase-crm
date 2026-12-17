@@ -62,7 +62,10 @@ const migration: MigrationDefinition = defineMigration({
       // uniqueness the client model needs.
       c.string('legalForm', { length: 128 }).nullable();
       c.unique('nip', { name: 'uq_crm_companies_nip' });
-      c.unique('krs', { name: 'uq_crm_companies_krs' });
+      // KRS stays indexed, not unique: the VAT registry can report a KRS that
+      // already belongs to another company row (branches, data corrections),
+      // and a unique constraint would make that enrichment fail.
+      c.index('krs', { name: 'ix_crm_companies_krs' });
       c.index('regon', { name: 'ix_crm_companies_regon' });
     });
     await withForeignKeysOff(ctx, async () => {
@@ -175,7 +178,7 @@ const migration: MigrationDefinition = defineMigration({
     });
     await builder.alterCollection('crmCompanies', (c) => {
       c.dropConstraint('uq_crm_companies_nip');
-      c.dropConstraint('uq_crm_companies_krs');
+      c.dropIndex('ix_crm_companies_krs');
       c.dropIndex('ix_crm_companies_regon');
     });
     await builder.alterCollection('crmCompanies', (c) => {

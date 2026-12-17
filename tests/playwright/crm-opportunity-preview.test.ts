@@ -336,6 +336,9 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await reloadedDrawer.getByRole('button', { name: 'Close' }).click();
   await expect(page).toHaveURL(new RegExp('/crm/opportunities/?$'));
   await expect(page.getByRole('dialog')).toBeHidden();
+  // Closing the drawer leaves the pointer over the header, where hover opens
+  // the account menu and would cover the tab bar; move it into the page.
+  await page.mouse.move(200, 400);
   // A reload resets the page to its default Kanban view and clears the search,
   // so re-open the list and narrow it again before checking the record link.
   await page.getByRole('tab', { name: 'List' }).click();

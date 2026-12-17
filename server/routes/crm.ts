@@ -47,6 +47,7 @@ import {
   companyResource,
   contactResource,
   leadResource,
+  matterResource,
   opportunityResource,
   taskResource,
 } from '../crm-resources.js';
@@ -166,6 +167,20 @@ const leadFields = [
   'requestedOutcome',
   'prospectStatus',
 ];
+const matterFields = [
+  'id',
+  'matterNumber',
+  'title',
+  'description',
+  'status',
+  'clientCompanyId',
+  'clientContactId',
+  'leadId',
+  'opportunityId',
+  'ownerId',
+  'openedAt',
+  'closedAt',
+];
 const relationshipFields = [
   'id',
   'leadId',
@@ -217,7 +232,11 @@ const undecidedLeadFilter = (leadId: string): FilterAst => ({
     logic: 'and',
     items: [
       { kind: 'condition', path: ['id'], operator: '$eq', value: leadId },
-      { kind: 'condition', path: ['convertedOpportunityId'], operator: '$empty' },
+      {
+        kind: 'condition',
+        path: ['convertedOpportunityId'],
+        operator: '$empty',
+      },
       { kind: 'condition', path: ['rejectedAt'], operator: '$empty' },
     ],
   },
@@ -251,54 +270,60 @@ const taskTimeEntryRecordSchema = z.object({
 
 // Polish identifiers are stored as digits only; spaces and dashes in a
 // formatted value are presentation, not identity.
-const companyCreateSchema = z.strictObject({
-  name: z.string().trim().min(1).max(255),
-  industry: z.string().max(128).optional(),
-  website: z.string().max(255).optional(),
-  phone: z.string().max(64).optional(),
-  email: z.string().email().max(255).optional(),
-  address: z.string().max(500).optional(),
-  nip: z.string().trim().max(32).optional(),
-  regon: z.string().max(20).optional(),
-  krs: z.string().max(20).optional(),
-  legalForm: z.string().trim().min(1).max(128).optional(),
-  vatStatus: z.string().max(32).optional(),
-  workingAddress: z.string().max(500).optional(),
-  residenceAddress: z.string().max(500).optional(),
-}).superRefine((input, context) => {
-  if (input.nip && !isValidPolishNip(input.nip)) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Enter a valid Polish NIP.',
-      path: ['nip'],
-    });
-  }
-});
-const companyUpdateSchema = z.strictObject({
-  values: z.strictObject({
-    name: z.string().trim().min(1).max(255).optional(),
+const companyCreateSchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(255),
     industry: z.string().max(128).optional(),
     website: z.string().max(255).optional(),
     phone: z.string().max(64).optional(),
     email: z.string().email().max(255).optional(),
     address: z.string().max(500).optional(),
-    nip: z.string().trim().max(32).nullable().optional(),
-    regon: z.string().max(20).nullable().optional(),
-    krs: z.string().max(20).nullable().optional(),
-    legalForm: z.string().trim().max(128).nullable().optional(),
-    vatStatus: z.string().max(32).nullable().optional(),
-    workingAddress: z.string().max(500).nullable().optional(),
-    residenceAddress: z.string().max(500).nullable().optional(),
-  }).refine((values) => Object.keys(values).length > 0),
-}).superRefine((input, context) => {
-  if (input.values.nip && !isValidPolishNip(input.values.nip)) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Enter a valid Polish NIP.',
-      path: ['values', 'nip'],
-    });
-  }
-});
+    nip: z.string().trim().max(32).optional(),
+    regon: z.string().max(20).optional(),
+    krs: z.string().max(20).optional(),
+    legalForm: z.string().trim().min(1).max(128).optional(),
+    vatStatus: z.string().max(32).optional(),
+    workingAddress: z.string().max(500).optional(),
+    residenceAddress: z.string().max(500).optional(),
+  })
+  .superRefine((input, context) => {
+    if (input.nip && !isValidPolishNip(input.nip)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Enter a valid Polish NIP.',
+        path: ['nip'],
+      });
+    }
+  });
+const companyUpdateSchema = z
+  .strictObject({
+    values: z
+      .strictObject({
+        name: z.string().trim().min(1).max(255).optional(),
+        industry: z.string().max(128).optional(),
+        website: z.string().max(255).optional(),
+        phone: z.string().max(64).optional(),
+        email: z.string().email().max(255).optional(),
+        address: z.string().max(500).optional(),
+        nip: z.string().trim().max(32).nullable().optional(),
+        regon: z.string().max(20).nullable().optional(),
+        krs: z.string().max(20).nullable().optional(),
+        legalForm: z.string().trim().max(128).nullable().optional(),
+        vatStatus: z.string().max(32).nullable().optional(),
+        workingAddress: z.string().max(500).nullable().optional(),
+        residenceAddress: z.string().max(500).nullable().optional(),
+      })
+      .refine((values) => Object.keys(values).length > 0),
+  })
+  .superRefine((input, context) => {
+    if (input.values.nip && !isValidPolishNip(input.values.nip)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Enter a valid Polish NIP.',
+        path: ['values', 'nip'],
+      });
+    }
+  });
 const companyLookupSchema = z
   .strictObject({
     nip: z.string().trim().min(1).max(32),
@@ -371,6 +396,20 @@ const clientRelationshipCreateSchema = z
   .refine((value) => Boolean(value.contactId || value.companyId), {
     message: 'Select a contact person or an organization.',
   });
+const MATTER_STATUSES = ['open', 'pending', 'closed'] as const;
+const matterCreateSchema = z.strictObject({
+  matterNumber: z.string().trim().min(1).max(64).optional(),
+  title: z.string().trim().min(1).max(255),
+  description: z.string().trim().max(5000).optional(),
+  status: z.enum(MATTER_STATUSES).default('open'),
+  clientCompanyId: z.string().min(1).max(64).optional(),
+  clientContactId: z.string().min(1).max(64).optional(),
+  leadId: z.string().min(1).max(64).optional(),
+  opportunityId: z.string().min(1).max(64).optional(),
+});
+const leadMatterLinkSchema = z.strictObject({
+  matterId: z.string().min(1).max(64),
+});
 const leadTaskLinkSchema = z.strictObject({
   taskId: z.string().min(1).max(64),
 });
@@ -555,7 +594,8 @@ function companyManualFields(
   for (const field of companyVatMappedFields()) {
     if (
       Object.hasOwn(values, field) &&
-      String((current[field] as string) ?? '') !== String((values[field] as string) ?? '')
+      String((current[field] as string) ?? '') !==
+        String((values[field] as string) ?? '')
     ) {
       fields.add(field);
     }
@@ -566,8 +606,7 @@ function companyManualFields(
 function vatRegistryApiError(error: unknown): unknown {
   if (!(error instanceof VatRegistryError)) return error;
   const status =
-    error.code === 'INVALID_NIP' ||
-    error.code.endsWith('_HTTP_400')
+    error.code === 'INVALID_NIP' || error.code.endsWith('_HTTP_400')
       ? 'INVALID_ARGUMENT'
       : error.code.endsWith('_HTTP_429')
         ? 'RESOURCE_EXHAUSTED'
@@ -720,6 +759,36 @@ export default defineApiRoutes(async (app: Application) => {
           deleteOne: {},
         },
       },
+      {
+        name: 'crmMatters',
+        collection: 'crmMatters',
+        policy: {
+          read: { scope: true, fields: matterFields },
+          update: {
+            scope: true,
+            fields: [
+              'matterNumber',
+              'title',
+              'description',
+              'status',
+              'clientCompanyId',
+              'clientContactId',
+              'leadId',
+              'opportunityId',
+              'closedAt',
+            ],
+          },
+          create: false,
+          delete: { scope: true },
+        },
+        actions: {
+          findMany: { maxLimit: 100 },
+          findOne: {},
+          count: {},
+          updateOne: {},
+          deleteOne: {},
+        },
+      },
     ],
   });
 
@@ -731,6 +800,7 @@ export default defineApiRoutes(async (app: Application) => {
     '/crmLeads/*',
     '/crmTasks/*',
     '/crmClientRelationships/*',
+    '/crmMatters/*',
   ]) {
     router.use(path, auth.required(), authorization.middleware());
   }
@@ -1092,7 +1162,10 @@ export default defineApiRoutes(async (app: Application) => {
   // mailbox owner can be captured, and the same message yields one CRM lead.
   router.post(
     '/crmLeads/captureMail',
-    info('crmCaptureMailLead', 'Capture an incoming Mail message as a CRM lead'),
+    info(
+      'crmCaptureMailLead',
+      'Capture an incoming Mail message as a CRM lead',
+    ),
     apiValidator('header', idempotencyHeaderSchema),
     apiValidator('json', mailLeadCaptureSchema),
     async (c) => {
@@ -1112,10 +1185,17 @@ export default defineApiRoutes(async (app: Application) => {
           message: 'No incoming mail message was found for this account.',
         });
       }
-      const folders = await mailService.listFolders(mailContext, input.accountId);
-      if (!folders.some((folder) =>
-        folder.type === 'inbox' && message.folderIds.includes(folder.providerFolderId)
-      )) {
+      const folders = await mailService.listFolders(
+        mailContext,
+        input.accountId,
+      );
+      if (
+        !folders.some(
+          (folder) =>
+            folder.type === 'inbox' &&
+            message.folderIds.includes(folder.providerFolderId),
+        )
+      ) {
         throw new ApiError({
           status: 'INVALID_ARGUMENT',
           reason: 'CRM_MAIL_NOT_IN_INBOX',
@@ -1124,10 +1204,16 @@ export default defineApiRoutes(async (app: Application) => {
         });
       }
       const sender = message.from.address.toLowerCase().trim().slice(0, 255);
-      const title = (message.subject.trim() || `Email from ${sender}`).slice(0, 255);
-      const authorizeCreate = () => requirePolicies(
-        c.get('authz'), 'crm.leads', 'create', ['crmLeads', 'crmCompanies', 'crmContacts']
+      const title = (message.subject.trim() || `Email from ${sender}`).slice(
+        0,
+        255,
       );
+      const authorizeCreate = () =>
+        requirePolicies(c.get('authz'), 'crm.leads', 'create', [
+          'crmLeads',
+          'crmCompanies',
+          'crmContacts',
+        ]);
       let run: { data: { id: string }; replayed: boolean };
       try {
         run = await executeIdempotentMutation<{ id: string }>({
@@ -1136,31 +1222,49 @@ export default defineApiRoutes(async (app: Application) => {
           principal: `${app.appName}:${actorId}`,
           operation: 'crm/leads/captureMail',
           input,
-          authorize: async () => { await authorizeCreate(); },
+          authorize: async () => {
+            await authorizeCreate();
+          },
           authorizeReplay: async (result) => {
             await authorizeCreate();
             const { decision, policies } = await requirePolicies(
-              c.get('authz'), 'crm.leads', 'view', ['crmLeads']
+              c.get('authz'),
+              'crm.leads',
+              'view',
+              ['crmLeads'],
             );
-            const lead = await connection.repository('crmLeads')
+            const lead = await connection
+              .repository('crmLeads')
               .withPolicy(policies.crmLeads)
               .findOne({ filter: { id: result.id, ownerId: actorId } });
             if (!lead) throw denied(decision);
           },
           execute: async (tx) => {
             const { policies } = await authorizeCreate();
-            const repository = tx.repository('crmLeads').withPolicy(policies.crmLeads);
-            const existing = await repository.findOne({ filter: {
-              ownerId: actorId,
-              sourceMailAccountId: input.accountId,
-              sourceMailMessageId: input.messageId,
-            } });
-            if (existing) return { id: databaseString(existing.id, 'crmLeads.id') };
-            const created = await tx.repository('crmLeads')
-              .withPolicy(allowServerGeneratedCreateFields(policies.crmLeads, [
-                'id', 'ownerId', 'sourceMailAccountId',
-                'sourceMailMessageId', 'sourceMailSender', 'sourceMailReceivedAt',
-              ]) as never)
+            const repository = tx
+              .repository('crmLeads')
+              .withPolicy(policies.crmLeads);
+            const existing = await repository.findOne({
+              filter: {
+                ownerId: actorId,
+                sourceMailAccountId: input.accountId,
+                sourceMailMessageId: input.messageId,
+              },
+            });
+            if (existing)
+              return { id: databaseString(existing.id, 'crmLeads.id') };
+            const created = await tx
+              .repository('crmLeads')
+              .withPolicy(
+                allowServerGeneratedCreateFields(policies.crmLeads, [
+                  'id',
+                  'ownerId',
+                  'sourceMailAccountId',
+                  'sourceMailMessageId',
+                  'sourceMailSender',
+                  'sourceMailReceivedAt',
+                ]) as never,
+              )
               .createOne({
                 values: {
                   id: randomUUID(),
@@ -1170,7 +1274,9 @@ export default defineApiRoutes(async (app: Application) => {
                   sourceMailAccountId: input.accountId,
                   sourceMailMessageId: input.messageId,
                   sourceMailSender: sender,
-                  ...(message.receivedAt ? { sourceMailReceivedAt: new Date(message.receivedAt) } : {}),
+                  ...(message.receivedAt
+                    ? { sourceMailReceivedAt: new Date(message.receivedAt) }
+                    : {}),
                 },
                 select: (select) => select.fields('id'),
               });
@@ -1182,15 +1288,21 @@ export default defineApiRoutes(async (app: Application) => {
         // A concurrent capture created the same Mail message first. The
         // failed insert rolled back, so return the existing lead.
         const { policies } = await requirePolicies(
-          c.get('authz'), 'crm.leads', 'view', ['crmLeads'],
+          c.get('authz'),
+          'crm.leads',
+          'view',
+          ['crmLeads'],
         );
-        const existing = await connection.repository('crmLeads')
+        const existing = await connection
+          .repository('crmLeads')
           .withPolicy(policies.crmLeads)
-          .findOne({ filter: {
-            ownerId: actorId,
-            sourceMailAccountId: input.accountId,
-            sourceMailMessageId: input.messageId,
-          } });
+          .findOne({
+            filter: {
+              ownerId: actorId,
+              sourceMailAccountId: input.accountId,
+              sourceMailMessageId: input.messageId,
+            },
+          });
         if (!existing) throw error;
         run = {
           data: { id: databaseString(existing.id, 'crmLeads.id') },
@@ -1205,7 +1317,7 @@ export default defineApiRoutes(async (app: Application) => {
         source: { type: 'crmLeads', referenceId: run.data.id },
         target: {
           type: 'route',
-          path: `/crm/opportunities/leads/${encodeURIComponent(run.data.id)}`,
+          path: `/crm/leads/${encodeURIComponent(run.data.id)}`,
         },
         idempotencyKey: `crm-mail-lead:${run.data.id}`,
       });
@@ -1576,6 +1688,268 @@ export default defineApiRoutes(async (app: Application) => {
     },
   );
 
+  router.get(
+    '/crmLeads/:id/matters',
+    info(
+      'crmLeadMatters',
+      'List legal matters linked to a CRM lead',
+      z.array(
+        z.object({
+          id: z.string(),
+          matterNumber: z.string(),
+          title: z.string(),
+          status: z.string(),
+          clientCompanyId: z.string().nullable().optional(),
+          clientContactId: z.string().nullable().optional(),
+          opportunityId: z.string().nullable().optional(),
+        }),
+      ),
+      'This endpoint lists matters for a signed-in employee; Agent reads use the scoped CRM repositories.',
+    ),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.leads',
+        'linkMatter',
+        ['crmLeads', 'crmMatters'],
+      );
+      const lead = await connection
+        .repository('crmLeads')
+        .withPolicy(policies.crmLeads)
+        .findOne({ filter: { id } });
+      if (!lead) throw denied(decision);
+      const matters = await connection
+        .repository('crmMatters')
+        .withPolicy(policies.crmMatters)
+        .findMany({ filter: { leadId: id }, limit: 100 });
+      return c.json({ data: matters });
+    },
+  );
+
+  router.post(
+    '/crmLeads/:id/linkMatter',
+    info(
+      'crmLinkMatterToLead',
+      'Link a legal matter to a CRM lead',
+      z.object({ leadId: z.string(), matterId: z.string() }),
+    ),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    apiValidator('header', idempotencyHeaderSchema),
+    apiValidator('json', leadMatterLinkSchema),
+    async (c) => {
+      const actorId = signedInId(c);
+      const { id: leadId } = c.req.valid('param');
+      const { matterId } = c.req.valid('json');
+      const authorize = () =>
+        requirePolicies(c.get('authz'), 'crm.leads', 'linkMatter', [
+          'crmLeads',
+          'crmMatters',
+        ]);
+      const run = await executeIdempotentMutation<{
+        leadId: string;
+        matterId: string;
+      }>({
+        connection,
+        key: c.req.valid('header')['idempotency-key'],
+        principal: `${app.appName}:${actorId}`,
+        operation: `crm/leads/${leadId}/matters/link`,
+        input: { leadId, matterId },
+        authorize: async () => {
+          await authorize();
+        },
+        authorizeReplay: async (result) => {
+          const { decision, policies } = await authorize();
+          const [lead, matter] = await Promise.all([
+            connection
+              .repository('crmLeads')
+              .withPolicy(policies.crmLeads)
+              .findOne({ filter: { id: result.leadId } }),
+            connection
+              .repository('crmMatters')
+              .withPolicy(policies.crmMatters)
+              .findOne({ filter: { id: result.matterId } }),
+          ]);
+          if (!lead || !matter || matter.leadId !== result.leadId) {
+            throw denied(decision);
+          }
+        },
+        execute: async (tx) => {
+          const { decision, policies } = await authorize();
+          const [lead, matter] = await Promise.all([
+            tx
+              .repository('crmLeads')
+              .withPolicy(policies.crmLeads)
+              .findOne({ filter: { id: leadId } }),
+            tx
+              .repository('crmMatters')
+              .withPolicy(policies.crmMatters)
+              .findOne({ filter: { id: matterId } }),
+          ]);
+          if (!lead) throw denied(decision);
+          if (!matter) throw denied(decision);
+          const values = {
+            leadId,
+            ...(matter.clientCompanyId || !lead.companyId
+              ? {}
+              : { clientCompanyId: lead.companyId }),
+            ...(matter.clientContactId || !lead.contactId
+              ? {}
+              : { clientContactId: lead.contactId }),
+          };
+          await tx
+            .repository('crmMatters')
+            .withPolicy(
+              allowServerGeneratedUpdateFields(policies.crmMatters, [
+                'leadId',
+                'clientCompanyId',
+                'clientContactId',
+              ]) as never,
+            )
+            .updateOne({ filter: { id: matterId }, values });
+          return { leadId, matterId };
+        },
+      });
+      c.header('Idempotency-Replayed', String(run.replayed));
+      return c.json({ data: run.data });
+    },
+  );
+
+  router.post(
+    '/crmMatters/create',
+    info(
+      'crmCreateMatter',
+      'Create a legal matter for a client, lead or opportunity',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator('header', idempotencyHeaderSchema),
+    apiValidator('json', matterCreateSchema),
+    async (c) => {
+      const actorId = signedInId(c);
+      const input = c.req.valid('json');
+      const authorizeCreate = () =>
+        requirePolicies(c.get('authz'), 'crm.matters', 'create', [
+          'crmMatters',
+          'crmCompanies',
+          'crmContacts',
+          'crmLeads',
+          'crmOpportunities',
+        ]);
+      const run = await executeIdempotentMutation<{ id: string }>({
+        connection,
+        key: c.req.valid('header')['idempotency-key'],
+        principal: `${app.appName}:${actorId}`,
+        operation: 'crm/matters/create',
+        input,
+        authorize: async () => {
+          await authorizeCreate();
+        },
+        authorizeReplay: async (result) => {
+          await authorizeCreate();
+          const { decision, policies } = await requirePolicies(
+            c.get('authz'),
+            'crm.matters',
+            'view',
+            ['crmMatters'],
+          );
+          const matter = await connection
+            .repository('crmMatters')
+            .withPolicy(policies.crmMatters)
+            .findOne({ filter: { id: result.id } });
+          if (!matter) throw denied(decision);
+        },
+        execute: async (tx) => {
+          const { decision, policies } = await authorizeCreate();
+          const related = async (
+            table: string,
+            id: string | undefined,
+            policy: unknown,
+          ): Promise<void> => {
+            if (!id) return;
+            const record = await tx
+              .repository(table)
+              .withPolicy(policy as never)
+              .findOne({ filter: { id } });
+            if (!record) throw denied(decision);
+          };
+          await related(
+            'crmCompanies',
+            input.clientCompanyId,
+            policies.crmCompanies,
+          );
+          await related(
+            'crmContacts',
+            input.clientContactId,
+            policies.crmContacts,
+          );
+          await related('crmLeads', input.leadId, policies.crmLeads);
+          await related(
+            'crmOpportunities',
+            input.opportunityId,
+            policies.crmOpportunities,
+          );
+          const id = randomUUID();
+          const matterNumber =
+            input.matterNumber ??
+            `M-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${id.slice(0, 8).toUpperCase()}`;
+          try {
+            await tx
+              .repository('crmMatters')
+              .withPolicy(
+                allowServerGeneratedCreateFields(policies.crmMatters, [
+                  'id',
+                  'ownerId',
+                  'openedAt',
+                  'closedAt',
+                ]) as never,
+              )
+              .createOne({
+                values: {
+                  id,
+                  matterNumber,
+                  title: input.title,
+                  ...(input.description
+                    ? { description: input.description }
+                    : {}),
+                  status: input.status,
+                  ...(input.status === 'closed'
+                    ? { closedAt: new Date() }
+                    : {}),
+                  ...(input.clientCompanyId
+                    ? { clientCompanyId: input.clientCompanyId }
+                    : {}),
+                  ...(input.clientContactId
+                    ? { clientContactId: input.clientContactId }
+                    : {}),
+                  ...(input.leadId ? { leadId: input.leadId } : {}),
+                  ...(input.opportunityId
+                    ? { opportunityId: input.opportunityId }
+                    : {}),
+                  ownerId: actorId,
+                  openedAt: new Date(),
+                },
+                select: (select) => select.fields('id'),
+              });
+          } catch (error) {
+            if (isUniqueConstraintViolation(error)) {
+              throw new ApiError({
+                status: 'ALREADY_EXISTS',
+                reason: 'CRM_MATTER_NUMBER_EXISTS',
+                domain: 'crm',
+                message: 'A legal matter with this number already exists.',
+              });
+            }
+            throw error;
+          }
+          return { id };
+        },
+      });
+      c.header('Idempotency-Replayed', String(run.replayed));
+      return c.json({ data: run.data });
+    },
+  );
+
   router.post(
     '/crmLeads/:id/convert',
     info('crmConvertLead', 'Convert a CRM lead into an opportunity'),
@@ -1737,7 +2111,10 @@ export default defineApiRoutes(async (app: Application) => {
           } catch (error) {
             // A concurrent decision won the conditional update; the error
             // below reports which one from a fresh read.
-            if (!(error instanceof RepositoryError && error.code === 'RECORD_NOT_FOUND')) {
+            if (!(
+              error instanceof RepositoryError &&
+              error.code === 'RECORD_NOT_FOUND'
+            )) {
               throw error;
             }
           }
@@ -1745,7 +2122,11 @@ export default defineApiRoutes(async (app: Application) => {
             .repository('crmLeads')
             .withPolicy(leadPolicies.crmLeads)
             .findOne({ filter: { id: leadId } });
-          if (!convertedLead || convertedLead.rejectedAt || convertedLead.convertedOpportunityId !== opportunityId) {
+          if (
+            !convertedLead ||
+            convertedLead.rejectedAt ||
+            convertedLead.convertedOpportunityId !== opportunityId
+          ) {
             if (convertedLead?.rejectedAt) {
               throw new ApiError({
                 status: 'INVALID_ARGUMENT',
@@ -1898,7 +2279,10 @@ export default defineApiRoutes(async (app: Application) => {
       // Resolve the policies before the transaction: authorization reads the
       // database and would otherwise wait for a second pooled connection.
       const { decision, policies } = await requirePolicies(
-        c.get('authz'), 'crm.leads', 'edit', ['crmLeads']
+        c.get('authz'),
+        'crm.leads',
+        'edit',
+        ['crmLeads'],
       );
       const data = await database.transaction(async (tx) => {
         const repository = tx
@@ -1925,7 +2309,10 @@ export default defineApiRoutes(async (app: Application) => {
         } catch (error) {
           // A concurrent decision won the conditional update; the checks
           // below report which one from a fresh read.
-          if (!(error instanceof RepositoryError && error.code === 'RECORD_NOT_FOUND')) {
+          if (!(
+            error instanceof RepositoryError &&
+            error.code === 'RECORD_NOT_FOUND'
+          )) {
             throw error;
           }
         }
@@ -1983,18 +2370,13 @@ export default defineApiRoutes(async (app: Application) => {
           });
         if (!company) throw denied(decision);
       } else {
-        await requirePolicies(
-          c.get('authz'),
-          'crm.companies',
-          'create',
-          ['crmCompanies'],
-        );
+        await requirePolicies(c.get('authz'), 'crm.companies', 'create', [
+          'crmCompanies',
+        ]);
       }
       try {
         return c.json({
-          data: companyLookupData(
-            await vatRegistry.lookup(normalizeNip(nip)),
-          ),
+          data: companyLookupData(await vatRegistry.lookup(normalizeNip(nip))),
         });
       } catch (error) {
         throw vatRegistryApiError(error);
@@ -2225,7 +2607,9 @@ export default defineApiRoutes(async (app: Application) => {
           });
           if (!current) throw denied(decision);
 
-          const previousNip = normalizeNip(String((current.nip as string) ?? ''));
+          const previousNip = normalizeNip(
+            String((current.nip as string) ?? ''),
+          );
           const normalizedNextNip =
             nextNip === undefined ? previousNip : normalizeNip(nextNip);
           const updateValues = {
@@ -2235,8 +2619,8 @@ export default defineApiRoutes(async (app: Application) => {
           const manualFields = companyManualFields(
             current,
             updateValues,
-            (current as Record<string, unknown>)
-              .vatLookupManualFields as string[] | undefined,
+            (current as Record<string, unknown>).vatLookupManualFields as
+              string[] | undefined,
           );
           await repository.updateOne({
             filter: { id },
@@ -2253,22 +2637,17 @@ export default defineApiRoutes(async (app: Application) => {
                 ...updateValues,
                 vatLookupManualFields: manualFields,
               };
-              await runtime.fire(
-                COMPANY_VAT_LIFECYCLE,
-                id,
-                'requestLookup',
-                {
-                  actor,
-                  manual: false,
-                  input: vatLookupInput(
-                    normalizedNextNip,
-                    nextRecord,
-                    manualFields,
-                  ),
-                  requestId: crypto.randomUUID(),
-                  transaction: tx,
-                },
-              );
+              await runtime.fire(COMPANY_VAT_LIFECYCLE, id, 'requestLookup', {
+                actor,
+                manual: false,
+                input: vatLookupInput(
+                  normalizedNextNip,
+                  nextRecord,
+                  manualFields,
+                ),
+                requestId: crypto.randomUUID(),
+                transaction: tx,
+              });
             } else {
               await runtime.fire(COMPANY_VAT_LIFECYCLE, id, 'clearNip', {
                 actor,
@@ -2334,12 +2713,9 @@ export default defineApiRoutes(async (app: Application) => {
         operation: `crm.companies.refreshVat:${id}`,
         input: { id },
         authorize: async () => {
-          await requirePolicies(
-            c.get('authz'),
-            'crm.companies',
-            'refreshVat',
-            ['crmCompanies'],
-          );
+          await requirePolicies(c.get('authz'), 'crm.companies', 'refreshVat', [
+            'crmCompanies',
+          ]);
         },
         authorizeReplay: async () => {
           const { decision, policies } = await requirePolicies(
@@ -2393,8 +2769,8 @@ export default defineApiRoutes(async (app: Application) => {
             input: vatLookupInput(
               nip,
               company,
-              (company as Record<string, unknown>)
-                .vatLookupManualFields as string[] | undefined,
+              (company as Record<string, unknown>).vatLookupManualFields as
+                string[] | undefined,
             ),
             requestId: crypto.randomUUID(),
             transaction: tx,
@@ -3177,6 +3553,21 @@ export default defineApiRoutes(async (app: Application) => {
     authorization.database.authorizeRepository({
       repository: 'crmClientRelationships',
       resource: clientRelationshipResource.reference(),
+      actions: {
+        findMany: 'view',
+        findOne: 'view',
+        count: 'view',
+        updateOne: 'edit',
+        deleteOne: 'delete',
+      },
+    }),
+  );
+  router.use(
+    '/crmMatters/*',
+    bodyLimit({ maxSize: 32 * 1024 }),
+    authorization.database.authorizeRepository({
+      repository: 'crmMatters',
+      resource: matterResource.reference(),
       actions: {
         findMany: 'view',
         findOne: 'view',

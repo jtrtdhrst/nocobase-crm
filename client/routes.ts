@@ -1,5 +1,13 @@
 import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
-import { Building2, Home, ListTodo, Target, Users } from 'lucide-react';
+import {
+  Building2,
+  Home,
+  Inbox,
+  ListTodo,
+  Scale,
+  Target,
+  Users,
+} from 'lucide-react';
 import personalSettingsRoutes from './pages/me/routes.js';
 import workflowSettingsRoutes from './pages/settings/workflows/routes.js';
 import settingsShellRoutes from './pages/settings/shell-routes.js';
@@ -57,22 +65,105 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     path: '/device',
   },
   {
+    // The review queue is the leads workspace filtered to leads that still
+    // need a human decision, so the two entries never show different data.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/inbox.js'),
+    name: 'crmInbox',
+    navigation: { title: 'navigation.crmInbox', icon: Inbox },
+    path: '/crm/inbox',
+  },
+  {
     // CRM pages. The CRM API endpoints enforce authorization on every request; page visibility follows the
     // signed-in session, like the home page.
     auth: 'required',
     authz: 'skip',
-    componentLoader: () => import('./pages/crm/companies.js'),
-    name: 'crmCompanies',
-    navigation: { title: 'navigation.crmCompanies', icon: Building2 },
-    path: '/crm/companies',
+    componentLoader: () => import('./pages/crm/leads-inbox.js'),
+    name: 'crmLeads',
+    navigation: { title: 'navigation.crmLeads', icon: Users },
+    path: '/crm/leads',
+    children: [
+      {
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/lead-create.js'),
+        name: 'crmLeadCreate',
+        path: 'new',
+        presentation: { kind: 'dialog', title: 'crm.leads.newTitle' },
+      },
+      {
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/lead-detail.js'),
+        name: 'crmLeadDetail',
+        path: ':leadId',
+        presentation: { kind: 'drawer', title: 'crm.leads.title' },
+        children: [
+          {
+            authz: 'skip',
+            componentLoader: () => import('./pages/crm/lead-labels.js'),
+            name: 'crmLeadLabels',
+            path: 'edit-labels',
+            presentation: {
+              kind: 'dialog',
+              title: 'crm.leads.editTitle',
+            },
+          },
+          {
+            authz: 'skip',
+            componentLoader: () => import('./pages/crm/lead-task-create.js'),
+            name: 'crmLeadTaskCreate',
+            path: 'create-task',
+            presentation: {
+              kind: 'dialog',
+              title: 'crm.leads.createTask',
+            },
+          },
+          {
+            authz: 'skip',
+            componentLoader: () => import('./pages/crm/lead-task-link.js'),
+            name: 'crmLeadTaskLink',
+            path: 'link-task',
+            presentation: {
+              kind: 'dialog',
+              title: 'crm.leads.linkTask',
+            },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    // One Clients entry gathering the organization and person directories.
+    // The group has no page of its own; each child keeps its own absolute path.
+    auth: 'required',
+    name: 'crmClients',
+    navigation: { title: 'navigation.crmClients', icon: Building2 },
+    children: [
+      {
+        auth: 'required',
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/companies.js'),
+        name: 'crmCompanies',
+        navigation: { title: 'navigation.crmCompanies', icon: Building2 },
+        path: '/crm/companies',
+      },
+      {
+        auth: 'required',
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/contacts.js'),
+        name: 'crmContacts',
+        navigation: { title: 'navigation.crmContacts', icon: Users },
+        path: '/crm/contacts',
+      },
+    ],
   },
   {
     auth: 'required',
     authz: 'skip',
-    componentLoader: () => import('./pages/crm/contacts.js'),
-    name: 'crmContacts',
-    navigation: { title: 'navigation.crmContacts', icon: Users },
-    path: '/crm/contacts',
+    componentLoader: () => import('./pages/crm/matters.js'),
+    name: 'crmMatters',
+    navigation: { title: 'navigation.crmMatters', icon: Scale },
+    path: '/crm/matters',
   },
   {
     auth: 'required',
@@ -93,61 +184,6 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
           kind: 'drawer',
           title: 'crm.opportunities.preview',
         },
-      },
-      {
-        authz: 'skip',
-        componentLoader: () => import('./pages/crm/leads-inbox.js'),
-        name: 'crmOpportunitiesLeads',
-        path: 'leads',
-        children: [
-          {
-            authz: 'skip',
-            componentLoader: () => import('./pages/crm/lead-create.js'),
-            name: 'crmOpportunityLeadCreate',
-            path: 'new',
-            presentation: { kind: 'dialog', title: 'crm.leads.newTitle' },
-          },
-          {
-            authz: 'skip',
-            componentLoader: () => import('./pages/crm/lead-detail.js'),
-            name: 'crmOpportunityLeadDetail',
-            path: ':leadId',
-            presentation: { kind: 'drawer', title: 'crm.leads.title' },
-            children: [
-              {
-                authz: 'skip',
-                componentLoader: () => import('./pages/crm/lead-labels.js'),
-                name: 'crmOpportunityLeadLabels',
-                path: 'edit-labels',
-                presentation: {
-                  kind: 'dialog',
-                  title: 'crm.leads.editTitle',
-                },
-              },
-              {
-                authz: 'skip',
-                componentLoader: () =>
-                  import('./pages/crm/lead-task-create.js'),
-                name: 'crmOpportunityLeadTaskCreate',
-                path: 'create-task',
-                presentation: {
-                  kind: 'dialog',
-                  title: 'crm.leads.createTask',
-                },
-              },
-              {
-                authz: 'skip',
-                componentLoader: () => import('./pages/crm/lead-task-link.js'),
-                name: 'crmOpportunityLeadTaskLink',
-                path: 'link-task',
-                presentation: {
-                  kind: 'dialog',
-                  title: 'crm.leads.linkTask',
-                },
-              },
-            ],
-          },
-        ],
       },
     ],
   },

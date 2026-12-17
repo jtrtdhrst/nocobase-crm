@@ -84,8 +84,8 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   const lastName = `Prospect ${suffix}`;
   await createContact(page, companyId, firstName, lastName);
 
-  await page.goto(new URL('crm/opportunities/leads', appRoot).toString());
-  await expect(page.getByRole('tab', { name: 'Leads Inbox' })).toBeVisible();
+  await page.goto(new URL('crm/leads', appRoot).toString());
+  await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Lead', exact: true }),
   ).toBeVisible();
@@ -142,9 +142,9 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await emptyLeadDrawer
     .getByRole('button', { name: 'Convert to opportunity' })
     .click();
-  await expect(emptyLeadDrawer.getByText('Converted')).toBeVisible();
+  await expect(emptyLeadDrawer.getByText('Converted').first()).toBeVisible();
 
-  await page.goto(new URL('crm/opportunities/leads', appRoot).toString());
+  await page.goto(new URL('crm/leads', appRoot).toString());
   await page.locator('#crm-leads-label-filter').click();
   await page.getByRole('option', { name: 'HOT LEAD', exact: true }).click();
   await expect(leadRow).toBeVisible();
@@ -181,9 +181,17 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await page.getByRole('button', { name: 'New task' }).click();
   await page.getByLabel('Subject').fill(existingTask);
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(page.getByText(existingTask)).toBeVisible();
+  // The task list pages, so confirm the record through the API instead of
+  // relying on the new task being on the first page.
+  const createdTasks = await postApi(page, 'crmTasks/findMany', {
+    filter: { subject: existingTask },
+  });
+  expect(createdTasks.ok()).toBe(true);
+  expect(
+    ((await createdTasks.json()) as { data: Array<{ subject: string }> }).data,
+  ).toEqual([expect.objectContaining({ subject: existingTask })]);
 
-  await page.goto(new URL('crm/opportunities/leads', appRoot).toString());
+  await page.goto(new URL('crm/leads', appRoot).toString());
   await page.getByRole('link', { name: title }).click();
   const reopenedLeadDrawer = page.getByRole('dialog', { name: title });
   await reopenedLeadDrawer
@@ -203,10 +211,51 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   const persistedLeadDrawer = page.getByRole('dialog', { name: title });
   await expect(persistedLeadDrawer.getByText(leadTask)).toBeVisible();
   await expect(persistedLeadDrawer.getByText(existingTask)).toBeVisible();
+
+  // A lead can hold several legal matters; one is created from the lead and
+  // an existing one is linked to it.
+  await persistedLeadDrawer
+    .getByRole('button', { name: 'Create a matter' })
+    .click();
+  const createMatterDialog = page.getByRole('dialog', {
+    name: 'Create a matter',
+  });
+  await createMatterDialog
+    .getByLabel('Title')
+    .fill(`Contract review ${suffix}`);
+  await createMatterDialog
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
+  await expect(
+    persistedLeadDrawer.getByText(`Contract review ${suffix}`),
+  ).toBeVisible();
+  await persistedLeadDrawer
+    .getByRole('button', { name: 'Link a matter' })
+    .click();
+  const linkMatterDialog = page.getByRole('dialog', { name: 'Link a matter' });
+  await linkMatterDialog
+    .getByRole('combobox', { name: 'Existing matter' })
+    .click();
+  await page.getByRole('option').first().click();
+  await linkMatterDialog
+    .getByRole('button', { name: 'Link a matter', exact: true })
+    .click();
+  await expect(
+    persistedLeadDrawer.getByRole('listitem').filter({ hasText: '·' }),
+  ).toHaveCount(2);
+  if (evidenceDirectory) {
+    await page.screenshot({
+      path: path.join(evidenceDirectory, 'crm-lead-matters.png'),
+      fullPage: true,
+    });
+  }
+
   await persistedLeadDrawer
     .getByRole('button', { name: 'Convert to opportunity' })
     .click();
-  await expect(persistedLeadDrawer.getByText('Converted')).toBeVisible();
+  await expect(
+    persistedLeadDrawer.getByText('Converted').first(),
+  ).toBeVisible();
   await expect(persistedLeadDrawer.getByText(leadTask)).toBeVisible();
   await expect(persistedLeadDrawer.getByText(existingTask)).toBeVisible();
   if (evidenceDirectory) {
@@ -228,7 +277,7 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await expect(page.getByText(title, { exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(new URL('crm/opportunities/leads', appRoot).toString());
+  await page.goto(new URL('crm/leads', appRoot).toString());
   await expect(page.getByRole('link', { name: title })).toBeVisible();
   const overflowsHorizontally = await page.evaluate(
     () =>
