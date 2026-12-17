@@ -29,7 +29,9 @@ function unwrapRows<T>(body: unknown): T[] {
   return Array.isArray(nested) ? (nested as T[]) : [];
 }
 
-async function fetchLeads(api: ReturnType<typeof useApiClient>): Promise<CrmLead[]> {
+async function fetchLeads(
+  api: ReturnType<typeof useApiClient>,
+): Promise<CrmLead[]> {
   const body = await api.request<unknown>({
     path: '/crmLeads/findMany',
     method: 'POST',
@@ -65,11 +67,15 @@ export const crmLeadInboxSource: InboxSource = {
     const items = await fetchInboxItems(request.api).catch(
       () => [] as readonly InboxItem[],
     );
-    const itemByNotification = new Map(items.map((item) => [item.notificationId, item]));
+    const itemByNotification = new Map(
+      items.map((item) => [item.notificationId, item]),
+    );
     return notificationIds.map((notificationId) => {
       const item = itemByNotification.get(notificationId);
       const lead = item?.sourceId ? byId.get(String(item.sourceId)) : undefined;
-      const resolved = Boolean(lead?.convertedOpportunityId || lead?.rejectedAt);
+      const resolved = Boolean(
+        lead?.convertedOpportunityId || lead?.rejectedAt,
+      );
       return {
         notificationId,
         source: 'crm-leads',
@@ -91,7 +97,10 @@ export const crmLeadInboxSource: InboxSource = {
   pending: async (request) => {
     const leads = await fetchLeads(request.api);
     const count = leads.filter(
-      (lead) => !lead.convertedOpportunityId && !lead.rejectedAt && lead.sourceMailAccountId,
+      (lead) =>
+        !lead.convertedOpportunityId &&
+        !lead.rejectedAt &&
+        lead.sourceMailAccountId,
     ).length;
     return { decision: count };
   },
@@ -173,7 +182,10 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
           return { saved: true };
         });
         onDecided();
-        toaster.show({ type: 'success', title: t('crm.leads.conversionCreated') });
+        toaster.show({
+          type: 'success',
+          title: t('crm.leads.conversionCreated'),
+        });
       } catch {
         toaster.show({ type: 'error', title: t('crm.leads.conversionFailed') });
       }
@@ -182,7 +194,12 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
       if (!leadId) return;
       setRejecting(true);
       try {
-        await rejectCrmLead(api, leadId, `${Date.now()}.${createUuid()}`, new AbortController().signal);
+        await rejectCrmLead(
+          api,
+          leadId,
+          `${Date.now()}.${createUuid()}`,
+          new AbortController().signal,
+        );
         onDecided();
         toaster.show({ type: 'success', title: t('crm.leads.rejected') });
       } catch {
@@ -199,18 +216,32 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
             type='button'
             size='sm'
             variant='outline'
-            onClick={() => { void navigate(`/crm/opportunities/leads/${encodeURIComponent(leadId)}`); }}
+            onClick={() => {
+              void navigate(`/crm/leads/${encodeURIComponent(leadId)}`);
+            }}
           >
             {t('crm.leads.editDetails')}
           </Button>
         ) : null}
         {canConvertLead && canCreateOpportunity ? (
-          <PendingButton type='button' size='sm' busy={conversion.submitting} disabled={!model?.companyId} onClick={() => void convert()}>
+          <PendingButton
+            type='button'
+            size='sm'
+            busy={conversion.submitting}
+            disabled={!model?.companyId}
+            onClick={() => void convert()}
+          >
             {t('crm.leads.convert')}
           </PendingButton>
         ) : null}
         {canEditLead ? (
-          <Button type='button' size='sm' variant='outline' disabled={rejecting} onClick={() => void reject()}>
+          <Button
+            type='button'
+            size='sm'
+            variant='outline'
+            disabled={rejecting}
+            onClick={() => void reject()}
+          >
             {rejecting ? t('crm.leads.rejecting') : t('crm.leads.reject')}
           </Button>
         ) : null}
@@ -225,7 +256,8 @@ export const crmLeadInboxRenderer = defineInboxRenderer<CrmLead | null>({
         <div className='font-medium'>{model?.title ?? entry.item.title}</div>
         {model?.sourceMailReceivedAt ? (
           <div className='text-muted-foreground'>
-            {t('crm.leads.sourceReceivedAt')}: {new Date(model.sourceMailReceivedAt).toLocaleString()}
+            {t('crm.leads.sourceReceivedAt')}:{' '}
+            {new Date(model.sourceMailReceivedAt).toLocaleString()}
           </div>
         ) : null}
         <Link to='/mail' className='underline'>

@@ -19,10 +19,12 @@ import {
   createServiceToken,
 } from '@nocobase/service-provider';
 import {
+  clientRelationshipResource,
   companyResource,
   contactResource,
   leadResource,
   legalDeadlineResource,
+  matterResource,
   opportunityResource,
   taskResource,
 } from '../crm-resources.js';
@@ -40,6 +42,8 @@ const COLLECTIONS = [
   { name: 'crmContacts', title: 'Contacts' },
   { name: 'crmOpportunities', title: 'Opportunities' },
   { name: 'crmLeads', title: 'Leads' },
+  { name: 'crmClientRelationships', title: 'Client relationships' },
+  { name: 'crmMatters', title: 'Legal matters' },
   { name: 'crmTasks', title: 'Tasks' },
   { name: 'crmTaskTimeEntries', title: 'Task time entries' },
   { name: 'crmLegalCases', title: 'Legal cases' },
@@ -81,6 +85,22 @@ const AGENT_ACTIONS: readonly AgentActionOption[] = [
     groupTitle: { key: 'CRM leads', ns: '' },
     title: { key: 'view leads', ns: '' },
     description: { key: 'read CRM lead records', ns: '' },
+    defaultOn: true,
+  },
+  {
+    key: 'crm.clientRelationships/view',
+    group: 'crm.clientRelationships',
+    groupTitle: { key: 'CRM client relationships', ns: '' },
+    title: { key: 'view client relationships', ns: '' },
+    description: { key: 'read CRM client relationship records', ns: '' },
+    defaultOn: true,
+  },
+  {
+    key: 'crm.matters/view',
+    group: 'crm.matters',
+    groupTitle: { key: 'CRM legal matters', ns: '' },
+    title: { key: 'view legal matters', ns: '' },
+    description: { key: 'read CRM legal matter records', ns: '' },
     defaultOn: true,
   },
 ];
@@ -142,7 +162,9 @@ export default class CrmProvider extends ServiceProvider<Application> {
       authz.compositeResources.define(opportunityResource),
       authz.compositeResources.define(taskResource),
       authz.compositeResources.define(leadResource),
+      authz.compositeResources.define(clientRelationshipResource),
       authz.compositeResources.define(legalDeadlineResource),
+      authz.compositeResources.define(matterResource),
     ];
 
     authz.ui.sections.add({ name: 'crm', title: 'CRM', parent: 'business' });

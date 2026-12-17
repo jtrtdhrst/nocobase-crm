@@ -12,6 +12,7 @@ export interface CrmCompany {
   readonly nip?: string | null;
   readonly regon?: string | null;
   readonly krs?: string | null;
+  readonly legalForm?: string | null;
   readonly vatStatus?: string | null;
   readonly workingAddress?: string | null;
   readonly residenceAddress?: string | null;
@@ -23,7 +24,7 @@ export interface CrmCompany {
 
 export interface CrmContact {
   readonly id: string;
-  readonly companyId: string;
+  readonly companyId?: string | null;
   readonly firstName: string;
   readonly lastName: string;
   readonly email?: string | null;
@@ -33,7 +34,7 @@ export interface CrmContact {
 
 export interface CrmOpportunity {
   readonly id: string;
-  readonly companyId: string;
+  readonly companyId?: string | null;
   readonly contactId?: string | null;
   readonly title: string;
   readonly amountCents?: number | null;
@@ -43,6 +44,27 @@ export interface CrmOpportunity {
   readonly lifecycleVersion: number;
   readonly ownerId: string;
 }
+
+export const LEAD_INTAKE_SOURCES = [
+  'manual',
+  'email',
+  'phone',
+  'website',
+  'referral',
+  'other',
+] as const;
+
+export type LeadIntakeSource = (typeof LEAD_INTAKE_SOURCES)[number];
+
+export const LEAD_PROSPECT_STATUSES = [
+  'new',
+  'contacted',
+  'qualified',
+  'converted',
+  'disqualified',
+] as const;
+
+export type LeadProspectStatus = (typeof LEAD_PROSPECT_STATUSES)[number];
 
 export interface CrmLead {
   readonly id: string;
@@ -58,6 +80,28 @@ export interface CrmLead {
   readonly sourceMailSender?: string | null;
   readonly sourceMailReceivedAt?: string | null;
   readonly rejectedAt?: string | null;
+  readonly intakeSource?: string | null;
+  readonly intakeSummary?: string | null;
+  readonly requestedOutcome?: string | null;
+  readonly prospectStatus?: string | null;
+}
+
+export const CLIENT_PARTY_ROLES = [
+  'client',
+  'other_party',
+  'representative',
+] as const;
+
+export type ClientPartyRole = (typeof CLIENT_PARTY_ROLES)[number];
+
+export interface CrmClientRelationship {
+  readonly id: string;
+  readonly leadId?: string | null;
+  readonly opportunityId?: string | null;
+  readonly contactId?: string | null;
+  readonly companyId?: string | null;
+  readonly partyRole: string;
+  readonly ownerId: string;
 }
 
 export interface CrmLeadOptions {
@@ -133,6 +177,25 @@ export interface CrmLegalConfirmationInput {
   readonly note?: string;
 }
 
+export interface CrmMatter {
+  readonly id: string;
+  readonly matterNumber: string;
+  readonly title: string;
+  readonly description?: string | null;
+  readonly status: string;
+  readonly clientCompanyId?: string | null;
+  readonly clientContactId?: string | null;
+  readonly leadId?: string | null;
+  readonly opportunityId?: string | null;
+  readonly ownerId: string;
+  readonly openedAt: string;
+  readonly closedAt?: string | null;
+}
+
+export const MATTER_STATUSES = ['open', 'pending', 'closed'] as const;
+
+export type MatterStatus = (typeof MATTER_STATUSES)[number];
+
 export function parseDateOnly(
   value: string | null | undefined,
 ): Date | undefined {
@@ -170,8 +233,10 @@ export type CrmRepository =
   | 'crmContacts'
   | 'crmOpportunities'
   | 'crmLeads'
+  | 'crmMatters'
   | 'crmTasks'
-  | 'crmLegalDeadlines';
+  | 'crmLegalDeadlines'
+  | 'crmClientRelationships';
 
 export type CrmApiClient = ReturnType<typeof useApiClient>;
 type ApiClient = CrmApiClient;
@@ -237,6 +302,9 @@ export async function createCrmLead(
     readonly companyId?: string;
     readonly contactId?: string;
     readonly labels: readonly string[];
+    readonly intakeSource?: LeadIntakeSource;
+    readonly intakeSummary?: string;
+    readonly requestedOutcome?: string;
   },
   idempotencyKey: string,
   signal: AbortSignal,
@@ -280,6 +348,10 @@ export async function updateCrmLead(
     readonly labels: readonly string[];
     readonly companyId?: string | null;
     readonly contactId?: string | null;
+    readonly intakeSource?: LeadIntakeSource | null;
+    readonly intakeSummary?: string | null;
+    readonly requestedOutcome?: string | null;
+    readonly prospectStatus?: Exclude<LeadProspectStatus, 'converted'>;
   },
   idempotencyKey: string,
   signal: AbortSignal,
@@ -386,6 +458,103 @@ export async function rejectCrmLead(
     path: `/crmLeads/${encodeURIComponent(leadId)}/reject`,
     method: 'POST',
     headers: { 'Idempotency-Key': idempotencyKey },
+    signal,
+  });
+}
+
+/** Registers the client or another party for a lead or opportunity; repeats return the existing row. */
+export async function createCrmClientRelationship(
+  api: ApiClient,
+  values: {
+    readonly partyRole: ClientPartyRole;
+    readonly leadId?: string;
+    readonly opportunityId?: string;
+    readonly contactId?: string;
+    readonly companyId?: string;
+  },
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<{ readonly id: string }> {
+  const body = await api.request<unknown>({
+    path: '/crmClientRelationships/create',
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(values),
+    signal,
+  });
+  const data = (body as { data?: unknown } | null)?.data as
+    { id?: unknown } | undefined;
+  if (typeof data?.id !== 'string') {
+    throw new Error('The client relationship response was incomplete.');
+  }
+  return { id: data.id };
+}
+
+/** Lists the legal matters linked to one lead. */
+export async function getLeadMatters(
+  api: ApiClient,
+  leadId: string,
+): Promise<CrmMatter[]> {
+  const body = await api.request<unknown>({
+    path: `/crmLeads/${encodeURIComponent(leadId)}/matters`,
+    method: 'GET',
+  });
+  return unwrapRows<CrmMatter>(body);
+}
+
+/** Creates a legal matter, optionally linked to a client, lead or opportunity. */
+export async function createMatter(
+  api: ApiClient,
+  values: {
+    readonly matterNumber?: string;
+    readonly title: string;
+    readonly description?: string;
+    readonly status?: MatterStatus;
+    readonly clientCompanyId?: string;
+    readonly clientContactId?: string;
+    readonly leadId?: string;
+    readonly opportunityId?: string;
+  },
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<{ readonly id: string }> {
+  const body = await api.request<unknown>({
+    path: '/crmMatters/create',
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify(values),
+    signal,
+  });
+  const data = (body as { data?: unknown } | null)?.data as
+    { id?: unknown } | undefined;
+  if (typeof data?.id !== 'string') {
+    throw new Error('The legal matter response was incomplete.');
+  }
+  return { id: data.id };
+}
+
+/** Links an existing legal matter to a lead and inherits its client when unset. */
+export async function linkMatterToLead(
+  api: ApiClient,
+  leadId: string,
+  matterId: string,
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<void> {
+  await api.request({
+    path: `/crmLeads/${encodeURIComponent(leadId)}/linkMatter`,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify({ matterId }),
     signal,
   });
 }

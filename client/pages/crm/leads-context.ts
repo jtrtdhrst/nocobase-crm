@@ -6,13 +6,9 @@ import type {
   CrmTask,
 } from './model.js';
 
-export interface OpportunitiesOutletContext {
+export interface LeadsInboxOutletContext {
   readonly companies: readonly CrmCompany[];
   readonly contacts: readonly CrmContact[];
-  readonly refreshOpportunities: () => Promise<void>;
-}
-
-export interface LeadsInboxOutletContext extends OpportunitiesOutletContext {
   readonly api: CrmApiClient;
   readonly leads: readonly CrmLead[];
   readonly loading: boolean;

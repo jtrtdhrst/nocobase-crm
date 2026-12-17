@@ -30,6 +30,14 @@ function apiOrigin(): string {
   return new URL(applicationUrl).origin;
 }
 
+/** Headers for a CRM write: its origin and the required idempotency key. */
+function writeHeaders(): Record<string, string> {
+  return {
+    origin: apiOrigin(),
+    'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
+  };
+}
+
 async function signIn(
   page: Page,
   credentials: { readonly username: string; readonly password: string },
@@ -69,7 +77,7 @@ async function createOpportunity(
   const companyResponse = await page
     .context()
     .request.post(apiPath('/crmCompanies/create'), {
-      headers: { origin: apiOrigin() },
+      headers: writeHeaders(),
       data: {
         name: companyName,
         industry: 'Manufacturing',
@@ -84,7 +92,7 @@ async function createOpportunity(
   const contactResponse = await page
     .context()
     .request.post(apiPath('/crmContacts/create'), {
-      headers: { origin: apiOrigin() },
+      headers: writeHeaders(),
       data: {
         companyId,
         firstName: contactName.split(' ')[0],
@@ -100,7 +108,7 @@ async function createOpportunity(
   const opportunityResponse = await page
     .context()
     .request.post(apiPath('/crmOpportunities/create'), {
-      headers: { origin: apiOrigin() },
+      headers: writeHeaders(),
       data: {
         title,
         companyId,
@@ -156,6 +164,13 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   const opportunity = await createOpportunity(page, title, expectedCloseDate);
 
   await page.goto(appPath('/crm/opportunities'));
+  await expect(page.getByTestId('opportunities-kanban')).toBeVisible();
+  await page.getByRole('tab', { name: 'List' }).click();
+  // A populated list pages, so narrow it to the deal this test created.
+  const dealsSearch = page.getByRole('searchbox', {
+    name: 'Search deals or companies',
+  });
+  await dealsSearch.fill(title);
   await expect(
     page.getByRole('button', { name: 'View', exact: true }),
   ).toHaveCount(0);
@@ -320,6 +335,14 @@ test('previews opportunity data from list and Kanban, persists activity and keep
 
   await reloadedDrawer.getByRole('button', { name: 'Close' }).click();
   await expect(page).toHaveURL(new RegExp('/crm/opportunities/?$'));
+  await expect(page.getByRole('dialog')).toBeHidden();
+  // Closing the drawer leaves the pointer over the header, where hover opens
+  // the account menu and would cover the tab bar; move it into the page.
+  await page.mouse.move(200, 400);
+  // A reload resets the page to its default Kanban view and clears the search,
+  // so re-open the list and narrow it again before checking the record link.
+  await page.getByRole('tab', { name: 'List' }).click();
+  await dealsSearch.fill(title);
   await expect(
     page.getByRole('link', { name: title, exact: true }),
   ).toBeVisible();
@@ -432,7 +455,7 @@ test('hides and rejects progression without its permission and shows an empty cl
     const deniedProgression = await deniedContext.request.post(
       apiPath(`/crmOpportunities/${encodeURIComponent(opportunity.id)}/fire`),
       {
-        headers: { origin: apiOrigin() },
+        headers: writeHeaders(),
         data: { transition: 'qualify', expectVersion: 0 },
       },
     );
