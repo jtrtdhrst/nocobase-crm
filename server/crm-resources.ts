@@ -74,6 +74,12 @@ const companyData = defineDatabasePermission((p) =>
       'vatStatus',
       'workingAddress',
       'residenceAddress',
+      'legalName',
+      'tradingName',
+      'businessStatus',
+      'businessStartDate',
+      'businessEndDate',
+      'primaryPkdCode',
       'vatLookupSnapshot',
       'vatLookupManualFields',
     ])
