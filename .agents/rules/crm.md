@@ -41,7 +41,7 @@ never duplicate a company to represent a person.
 
 ## Sales activities
 
-- `crmTasks.activityType` classifies a sales activity as `call`, `meeting`, `email`, `follow_up` or `task`. New and pre-existing records default to `task`; the category is independent of task status.
+- `crmTasks.activityType` classifies a sales activity as `call`, `meeting`, `email`, `follow_up` or `task`. New and pre-existing records default to `task`; the category is independent of task status. Keep the client options, server validation and both locale labels aligned.
 - The sales task workflow does not record elapsed time. Do not add a timer, tracked-time column or time-entry action to Tasks. Existing `crmTaskTimeEntries` rows remain stored for historical Customer 360 context; this change does not delete or rewrite them.
 - Opportunities keeps its List/Kanban presentation in the `view` query parameter (`?view=list` or `?view=kanban`). The navigation menu owns the contextual view switch; the page reads the URL rather than keeping a separate local selection.
 
