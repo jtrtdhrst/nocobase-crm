@@ -48,6 +48,7 @@ Migracja musi testować przypadki: zero kontaktów, dokładnie jeden pusty konta
 ### Lista i szybki podgląd firmy
 
 - Usunąć kolumnę Email z listy firm.
+- Zarówno szybki podgląd z listy firm (obecny CrmDetailDialog), jak i profil Customer 360 mają być spójnymi punktami wejścia do relacji i konwersji; nie ograniczać tych akcji wyłącznie do osobnej strony profilu.
 - Usunąć pole Email z formularza tworzenia i edycji firmy.
 - W podglądzie firmy nie wyświetlać adresu e-mail firmy.
 - Dodać sekcję **Osoby kontaktowe** z listą osób: imię i nazwisko, stanowisko, e-mail, telefon. Każda osoba prowadzi do swojego profilu.
@@ -57,13 +58,13 @@ Migracja musi testować przypadki: zero kontaktów, dokładnie jeden pusty konta
 ### Profil firmy / Customer 360
 
 - Dla customerType=company wyświetlać osoby powiązane z firmą, nie pole email firmy.
-- Dodać przycisk **Utwórz lead**, który otwiera formularz z uzupełnioną firmą i pozwala wybrać jedną z jej osób kontaktowych. Kontakt może pozostać pusty.
+- W obu podglądach dodać przycisk **Utwórz lead**, który otwiera formularz z uzupełnioną firmą i pozwala wybrać jedną z jej osób kontaktowych. Kontakt może pozostać pusty.
 - Zachować istniejące notatki, sprawy, Opportunities i historię.
 
 ### Utworzenie Project
 
 - Zgodnie z PM-20 Project nie powstaje bez wygranej Opportunity.
-- W profilu firmy pokazać **Utwórz projekt**, jeżeli istnieje co najmniej jedna widoczna, wygrana Opportunity tej firmy.
+- W szybkim podglądzie i profilu firmy pokazać **Utwórz projekt**, jeżeli istnieje co najmniej jedna widoczna, wygrana Opportunity tej firmy.
 - Po kliknięciu użytkownik wybiera źródłową wygraną Opportunity; jeśli już ma Project, otwórz istniejący.
 - Jeśli nie ma wygranej Opportunity, akcja ma być nieaktywna lub zastąpiona jasnym wyjaśnieniem kolejności Lead → Opportunity → Won → Project. Nie dodawać endpointu omijającego ten warunek.
 - Uprawnienia i listę wygranych Opportunities pobierać z serwera w zakresie bieżącego użytkownika; nie ufać filtrowaniu tylko po stronie klienta.
