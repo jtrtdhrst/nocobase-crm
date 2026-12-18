@@ -23,6 +23,7 @@ import {
   useOutlet,
   useSearchParams,
 } from 'react-router';
+import { useDataChange } from '#hooks/use-data-changes';
 import { useIsMobile } from '#hooks/use-mobile';
 import { useTableUrlState } from '#hooks/use-table-url-state';
 import {
@@ -77,7 +78,10 @@ import {
   type CrmOpportunity,
   type CrmTask,
 } from './model.js';
-import { getOpportunityActivitySummary } from './opportunity-board-utils.js';
+import {
+  OpportunityActivityIndicator,
+  type ActivityAccess,
+} from './opportunity-activity-indicator.js';
 import { OpportunitiesKanban } from './opportunities-kanban.js';
 import {
   closeDateState,
@@ -185,6 +189,10 @@ export default function CrmOpportunitiesPage(): ReactElement {
     resource: { type: 'composite', id: 'crm.tasks' },
     action: 'view',
   });
+  const taskCreatePermission = useCan({
+    resource: { type: 'composite', id: 'crm.tasks' },
+    action: 'create',
+  });
   const location = useLocation();
   const navigate = useNavigate();
   const { api, rows, loading, error, errorStatus, reload } =
@@ -207,8 +215,9 @@ export default function CrmOpportunitiesPage(): ReactElement {
   } = useOpportunityListState();
   const tableUrl = useTableUrlState({ sortColumns: SORT_COLUMNS });
   const isPhone = useIsMobile();
-  const [statusFilter, setStatusFilter] =
-    useState<'open' | 'won' | 'lost' | 'all'>('open');
+  const [statusFilter, setStatusFilter] = useState<
+    'open' | 'won' | 'lost' | 'all'
+  >('open');
   const [movingId, setMovingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<CrmOpportunity | null>(null);
   const [taskResult, setTaskResult] = useState<{
@@ -216,6 +225,10 @@ export default function CrmOpportunitiesPage(): ReactElement {
     readonly tasks: readonly CrmTask[];
     readonly error?: unknown;
   } | null>(null);
+  const [taskRevision, setTaskRevision] = useState(0);
+  // A created, edited or closed activity announces its scope; read the tasks
+  // again so the indicator changes without a full page reload.
+  useDataChange(['crmTasks'], () => setTaskRevision((value) => value + 1));
   const outlet = useOutlet({
     companies: companies.rows,
     contacts: contacts.rows,
@@ -275,64 +288,85 @@ export default function CrmOpportunitiesPage(): ReactElement {
     (opportunity) =>
       opportunity.stage !== 'won' && opportunity.stage !== 'lost',
   ).length;
-  const wonCount = filteredRows.filter((opportunity) => opportunity.stage === 'won').length;
-  const lostCount = filteredRows.filter((opportunity) => opportunity.stage === 'lost').length;
+  const wonCount = filteredRows.filter(
+    (opportunity) => opportunity.stage === 'won',
+  ).length;
+  const lostCount = filteredRows.filter(
+    (opportunity) => opportunity.stage === 'lost',
+  ).length;
   const visibleRows = useMemo(
     () =>
       filteredRows.filter((opportunity) => {
         if (statusFilter === 'all') return true;
-        if (statusFilter === 'open') return !FINAL_STAGES.has(opportunity.stage);
+        if (statusFilter === 'open')
+          return !FINAL_STAGES.has(opportunity.stage);
         return opportunity.stage === statusFilter;
       }),
     [filteredRows, statusFilter],
   );
   const opportunityIdsKey = useMemo(
-    () => filteredRows.map((opportunity) => opportunity.id).sort().join('\u0000'),
+    () =>
+      filteredRows
+        .map((opportunity) => opportunity.id)
+        .sort()
+        .join('\u0000'),
     [filteredRows],
   );
+  const taskRequestKey = `${opportunityIdsKey}:${taskRevision}`;
 
   // Load linked tasks only when the viewer has the CRM task-read grant.
   useEffect(() => {
     if (!taskReadPermission.can || !opportunityIdsKey) return;
     const controller = new AbortController();
     const ids = opportunityIdsKey.split('\u0000');
-    void api.request<unknown>({
-      path: '/crmTasks/findMany',
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ filter: { opportunityId: { $in: ids } }, limit: 100 }),
-      signal: controller.signal,
-    }).then((body) => {
-      if (controller.signal.aborted) return;
-      const outer = body as { data?: unknown } | null;
-      const data = outer?.data;
-      const nested = data as { data?: unknown } | null;
-      const taskRows = Array.isArray(body)
-        ? body
-        : Array.isArray(data)
-          ? data
-          : Array.isArray(nested?.data)
-            ? nested.data
-            : [];
-      setTaskResult({
-        key: opportunityIdsKey,
-        tasks: taskRows as CrmTask[],
+    void api
+      .request<unknown>({
+        path: '/crmTasks/findMany',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filter: { opportunityId: { $in: ids } },
+          limit: 100,
+        }),
+        signal: controller.signal,
+      })
+      .then((body) => {
+        if (controller.signal.aborted) return;
+        const outer = body as { data?: unknown } | null;
+        const data = outer?.data;
+        const nested = data as { data?: unknown } | null;
+        const taskRows = Array.isArray(body)
+          ? body
+          : Array.isArray(data)
+            ? data
+            : Array.isArray(nested?.data)
+              ? nested.data
+              : [];
+        setTaskResult({
+          key: taskRequestKey,
+          tasks: taskRows as CrmTask[],
+        });
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          setTaskResult({ key: taskRequestKey, tasks: [], error: cause });
+        }
       });
-    }).catch((cause: unknown) => {
-      if (!controller.signal.aborted) {
-        setTaskResult({ key: opportunityIdsKey, tasks: [], error: cause });
-      }
-    });
     return () => controller.abort();
-  }, [api, opportunityIdsKey, taskReadPermission.can]);
+  }, [api, opportunityIdsKey, taskReadPermission.can, taskRequestKey]);
 
-  const showTaskSummary =
-    taskReadPermission.can &&
-    taskResult?.key === opportunityIdsKey &&
-    !taskResult.error;
+  const taskLoaded = !opportunityIdsKey || taskResult?.key === taskRequestKey;
+  const taskFailed = taskLoaded && Boolean(taskResult?.error);
+  const activityAccess: ActivityAccess = !taskReadPermission.can
+    ? 'denied'
+    : taskFailed
+      ? 'error'
+      : taskLoaded
+        ? 'view'
+        : 'loading';
   const tasksByOpportunity = useMemo(() => {
     const grouped = new Map<string, CrmTask[]>();
-    if (!showTaskSummary || !taskResult) return grouped;
+    if (!taskLoaded || taskFailed || !taskResult) return grouped;
     for (const task of taskResult.tasks) {
       if (!task.opportunityId) continue;
       const current = grouped.get(task.opportunityId) ?? [];
@@ -340,7 +374,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
       grouped.set(task.opportunityId, current);
     }
     return grouped;
-  }, [showTaskSummary, taskResult]);
+  }, [taskFailed, taskLoaded, taskResult]);
   const companyOptions = useMemo(
     () =>
       companies.rows.map((company) => ({
@@ -389,31 +423,6 @@ export default function CrmOpportunitiesPage(): ReactElement {
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : t('crm.failed'));
     }
-  };
-
-  const activityText = (opportunity: CrmOpportunity): string => {
-    if (!showTaskSummary) return '—';
-    const summary = getOpportunityActivitySummary(
-      tasksByOpportunity.get(opportunity.id) ?? [],
-    );
-    if (summary.kind === 'none') return t('crm.opportunities.activityNone');
-    if (summary.kind === 'unscheduled') {
-      return t('crm.opportunities.activityNotScheduled', {
-        subject: summary.task?.subject ?? '',
-      });
-    }
-    const date = summary.task?.dueAt
-      ? new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(
-          new Date(summary.task.dueAt),
-        )
-      : '';
-    return t(
-      summary.overdue
-        ? 'crm.opportunities.activityOverdue'
-        : summary.today
-          ? 'crm.opportunities.activityToday'
-          : 'crm.opportunities.activityUpcoming',
-    ) + (date ? `: ${date} · ${summary.task?.subject ?? ''}` : '');
   };
 
   const moveToStage = async (
@@ -538,7 +547,14 @@ export default function CrmOpportunitiesPage(): ReactElement {
     {
       id: 'activity',
       header: t('crm.opportunities.nextActivity'),
-      cell: ({ row }) => activityText(row.original),
+      cell: ({ row }) => (
+        <OpportunityActivityIndicator
+          activities={tasksByOpportunity.get(row.original.id) ?? []}
+          access={activityAccess}
+          canCreate={taskCreatePermission.can}
+          onAddActivity={() => openPreview(row.original)}
+        />
+      ),
     },
     {
       id: 'actions',
@@ -556,14 +572,18 @@ export default function CrmOpportunitiesPage(): ReactElement {
                 label: t('crm.view'),
                 onClick: () => openPreview(opportunity),
               },
-              advancePermission.can && next && opportunity.stage !== 'negotiation'
+              advancePermission.can &&
+              next &&
+              opportunity.stage !== 'negotiation'
                 ? {
                     key: 'advance',
                     label: t('crm.opportunities.advance'),
                     onClick: () => void fire(opportunity, next),
                   }
                 : null,
-              advancePermission.can && !isFinal && opportunity.stage === 'negotiation'
+              advancePermission.can &&
+              !isFinal &&
+              opportunity.stage === 'negotiation'
                 ? {
                     key: 'win',
                     label: t('crm.opportunities.markWon'),
@@ -853,7 +873,8 @@ export default function CrmOpportunitiesPage(): ReactElement {
               companyNames={companyNames}
               movingId={movingId}
               tasksByOpportunity={tasksByOpportunity}
-              showTaskSummary={showTaskSummary}
+              activityAccess={activityAccess}
+              canCreateActivity={taskCreatePermission.can}
               canMarkWon={advancePermission.can}
               canMarkLost={advancePermission.can}
               canDelete={deletePermission.can}
@@ -921,15 +942,23 @@ export default function CrmOpportunitiesPage(): ReactElement {
             return (
               <div className='flex min-w-0 items-start gap-3'>
                 <div className='min-w-0 flex-1 space-y-2'>
-                  <RecordLink
-                    to={{
-                      pathname: `${encodeURIComponent(row.original.id)}/drawer`,
-                      search: location.search,
-                    }}
-                    className='block break-words font-medium'
-                  >
-                    {row.original.title}
-                  </RecordLink>
+                  <div className='flex min-w-0 items-start gap-2'>
+                    <RecordLink
+                      to={{
+                        pathname: `${encodeURIComponent(row.original.id)}/drawer`,
+                        search: location.search,
+                      }}
+                      className='min-w-0 flex-1 break-words font-medium'
+                    >
+                      {row.original.title}
+                    </RecordLink>
+                    <OpportunityActivityIndicator
+                      activities={tasksByOpportunity.get(row.original.id) ?? []}
+                      access={activityAccess}
+                      canCreate={taskCreatePermission.can}
+                      onAddActivity={() => openPreview(row.original)}
+                    />
+                  </div>
                   <div className='flex flex-wrap items-center gap-2'>
                     <StatusBadge
                       tone={opportunityStageVisual(row.original.stage).tone}

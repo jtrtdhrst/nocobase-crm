@@ -46,7 +46,12 @@ import {
   type CrmOpportunity,
   type CrmTask,
 } from './model.js';
-import { formatDateOnly, formatMoney } from './opportunity-board-utils.js';
+import {
+  activityDueInstant,
+  formatDateOnly,
+  formatMoney,
+  isOpenActivity,
+} from './opportunity-board-utils.js';
 import { opportunityStageVisual } from './opportunity-stage.js';
 
 interface OpportunityTransitionEntry {
@@ -432,7 +437,21 @@ export default function CrmOpportunityPreview(): ReactElement {
   );
   return (
     <RouteDrawer
-      title={opportunity?.title ?? t('crm.opportunities.preview')}
+      title={
+        <span className='flex min-w-0 items-center gap-2'>
+          <span className='min-w-0 truncate'>
+            {opportunity?.title ?? t('crm.opportunities.preview')}
+          </span>
+          {opportunity && opportunityView ? (
+            <StatusBadge
+              tone={opportunityStageVisual(opportunityView.state).tone}
+              data-testid='opportunity-stage'
+            >
+              {t(`crm.stage.${opportunityView.state}`)}
+            </StatusBadge>
+          ) : null}
+        </span>
+      }
       className='sm:max-w-6xl'
     >
       {request.error ? (
@@ -503,20 +522,6 @@ export default function CrmOpportunityPreview(): ReactElement {
                 <FieldList
                   className='grid-cols-1'
                   items={[
-                    {
-                      label: t('crm.opportunities.stage'),
-                      value: (
-                        <span data-testid='opportunity-stage'>
-                          <StatusBadge
-                            tone={
-                              opportunityStageVisual(opportunityView.state).tone
-                            }
-                          >
-                            {t(`crm.stage.${opportunityView.state}`)}
-                          </StatusBadge>
-                        </span>
-                      ),
-                    },
                     {
                       label: t('crm.opportunities.amount'),
                       value:
@@ -1025,14 +1030,11 @@ function OpportunityFocus({
   const upcoming = useMemo(
     () =>
       activities
-        .filter(
-          (activity) =>
-            activity.dueAt &&
-            !['done', 'completed', 'cancelled'].includes(activity.status),
-        )
+        .filter(isOpenActivity)
         .sort(
           (left, right) =>
-            Date.parse(left.dueAt ?? '') - Date.parse(right.dueAt ?? ''),
+            (activityDueInstant(left) ?? Number.POSITIVE_INFINITY) -
+            (activityDueInstant(right) ?? Number.POSITIVE_INFINITY),
         ),
     [activities],
   );

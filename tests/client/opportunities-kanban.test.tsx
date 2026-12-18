@@ -1,6 +1,6 @@
 import { I18nRuntime } from '@nocobase/i18n';
 import { I18nProvider } from '@nocobase/i18n/client';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -41,7 +41,8 @@ function renderBoard(
       companyNames={new Map([['company-1', 'Acme Kanban Ltd']])}
       movingId={null}
       tasksByOpportunity={new Map()}
-      showTaskSummary={false}
+      activityAccess='view'
+      canCreateActivity={false}
       canMarkWon={false}
       canMarkLost={false}
       canDelete={false}
@@ -79,6 +80,17 @@ describe('opportunities kanban board', () => {
     });
     expect(onMove).toHaveBeenCalledTimes(1);
     expect(onMove).toHaveBeenCalledWith(demo, 'proposal');
+  });
+
+  it('shows the stage only in the column header, not as a card pill or selector', async () => {
+    await renderBoard(() => undefined);
+    const card = document.querySelector('[data-opportunity-id="opp-demo"]');
+    expect(card).toBeTruthy();
+    expect(
+      within(card as HTMLElement).queryByTestId('stage-select-opp-demo'),
+    ).toBeNull();
+    expect(within(card as HTMLElement).queryByText('New')).toBeNull();
+    expect(screen.getByRole('region', { name: 'New' })).toBeTruthy();
   });
 
   it('opens the detail view from the card title without view or edit icon buttons', async () => {

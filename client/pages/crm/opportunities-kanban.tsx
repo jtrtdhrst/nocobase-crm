@@ -2,31 +2,25 @@ import { useTranslation } from '@nocobase/i18n/client';
 import { CalendarDays, Clock3, GripVertical, Inbox } from 'lucide-react';
 import { useState, type DragEvent, type ReactElement } from 'react';
 import { RowActions } from '#components/row-actions';
-import { StatusBadge } from '#components/status-badge';
 import { statusToneClasses } from '#components/status-tone';
 import { Button } from '#components/ui/button';
 import { Card, CardContent } from '#components/ui/card';
 import { Empty, EmptyMedia, EmptyTitle } from '#components/ui/empty';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#components/ui/select';
 import { Skeleton } from '#components/ui/skeleton';
 import {
   FINAL_STAGES,
   OPPORTUNITY_STAGES,
   parseDateOnly,
-  transitionsForStageMove,
   type CrmOpportunity,
   type CrmTask,
 } from './model.js';
 import {
+  OpportunityActivityIndicator,
+  type ActivityAccess,
+} from './opportunity-activity-indicator.js';
+import {
   closeDateState,
   formatMoney,
-  getOpportunityActivitySummary,
   sortOpportunitiesByActivity,
   stageCurrencyTotals,
 } from './opportunity-board-utils.js';
@@ -38,7 +32,8 @@ export interface OpportunitiesKanbanProps {
   readonly companyNames: ReadonlyMap<string, string>;
   readonly movingId: string | null;
   readonly tasksByOpportunity: ReadonlyMap<string, readonly CrmTask[]>;
-  readonly showTaskSummary: boolean;
+  readonly activityAccess: ActivityAccess;
+  readonly canCreateActivity: boolean;
   readonly canMarkWon: boolean;
   readonly canMarkLost: boolean;
   readonly canDelete: boolean;
@@ -64,7 +59,8 @@ export function OpportunitiesKanban({
   companyNames,
   movingId,
   tasksByOpportunity,
-  showTaskSummary,
+  activityAccess,
+  canCreateActivity,
   canMarkWon,
   canMarkLost,
   canDelete,
@@ -175,9 +171,7 @@ export function OpportunitiesKanban({
                 const dateState = closeDateState(opportunity);
                 const isOverdue = dateState === 'overdue';
                 const isToday = dateState === 'today';
-                const activity = getOpportunityActivitySummary(
-                  tasksByOpportunity.get(opportunity.id) ?? [],
-                );
+                const activities = tasksByOpportunity.get(opportunity.id) ?? [];
                 const dateLabel = dueDate
                   ? new Intl.DateTimeFormat(i18n.language, {
                       dateStyle: 'medium',
@@ -212,6 +206,12 @@ export function OpportunitiesKanban({
                         >
                           {opportunity.title}
                         </Button>
+                        <OpportunityActivityIndicator
+                          activities={activities}
+                          access={activityAccess}
+                          canCreate={canCreateActivity}
+                          onAddActivity={() => onView(opportunity)}
+                        />
                         <div className='flex shrink-0 items-center gap-1'>
                           <RowActions
                             label={t('crm.actionsFor', {
@@ -277,40 +277,6 @@ export function OpportunitiesKanban({
                           ? (companyNames.get(opportunity.companyId) ?? '—')
                           : '—'}
                       </p>
-                      {showTaskSummary ? (
-                        <div
-                          className='flex min-w-0 items-start gap-1.5 text-xs'
-                          data-testid={`opportunity-activity-${opportunity.id}`}
-                        >
-                          <CalendarDays className='mt-0.5 size-3 shrink-0 text-muted-foreground' aria-hidden='true' />
-                          {activity.kind === 'scheduled' && activity.task ? (
-                            <span className={activity.overdue ? 'min-w-0 break-words text-destructive' : activity.today ? 'min-w-0 break-words text-[var(--status-warning)]' : 'min-w-0 break-words text-muted-foreground'}>
-                              {activity.overdue
-                                ? t('crm.opportunities.activityOverdue')
-                                : activity.today
-                                  ? t('crm.opportunities.activityToday')
-                                  : t('crm.opportunities.activityUpcoming')}
-                              {': '}
-                              {new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(activity.task.dueAt!))}
-                              {' · '}
-                              {activity.task.subject}
-                            </span>
-                          ) : activity.kind === 'unscheduled' && activity.task ? (
-                            <span className='min-w-0 break-words text-[var(--status-warning)]'>
-                              {t('crm.opportunities.activityNotScheduled', { subject: activity.task.subject })}
-                            </span>
-                          ) : (
-                            <span className='min-w-0 break-words text-muted-foreground'>
-                              {t('crm.opportunities.activityNone')}
-                            </span>
-                          )}
-                          {activity.activeCount > 1 ? (
-                            <span className='shrink-0 text-muted-foreground'>
-                              +{activity.activeCount - 1}
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : null}
                       <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5'>
                         <span className='text-sm font-semibold tabular-nums'>
                           {typeof opportunity.amountCents === 'number' &&
@@ -346,48 +312,6 @@ export function OpportunitiesKanban({
                             {dateLabel}
                           </span>
                         ) : null}
-                      </div>
-                      <div className='flex items-center justify-between gap-2 border-t border-border/70 pt-2.5'>
-                        <StatusBadge tone={visual.tone}>
-                          {t(`crm.stage.${stage}`)}
-                        </StatusBadge>
-                        <Select
-                          value={stage}
-                          disabled={movingId === opportunity.id}
-                          onValueChange={(next) => {
-                            if (typeof next === 'string' && next !== stage) {
-                              onMove(opportunity, next);
-                            }
-                          }}
-                        >
-                          <SelectTrigger
-                            aria-label={t('crm.opportunities.stageFor', {
-                              subject: opportunity.title,
-                            })}
-                            className='h-7 w-auto min-w-28 rounded-md border-border/70 bg-muted/40 text-xs shadow-none'
-                            data-testid={`stage-select-${opportunity.id}`}
-                          >
-                            <SelectValue>
-                              {(selected: unknown) =>
-                                typeof selected === 'string'
-                                  ? t(`crm.stage.${selected}`)
-                                  : ''
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {/* Only the moves the lifecycle allows: no backward step, no way out of won or lost. */}
-                            {OPPORTUNITY_STAGES.filter(
-                              (option) =>
-                                option === stage ||
-                                transitionsForStageMove(stage, option) !== null,
-                            ).map((option) => (
-                              <SelectItem key={option} value={option}>
-                                {t(`crm.stage.${option}`)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
                       </div>
                     </CardContent>
                   </Card>

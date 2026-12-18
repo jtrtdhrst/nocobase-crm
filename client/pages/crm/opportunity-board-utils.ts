@@ -1,7 +1,9 @@
 import {
+  CRM_TASK_ACTIVITY_TYPES,
   parseDateOnly,
   type CrmOpportunity,
   type CrmTask,
+  type CrmTaskActivityType,
 } from './model.js';
 
 const FINAL_STAGES = new Set(['won', 'lost']);
@@ -125,42 +127,91 @@ export function opportunitySummary(
     wonValue: stageCurrencyTotals(won, language),
   };
 }
-export interface OpportunityActivitySummary {
-  readonly kind: 'scheduled' | 'unscheduled' | 'none';
-  readonly task?: CrmTask;
-  readonly overdue?: boolean;
-  readonly today?: boolean;
+export type ActivityHealth = 'scheduled' | 'missing' | 'overdue';
+
+export interface NextActivityState {
+  /** scheduled: a future due date; overdue: the nearest due date has passed; missing: nothing planned. */
+  readonly health: ActivityHealth;
+  /** The activity the indicator describes, when there is one. */
+  readonly activity?: CrmTask;
+  /** The nearest valid due instant; absent when the activity has no valid due date. */
+  readonly dueAt?: Date;
   readonly activeCount: number;
 }
 
-const CLOSED_TASK_STATUSES = new Set(['done', 'completed', 'cancelled']);
+const CLOSED_ACTIVITY_STATUSES = new Set(['done', 'completed', 'cancelled']);
 
-export function getOpportunityActivitySummary(
+/** Only open or in-progress activities can be the next activity. */
+export function isOpenActivity(task: Pick<CrmTask, 'status'>): boolean {
+  return !CLOSED_ACTIVITY_STATUSES.has(task.status);
+}
+
+/** A known activity type, falling back to a plain task for old or unknown values. */
+export function normalizeActivityType(
+  type: string | null | undefined,
+): CrmTaskActivityType {
+  return (CRM_TASK_ACTIVITY_TYPES as readonly string[]).includes(type ?? '')
+    ? (type as CrmTaskActivityType)
+    : 'task';
+}
+
+/** A valid ISO due instant, or null for a missing or invalid date. Never guesses one. */
+export function activityDueInstant(
+  task: Pick<CrmTask, 'dueAt'>,
+): number | null {
+  if (!task.dueAt) return null;
+  const parsed = Date.parse(task.dueAt);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * The one next-activity calculation shared by the Kanban card, the list row
+ * and the opportunity drawer. It compares due instants, so a day change, a
+ * time zone or DST never changes which activity is nearest. A due instant
+ * equal to now is not overdue.
+ */
+export function nextActivityState(
   tasks: readonly CrmTask[],
   now = new Date(),
-): OpportunityActivitySummary {
-  const active = tasks
-    .filter((task) => !CLOSED_TASK_STATUSES.has(task.status))
-    .sort((left, right) => {
-      const leftDue = left.dueAt ? Date.parse(left.dueAt) : Number.POSITIVE_INFINITY;
-      const rightDue = right.dueAt ? Date.parse(right.dueAt) : Number.POSITIVE_INFINITY;
-      return leftDue - rightDue || left.subject.localeCompare(right.subject);
-    });
-  const task = active[0];
-  if (!task) return { kind: 'none', activeCount: 0 };
-  if (!task.dueAt || !Number.isFinite(Date.parse(task.dueAt))) {
-    return { kind: 'unscheduled', task, activeCount: active.length };
+): NextActivityState {
+  const active = tasks.filter(isOpenActivity);
+  if (!active.length) return { health: 'missing', activeCount: 0 };
+  const timed = active
+    .flatMap((task) => {
+      const due = activityDueInstant(task);
+      return due === null ? [] : [{ task, due }];
+    })
+    .sort(
+      (left, right) =>
+        left.due - right.due ||
+        left.task.subject.localeCompare(right.task.subject),
+    );
+  const nearest = timed[0];
+  if (!nearest) {
+    const activity = [...active].sort((left, right) =>
+      left.subject.localeCompare(right.subject),
+    )[0];
+    return { health: 'missing', activity, activeCount: active.length };
   }
-  const due = new Date(task.dueAt);
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfTomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   return {
-    kind: 'scheduled',
-    task,
-    overdue: due < now,
-    today: due >= now && due < startOfTomorrow && due >= startOfToday,
+    health: nearest.due < now.getTime() ? 'overdue' : 'scheduled',
+    activity: nearest.task,
+    dueAt: new Date(nearest.due),
     activeCount: active.length,
   };
+}
+
+/** Whether a scheduled activity falls on the current local day. */
+export function isDueToday(
+  state: NextActivityState,
+  now = new Date(),
+): boolean {
+  if (state.health !== 'scheduled' || !state.dueAt) return false;
+  return (
+    state.dueAt.getFullYear() === now.getFullYear() &&
+    state.dueAt.getMonth() === now.getMonth() &&
+    state.dueAt.getDate() === now.getDate()
+  );
 }
 
 export function sortOpportunitiesByActivity(
@@ -169,15 +220,14 @@ export function sortOpportunitiesByActivity(
   now = new Date(),
 ): CrmOpportunity[] {
   const priority = (opportunity: CrmOpportunity): number => {
-    const summary = getOpportunityActivitySummary(
+    const state = nextActivityState(
       tasksByOpportunity.get(opportunity.id) ?? [],
       now,
     );
-    if (summary.kind === 'none') return 3;
-    if (summary.kind === 'unscheduled') return 4;
-    if (summary.overdue) return 0;
-    if (summary.today) return 1;
-    return 2;
+    if (state.health === 'overdue') return 0;
+    if (isDueToday(state, now)) return 1;
+    if (state.health === 'scheduled') return 2;
+    return state.activity ? 4 : 3;
   };
   return [...opportunities].sort(
     (left, right) =>
