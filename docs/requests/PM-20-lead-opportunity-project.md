@@ -121,6 +121,7 @@ Dodać też wariant bez uprawnień i wariant próby Project dla Opportunity acti
 - [ ] Lead → Opportunity → Project działa od początku do końca w UI.
 - [ ] Linki i historia źródłowa są zachowane.
 - [ ] Testy jednostkowe, serwerowe i Playwright przechodzą.
+- [ ] Wskazany Playwright E2E jest uruchamiany jako wymagany krok PR CI na świeżej, izolowanej bazie; sama instrukcja lokalnego uruchomienia nie wystarcza.
 - [ ] pnpm typecheck, pnpm lint, pnpm test, pnpm build oraz właściwy E2E są zielone.
 - [ ] PR zawiera opis migracji, uprawnień, scenariuszy E2E i dowód z uruchomienia preview.
 
