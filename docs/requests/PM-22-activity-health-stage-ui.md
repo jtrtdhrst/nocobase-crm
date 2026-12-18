@@ -107,6 +107,7 @@ Dodać **tests/playwright/crm-opportunity-activity-indicator.test.ts**:
 - [ ] Uprawnienia Tasks są respektowane bez fałszywych stanów.
 - [ ] Etap nie jest powielany: Kanban = kolumna, drawer = nagłówek, List = jedna kolumna.
 - [ ] Testy unit/client/server i Playwright przechodzą.
+- [ ] Wskazany Playwright E2E jest uruchamiany jako wymagany krok PR CI na świeżej, izolowanej bazie; sama instrukcja lokalnego uruchomienia nie wystarcza.
 - [ ] pnpm typecheck, pnpm lint, pnpm test, pnpm build i E2E są zielone.
 
 ## Uruchomienie testów
