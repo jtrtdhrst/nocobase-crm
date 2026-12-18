@@ -649,6 +649,33 @@ const enUS = {
       deleteDescription:
         '“{{subject}}” will be removed from the register. This cannot be undone.',
       caseCreateFailed: 'The case could not be created.',
+      viewRisk: 'At risk',
+      risk: 'Risk',
+      riskAtRisk: 'At risk',
+      atRiskCount: '{{count}} at risk',
+      noRisk: 'No deadline is at risk.',
+      statusBreakdown: 'Fulfillment status',
+      statusBreakdownHint:
+        'Every deadline in the register by fulfillment status.',
+      severityBreakdown: 'Risk severity',
+      severityBreakdownHint:
+        'Every deadline in the register by its highest risk level.',
+      markInProgress: 'Mark in progress',
+      markFulfilled: 'Mark fulfilled',
+      reopen: 'Reopen',
+      statusFailed: 'The status could not be changed. Try again.',
+      quickStatus: 'Fulfillment status',
+      history: 'Status history',
+      historyLoading: 'Loading the history…',
+      historyEmpty: 'No status changes recorded yet.',
+      historyField: {
+        fulfillmentStatus: 'Fulfillment status',
+        verificationStatus: 'Verification',
+      },
+      myAlertsTitle: 'You have {{count}} deadlines needing attention',
+      myAlertsDescription:
+        'Overdue: {{overdue}} · Due soon: {{approaching}} · Other risks: {{other}}',
+      openAtRisk: 'Open at-risk deadlines',
       calendar: {
         title: 'Deadline calendar',
         monthTitle: 'This month',
@@ -656,6 +683,19 @@ const enUS = {
         dayEmpty: 'No deadlines on this day.',
         monthEmpty: 'No deadlines this month.',
       },
+    },
+    legalRisk: {
+      overdue: 'Overdue',
+      approaching: 'Due soon',
+      unfulfilled: 'Unfulfilled',
+      missingVerification: 'Unverified',
+      missingResponsible: 'No responsible person',
+    },
+    legalRiskLevel: {
+      none: 'On track',
+      attention: 'Attention',
+      warning: 'Warning',
+      critical: 'Critical',
     },
     legalType: {
       court_procedural: 'Court / procedural',

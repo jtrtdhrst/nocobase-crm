@@ -1,0 +1,51 @@
+name: NocoBase CRM auto-tag release
+
+on:
+  workflow_run:
+    workflows: ["NocoBase Studio CRM Test"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  auto-tag:
+    name: Create release tag after green Test deploy
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: Create and push next v* tag
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if git describe --exact-match --tags "$HEAD_SHA" 2>/dev/null; then
+            echo "HEAD already tagged: $(git describe --exact-match --tags "$HEAD_SHA")"
+            exit 0
+          fi
+          LATEST_TAG="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+          if [ -z "$LATEST_TAG" ]; then
+            NEXT_TAG="v1.0.0"
+          else
+            BASE="${LATEST_TAG#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$BASE"
+            if git log "${LATEST_TAG}..HEAD" --pretty=%s | grep -Eq '^[a-z]+(\([^)]*\))?!?:'; then
+              # breaking change
+              MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0
+            elif git log "${LATEST_TAG}..HEAD" --pretty=%s | grep -Eq '^feat(\([^)]*\))?:'; then
+              MINOR=$((MINOR + 1)); PATCH=0
+            else
+              PATCH=$((PATCH + 1))
+            fi
+            NEXT_TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          fi
+          echo "Creating tag $NEXT_TAG on $HEAD_SHA"
+          git tag "$NEXT_TAG" "$HEAD_SHA"
+          git push origin "$NEXT_TAG"

@@ -139,6 +139,7 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
       scopeTitles: {
         crmLegalDeadlines: { key: 'crm.legalDeadlines.title' },
         crmLegalCases: { key: 'crm.legalDeadlines.case' },
+        crmLegalDeadlineEvents: { key: 'crm.legalDeadlines.history' },
       },
       hiddenActionScopes: {
         create: ['deadlines'],

@@ -19,6 +19,23 @@ pnpm dev
 `config init` creates a local `config.yml`; it contains runtime secrets and must
 not be committed.
 
+## End-to-end tests
+
+`pnpm test:e2e:app` starts a disposable application (fresh SQLite database, free
+port), runs the Playwright suite in `tests/playwright/`, and stops it again.
+Pass test files to run only them:
+
+```sh
+pnpm test:e2e:app tests/playwright/crm-legal-deadline-risk.test.ts
+```
+
+`pnpm test:e2e` runs Playwright against an application you started yourself;
+set `APP_URL`, for example `APP_URL=http://127.0.0.1:13000/main pnpm test:e2e`.
+
+A machine whose Chromium is not the one Playwright installed can point the
+suite at it with `PLAYWRIGHT_CHROMIUM_EXECUTABLE` and add launch flags with
+`PLAYWRIGHT_CHROMIUM_ARGS`, for example `--disable-gpu`.
+
 ## Build for Studio
 
 ```sh

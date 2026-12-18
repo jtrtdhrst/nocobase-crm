@@ -88,7 +88,7 @@ test('registers, filters, views, edits and deletes a legal deadline', async ({
   await screenshot(page, 'legal-deadline-detail.png');
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: 'Cancel' })
+    .getByRole('button', { name: 'Cancel', exact: true })
     .click();
 
   // Filters narrow the list and Clear filters restores it.
@@ -230,7 +230,7 @@ test('requires a second person to confirm a critical deadline', async ({
   await screenshot(page, 'legal-deadline-critical-verify-blocked.png');
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: 'Cancel' })
+    .getByRole('button', { name: 'Cancel', exact: true })
     .click();
   await expect(criticalRow).toContainText('Unverified');
 
@@ -269,7 +269,7 @@ test('requires a second person to confirm a critical deadline', async ({
   await expect(detail.getByText('Confirmed', { exact: true })).toBeVisible();
   await expect(detail.getByText('Not confirmed')).toBeHidden();
   await screenshot(page, 'legal-deadline-confirmation-audit.png');
-  await detail.getByRole('button', { name: 'Cancel' }).click();
+  await detail.getByRole('button', { name: 'Cancel', exact: true }).click();
 
   // A non-critical deadline keeps the ordinary verification flow.
   await openCreate();

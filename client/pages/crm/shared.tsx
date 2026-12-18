@@ -247,6 +247,8 @@ export interface CrmDetailDialogProps {
   readonly onOpenChange: (open: boolean) => void;
   readonly title: string;
   readonly fields: readonly CrmDetailField[];
+  /** Extra sections below the fields, such as a history or a quick action. */
+  readonly children?: ReactNode;
 }
 
 export function CrmDetailDialog({
@@ -254,6 +256,7 @@ export function CrmDetailDialog({
   onOpenChange,
   title,
   fields,
+  children,
 }: CrmDetailDialogProps): ReactElement {
   const { t } = useTranslation();
   return (
@@ -272,6 +275,7 @@ export function CrmDetailDialog({
             </div>
           ))}
         </dl>
+        {children}
         <DialogFooter>
           <Button
             type='button'

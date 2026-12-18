@@ -781,6 +781,22 @@ const legalDeadlineData = defineDatabasePermission((p) =>
     .delete(),
 );
 
+const legalDeadlineEventFields = [
+  'id',
+  'deadlineId',
+  'field',
+  'fromValue',
+  'toValue',
+  'changedById',
+  'changedAt',
+] as const;
+
+// The audit trail is written by the deadline update route only; the register
+// grants reading it, never changing it.
+const legalDeadlineEventData = defineDatabasePermission((p) =>
+  p.collection('crmLegalDeadlineEvents').read(legalDeadlineEventFields),
+);
+
 export const legalDeadlineResource = defineCompositeResource(
   'crm.legalDeadlines',
   (resource) =>
@@ -790,6 +806,7 @@ export const legalDeadlineResource = defineCompositeResource(
         action
           .title('View')
           .grant('deadlines', legalDeadlineData)
+          .grant('events', legalDeadlineEventData)
           .grant('cases', legalCasePickerData),
       )
       .action('create', (action) =>
@@ -802,6 +819,7 @@ export const legalDeadlineResource = defineCompositeResource(
         action
           .title('Edit')
           .grant('deadlines', legalDeadlineData)
+          .grant('events', legalDeadlineEventData)
           .grant('cases', legalCasePickerData),
       )
       .action('delete', (action) =>
