@@ -25,9 +25,8 @@ jobs:
           curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
           echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
           printf '%s' "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
-      - name: Discover releases for app crm
+      - name: Mark release as production
         env:
           NB_STUDIO_URL: https://nocobase-git-hooks.kompaszbiorek.pl/main
         run: |
-          echo "=== RELEASE LIST ==="
-          nb-studio release list crm --json || true
+          nb-studio release mark-production --project 402450693488640 --release 54f88c4e-3e39-404f-b39f-83291d9b79bb --note "v1.5.0, sha 94a4d4ad02b619c7fcd4ddd12178541ffa6dcebc, Coolify deployment main" --json
