@@ -53,6 +53,10 @@ const COLLECTIONS = [
   { name: 'lifecycleTransitions', title: 'Lifecycle transitions' },
   { name: 'crmLegalCases', title: 'Legal cases' },
   { name: 'crmLegalDeadlines', title: 'Legal deadlines' },
+  {
+    name: 'crmLegalDeadlineEvents',
+    title: 'Legal deadline status history',
+  },
   { name: 'crmCompanySourceSyncs', title: 'Synchronizacje źródeł firm' },
   {
     name: 'crmCompanyFinancialSnapshots',

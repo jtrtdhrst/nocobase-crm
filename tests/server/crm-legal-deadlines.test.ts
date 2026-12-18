@@ -83,6 +83,16 @@ async function createDeadline(
 async function register(session: Session): Promise<{
   deadlines: Array<Record<string, unknown>>;
   cases: Array<Record<string, unknown>>;
+  risk: {
+    atRisk: number;
+    critical: number;
+    warning: number;
+    attention: number;
+    fulfilled: number;
+    flags: Record<string, number>;
+    byLevel: Record<string, number>;
+    byFulfillmentStatus: Record<string, number>;
+  };
 }> {
   const response = await session.fetch('/crmLegalDeadlines/list');
   expect(response.status).toBe(200);
@@ -91,9 +101,34 @@ async function register(session: Session): Promise<{
       data: {
         deadlines: Array<Record<string, unknown>>;
         cases: Array<Record<string, unknown>>;
+        risk: {
+          atRisk: number;
+          critical: number;
+          warning: number;
+          attention: number;
+          fulfilled: number;
+          flags: Record<string, number>;
+          byLevel: Record<string, number>;
+          byFulfillmentStatus: Record<string, number>;
+        };
       };
     }
   ).data;
+}
+
+async function history(
+  session: Session,
+  deadlineId: string,
+): Promise<Array<Record<string, unknown>>> {
+  const response = await session.fetch(
+    `/crmLegalDeadlines/${deadlineId}/history`,
+  );
+  expect(response.status).toBe(200);
+  return (
+    (await response.json()) as {
+      data: { events: Array<Record<string, unknown>> };
+    }
+  ).data.events;
 }
 
 test('requires a second person to confirm a critical deadline before verification', async ({
@@ -400,4 +435,160 @@ test('registers legal cases and deadlines with validation and access control', a
   expect((await register(admin)).deadlines.map((row) => row.id)).not.toContain(
     deadlineId,
   );
+});
+
+test('flags at-risk deadlines, records status history and clears the flags when resolved', async ({
+  testApp,
+}) => {
+  const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
+  const caseId = await createCase(admin, `LEG/${Date.now()}/2`);
+  const soon = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+  const later = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  const overdueId = await createDeadline(admin, caseId, {
+    title: 'Overdue reply',
+    dueAt: '2020-01-01T09:00:00.000Z',
+    responsibleId: admin.user.id,
+    verificationStatus: 'unverified',
+    fulfillmentStatus: 'open',
+  });
+  const approachingId = await createDeadline(admin, caseId, {
+    title: 'Approaching filing',
+    dueAt: soon,
+    responsibleId: admin.user.id,
+    verificationStatus: 'verified',
+    fulfillmentStatus: 'open',
+  });
+  const safeId = await createDeadline(admin, caseId, {
+    title: 'Distant hearing',
+    dueAt: later,
+    responsibleId: admin.user.id,
+    verificationStatus: 'verified',
+    fulfillmentStatus: 'open',
+  });
+  const unassignedId = await createDeadline(admin, caseId, {
+    title: 'Nobody responsible',
+    dueAt: later,
+    responsibleId: 'account-that-no-longer-exists',
+    verificationStatus: 'verified',
+    fulfillmentStatus: 'open',
+  });
+  const unverifiedId = await createDeadline(admin, caseId, {
+    title: 'Unverified obligation',
+    dueAt: later,
+    responsibleId: admin.user.id,
+    verificationStatus: 'unverified',
+    fulfillmentStatus: 'open',
+  });
+
+  const listed = await register(admin);
+  const byId = (id: string) => {
+    const row = listed.deadlines.find((entry) => entry.id === id);
+    expect(row).toBeTruthy();
+    return row as {
+      risk: { level: string; flags: string[] };
+      fulfillmentStatus: string;
+    };
+  };
+
+  // Past due and still open: critical, overdue and unfulfilled, unverified.
+  expect(byId(overdueId).risk.level).toBe('critical');
+  expect(byId(overdueId).risk.flags).toEqual(
+    expect.arrayContaining(['overdue', 'unfulfilled', 'missingVerification']),
+  );
+  // Within the approaching window but more than a day away: a warning.
+  expect(byId(approachingId).risk.level).toBe('warning');
+  expect(byId(approachingId).risk.flags).toContain('approaching');
+  // Far away, verified and assigned: no flag at all.
+  expect(byId(safeId).risk.level).toBe('none');
+  expect(byId(safeId).risk.flags).toEqual([]);
+  // The responsible account does not exist: critical even though the date is far.
+  expect(byId(unassignedId).risk.level).toBe('critical');
+  expect(byId(unassignedId).risk.flags).toEqual(['missingResponsible']);
+  // Far away but unverified: attention only.
+  expect(byId(unverifiedId).risk.level).toBe('attention');
+  expect(byId(unverifiedId).risk.flags).toEqual(['missingVerification']);
+
+  // The register-wide counts follow the same assessment.
+  expect(listed.risk.flags.overdue).toBeGreaterThanOrEqual(1);
+  expect(listed.risk.flags.approaching).toBeGreaterThanOrEqual(1);
+  expect(listed.risk.flags.missingResponsible).toBeGreaterThanOrEqual(1);
+  expect(listed.risk.flags.missingVerification).toBeGreaterThanOrEqual(2);
+  expect(listed.risk.byLevel.critical).toBeGreaterThanOrEqual(2);
+  expect(listed.risk.byLevel.none).toBeGreaterThanOrEqual(1);
+  expect(listed.risk.byFulfillmentStatus.open).toBeGreaterThanOrEqual(5);
+  expect(listed.risk.atRisk).toBe(
+    listed.risk.critical + listed.risk.warning + listed.risk.attention,
+  );
+
+  // Completing the overdue obligation clears every flag and records history.
+  expect((await history(admin, overdueId)).length).toBe(0);
+  const completed = await admin.fetch(
+    `/crmLegalDeadlines/${overdueId}/update`,
+    json({ values: { fulfillmentStatus: 'fulfilled' } }),
+  );
+  expect(completed.status).toBe(200);
+  const afterComplete = await register(admin);
+  const completedRow = afterComplete.deadlines.find(
+    (row) => row.id === overdueId,
+  ) as { risk: { level: string; flags: string[] } };
+  expect(completedRow.risk.level).toBe('none');
+  expect(completedRow.risk.flags).toEqual([]);
+  expect(afterComplete.risk.flags.overdue).toBe(listed.risk.flags.overdue - 1);
+
+  const recorded = await history(admin, overdueId);
+  expect(recorded).toHaveLength(1);
+  expect(recorded[0]).toMatchObject({
+    deadlineId: overdueId,
+    field: 'fulfillmentStatus',
+    fromValue: 'open',
+    toValue: 'fulfilled',
+    changedById: admin.user.id,
+  });
+
+  // Correcting the verification clears the attention flag.
+  const verified = await admin.fetch(
+    `/crmLegalDeadlines/${unverifiedId}/update`,
+    json({ values: { verificationStatus: 'verified' } }),
+  );
+  expect(verified.status).toBe(200);
+  expect(
+    (
+      (await register(admin)).deadlines.find(
+        (row) => row.id === unverifiedId,
+      ) as { risk: { level: string } }
+    ).risk.level,
+  ).toBe('none');
+
+  // Re-saving the same value records nothing new.
+  await admin.fetch(
+    `/crmLegalDeadlines/${overdueId}/update`,
+    json({ values: { fulfillmentStatus: 'fulfilled' } }),
+  );
+  expect(await history(admin, overdueId)).toHaveLength(1);
+
+  // A deadline that is not visible answers 404, and a plain member is refused.
+  expect(
+    (await admin.fetch(`/crmLegalDeadlines/${randomUUID()}/history`)).status,
+  ).toBe(404);
+
+  const username = `legalhistory${Date.now()}`;
+  const createdUser = await admin.fetch(
+    '/users',
+    json({
+      name: username,
+      username,
+      email: `${username}@example.test`,
+      password: 'Legal-permission-test-123!',
+      roleScopes: { app: ['member'] },
+    }),
+  );
+  expect(createdUser.status).toBe(201);
+  const member = await signIn(testApp, {
+    username,
+    password: 'Legal-permission-test-123!',
+  });
+  expect(
+    (await member.fetch(`/crmLegalDeadlines/${overdueId}/history`)).status,
+  ).toBe(403);
 });
