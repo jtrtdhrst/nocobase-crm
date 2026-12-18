@@ -176,6 +176,9 @@ const taskFields = [
   'opportunityId',
   'contactId',
   'leadId',
+  'priority',
+  'timeEstimateMinutes',
+  'assigneeId',
 ];
 const taskEditFields = ['subject', 'description', 'dueAt', 'status'];
 const leadFields = [
