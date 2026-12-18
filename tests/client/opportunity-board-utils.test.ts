@@ -4,10 +4,18 @@ import {
   closeDateState,
   formatDateOnly,
   opportunitySummary,
+  getOpportunityActivitySummary,
+  sortOpportunitiesByActivity,
   sortOpportunitiesByCloseDate,
   stageCurrencyTotals,
 } from '../../client/pages/crm/opportunity-board-utils.js';
-import type { CrmOpportunity } from '../../client/pages/crm/model.js';
+import {
+  OPPORTUNITY_OUTCOMES,
+  OPPORTUNITY_STAGES,
+  transitionsForStageMove,
+  type CrmOpportunity,
+  type CrmTask,
+} from '../../client/pages/crm/model.js';
 
 function deal(
   id: string,
@@ -114,4 +122,48 @@ describe('Pipedrive-style opportunity pipeline', () => {
     expect(summary.wonValue).toHaveLength(1);
     expect(summary.wonValue[0]).toContain('250');
   });
+  it('separates Won and Lost outcomes from active pipeline stages', () => {
+    expect(OPPORTUNITY_STAGES).toEqual(['new', 'qualified', 'proposal', 'negotiation']);
+    expect(OPPORTUNITY_OUTCOMES).toEqual(['won', 'lost']);
+    expect(transitionsForStageMove('negotiation', 'won')).toEqual(['win']);
+    expect(transitionsForStageMove('qualified', 'won')).toBeNull();
+    expect(transitionsForStageMove('qualified', 'lost')).toEqual(['lose']);
+    expect(transitionsForStageMove('proposal', 'qualified')).toBeNull();
+  });
+
+  it('prioritizes overdue, due-today, upcoming, then unscheduled/no-activity deals', () => {
+    const now = new Date(2030, 4, 10, 12);
+    const task = (id: string, dueAt: string | null): CrmTask => ({
+      id, subject: id, status: 'open', opportunityId: id, dueAt,
+    });
+    const rows = [
+      deal('no-activity', null),
+      deal('upcoming', null),
+      deal('today', null),
+      deal('overdue', null),
+    ];
+    const tasks = new Map<string, readonly CrmTask[]>([
+      ['upcoming', [task('upcoming', '2030-05-12T10:00:00.000Z')]],
+      ['today', [task('today', '2030-05-10T14:00:00.000Z')]],
+      ['overdue', [task('overdue', '2030-05-09T10:00:00.000Z')]],
+    ]);
+    expect(sortOpportunitiesByActivity(rows, tasks, now).map((row) => row.id))
+      .toEqual(['overdue', 'today', 'upcoming', 'no-activity']);
+  });
+
+  it('ignores completed tasks as the next activity', () => {
+    const summary = getOpportunityActivitySummary([
+      { id: 'done', subject: 'Finished call', status: 'done' },
+    ]);
+    expect(summary.kind).toBe('none');
+    expect(summary.activeCount).toBe(0);
+  });
+
+  it('keeps an open task with no date visible as unscheduled', () => {
+    const summary = getOpportunityActivitySummary([
+      { id: 'unscheduled', subject: 'Send proposal', status: 'open' },
+    ]);
+    expect(summary.kind).toBe('unscheduled');
+  });
+
 });

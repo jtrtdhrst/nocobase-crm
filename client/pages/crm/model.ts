@@ -880,6 +880,17 @@ export async function fireOpportunity(
   return versionFromFireBody(body);
 }
 
+/** Deletes an opportunity through its dedicated, policy-checked CRM endpoint. */
+export async function deleteCrmOpportunity(
+  api: ApiClient,
+  id: string,
+): Promise<void> {
+  await api.request({
+    path: `/crmOpportunities/${encodeURIComponent(id)}/delete`,
+    method: 'POST',
+  });
+}
+
 /** The one manual transition that moves each non-final pipeline stage forward. */
 export const NEXT_TRANSITION: Readonly<Record<string, string>> = {
   new: 'qualify',
@@ -890,25 +901,21 @@ export const NEXT_TRANSITION: Readonly<Record<string, string>> = {
 
 export const FINAL_STAGES: ReadonlySet<string> = new Set(['won', 'lost']);
 
-/** All opportunity stages in pipeline order, for the kanban columns. */
+/** Active opportunity stages only. Won and Lost are outcomes, never columns. */
 export const OPPORTUNITY_STAGES = [
   'new',
   'qualified',
   'proposal',
   'negotiation',
-  'won',
-  'lost',
 ] as const;
 
-export type OpportunityStage = (typeof OPPORTUNITY_STAGES)[number];
+export const OPPORTUNITY_OUTCOMES = ['won', 'lost'] as const;
 
-const PIPELINE_STAGES: readonly OpportunityStage[] = [
-  'new',
-  'qualified',
-  'proposal',
-  'negotiation',
-  'won',
-];
+export type OpportunityStage =
+  | (typeof OPPORTUNITY_STAGES)[number]
+  | (typeof OPPORTUNITY_OUTCOMES)[number];
+
+const PIPELINE_STAGES: readonly OpportunityStage[] = OPPORTUNITY_STAGES;
 
 /** The transition that leaves each pipeline stage toward the next one. */
 const STAGE_TRANSITION: Readonly<Record<string, string>> = {
@@ -932,15 +939,18 @@ export function transitionsForStageMove(
   }
   if (
     FINAL_STAGES.has(from) ||
-    !OPPORTUNITY_STAGES.includes(from as OpportunityStage)
+    !OPPORTUNITY_STAGES.includes(from as (typeof OPPORTUNITY_STAGES)[number])
   ) {
-    return null;
-  }
-  if (!OPPORTUNITY_STAGES.includes(to as OpportunityStage)) {
     return null;
   }
   if (to === 'lost') {
     return ['lose'];
+  }
+  if (to === 'won') {
+    return from === 'negotiation' ? ['win'] : null;
+  }
+  if (!OPPORTUNITY_STAGES.includes(to as (typeof OPPORTUNITY_STAGES)[number])) {
+    return null;
   }
   const fromIndex = PIPELINE_STAGES.indexOf(from as OpportunityStage);
   const toIndex = PIPELINE_STAGES.indexOf(to as OpportunityStage);
