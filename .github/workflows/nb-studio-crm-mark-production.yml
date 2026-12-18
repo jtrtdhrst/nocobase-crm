@@ -5,11 +5,12 @@ on:
     workflows: ["NocoBase Studio CRM Test"]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   mark-production:
     name: Mark verified release as production in Studio
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Install and authenticate nb-studio
@@ -24,16 +25,17 @@ jobs:
           curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
           echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
           printf '%s' "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
-      - name: Discover Studio project and release
+      - name: Discover Studio commands
         env:
           NB_STUDIO_URL: https://nocobase-git-hooks.kompaszbiorek.pl/main
         run: |
-          echo "=== WHOAMI ==="
-          nb-studio whoami --json || true
+          echo "=== MARK-PRODUCTION HELP ==="
+          nb-studio release mark-production --help || true
+          echo "=== UPDATE HELP ==="
+          nb-studio release update --help || true
+          echo "=== PROMOTE HELP ==="
+          nb-studio release promote --help || true
           echo "=== PROJECT HELP ==="
           nb-studio project --help || true
           echo "=== PROJECT LIST ==="
-          nb-studio project list --json > /tmp/projects.json || true
-          cat /tmp/projects.json || true
-          echo "=== RELEASE HELP ==="
-          nb-studio release --help || true
+          nb-studio project list --json || true
