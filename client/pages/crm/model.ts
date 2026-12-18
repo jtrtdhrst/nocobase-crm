@@ -120,9 +120,20 @@ export interface CrmLeadOptions {
   >[];
 }
 
+export const CRM_TASK_ACTIVITY_TYPES = [
+  'call',
+  'meeting',
+  'email',
+  'follow_up',
+  'task',
+] as const;
+
+export type CrmTaskActivityType = (typeof CRM_TASK_ACTIVITY_TYPES)[number];
+
 export interface CrmTask {
   readonly id: string;
   readonly subject: string;
+  readonly activityType?: CrmTaskActivityType | string;
   readonly description?: string | null;
   readonly dueAt?: string | null;
   readonly status: string;
@@ -132,22 +143,6 @@ export interface CrmTask {
   readonly opportunityId?: string | null;
   readonly contactId?: string | null;
   readonly leadId?: string | null;
-}
-
-export interface CrmTaskTimeEntry {
-  readonly id: string;
-  readonly taskId: string;
-  readonly userId: string;
-  readonly startedAt: string;
-  readonly endedAt: string;
-  readonly durationSeconds: number;
-  readonly note?: string | null;
-  readonly tags?: readonly string[] | null;
-}
-
-export interface CrmTaskTimeTotal {
-  readonly taskId: string;
-  readonly totalSeconds: number;
 }
 
 export interface CrmLegalCase {
@@ -785,60 +780,6 @@ export async function createCrmLegalCase(
     throw new Error('The legal case response was incomplete.');
   }
   return id;
-}
-
-/** Returns scoped tracked-time totals for tasks the current user can view. */
-export async function getCrmTaskTimeTotals(
-  api: ApiClient,
-): Promise<CrmTaskTimeTotal[]> {
-  const body = await api.request<unknown>({
-    path: '/crmTasks/timeTotals',
-    method: 'GET',
-  });
-  return unwrapRows<CrmTaskTimeTotal>(body);
-}
-
-export async function getCrmTaskTimeEntries(
-  api: ApiClient,
-  taskId: string,
-): Promise<{ entries: CrmTaskTimeEntry[]; totalSeconds: number }> {
-  const body = await api.request<unknown>({
-    path: `/crmTasks/${encodeURIComponent(taskId)}/timeEntries`,
-    method: 'GET',
-  });
-  const data = (body as { data?: unknown } | null)?.data as
-    { entries?: unknown; totalSeconds?: unknown } | undefined;
-  return {
-    entries: Array.isArray(data?.entries)
-      ? (data.entries as CrmTaskTimeEntry[])
-      : [],
-    totalSeconds:
-      typeof data?.totalSeconds === 'number' ? data.totalSeconds : 0,
-  };
-}
-
-export async function createCrmTaskTimeEntry(
-  api: ApiClient,
-  taskId: string,
-  values: {
-    readonly startedAt: string;
-    readonly endedAt: string;
-    readonly note?: string;
-    readonly tags?: readonly string[];
-  },
-  idempotencyKey: string,
-  signal: AbortSignal,
-): Promise<unknown> {
-  return api.request({
-    path: `/crmTasks/${encodeURIComponent(taskId)}/timeEntries`,
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Idempotency-Key': idempotencyKey,
-    },
-    body: JSON.stringify(values),
-    signal,
-  });
 }
 
 function versionFromFireBody(body: unknown): number | undefined {
