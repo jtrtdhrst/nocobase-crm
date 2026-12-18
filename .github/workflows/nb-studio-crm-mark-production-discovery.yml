@@ -1,0 +1,52 @@
+name: NocoBase Studio CRM mark-production discovery
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to mark as production"
+        required: true
+        type: string
+      sha:
+        description: "Commit SHA"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  NB_STUDIO_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/main'
+
+jobs:
+  discover:
+    name: Discover Studio release/project IDs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install and authenticate nb-studio
+        env:
+          NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
+          NB_STUDIO_URL: ${{ env.NB_STUDIO_URL }}
+        run: |
+          test -n "$NB_STUDIO_API_KEY"
+          NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
+          eval "$NB_STUDIO_CLI_ENV"
+          mkdir -p "$RUNNER_TEMP/nb-studio"
+          curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
+          echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
+          printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
+      - name: List projects
+        run: |
+          echo "=== PROJECTS ==="
+          nb-studio project list --json || true
+      - name: Release help
+        run: |
+          echo "=== RELEASE HELP ==="
+          nb-studio release --help || true
+          echo "=== MARK-PRODUCTION HELP ==="
+          nb-studio release mark-production --help || true
+      - name: Git resource
+        run: |
+          echo "=== GIT RESOURCE ==="
+          nb-studio git resource list --json || true
+EOF
