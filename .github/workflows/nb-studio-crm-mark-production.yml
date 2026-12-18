@@ -25,15 +25,9 @@ jobs:
           curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
           echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
           printf '%s' "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
-      - name: Discover Studio app and release commands
+      - name: Discover releases for app crm
         env:
           NB_STUDIO_URL: https://nocobase-git-hooks.kompaszbiorek.pl/main
         run: |
-          echo "=== ROOT HELP ==="
-          nb-studio --help || true
-          echo "=== APP HELP ==="
-          nb-studio app --help || true
-          echo "=== APP LIST ==="
-          nb-studio app list --json || true
-          echo "=== RELEASE LIST HELP ==="
-          nb-studio release list --help || true
+          echo "=== RELEASE LIST ==="
+          nb-studio release list crm --json || true
