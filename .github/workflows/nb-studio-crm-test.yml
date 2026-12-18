@@ -178,31 +178,6 @@ jobs:
           node -e 'const html=require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/opportunities.html","utf8"); if(!html.includes("NocoBase")) throw Error("CRM opportunities route did not return the NocoBase application"); console.log(`CRM opportunities route returned ${html.length} bytes`);'
       - name: Report build succeeded
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state succeeded --logs "$LOGS"
-  discover-studio:
-    name: Discover Studio project and release IDs
-    runs-on: ubuntu-latest
-    steps:
-      - name: Install and authenticate nb-studio
-        env:
-          NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
-          NB_STUDIO_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/main'
-        run: |
-          test -n "$NB_STUDIO_API_KEY"
-          NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
-          eval "$NB_STUDIO_CLI_ENV"
-          mkdir -p "$RUNNER_TEMP/nb-studio"
-          curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
-          echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
-          printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
-      - name: Discover
-        env:
-          NB_STUDIO_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/main'
-        run: |
-          echo "=== PROJECTS ==="
-          nb-studio project list --json || true
-          echo "=== RELEASE HELP ==="
-          nb-studio release --help || true
-          echo "=== MARK-PRODUCTION HELP ==="
-          nb-studio release mark-production --help || true
-          echo "=== GIT RESOURCE ==="
-          nb-studio git resource list --json || true
+      - name: Report build failed to Studio
+        if: ${{ failure() && steps.install-studio.outcome == 'success' }}
+        run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state failed --logs "$LOGS"
