@@ -121,6 +121,7 @@ Dodać **tests/playwright/crm-company-contact-model.test.ts**:
 - [ ] Podgląd firmy umożliwia rozpoczęcie Lead; Project wymaga Won Opportunity.
 - [ ] Migracja up/down oraz testy regresji danych przechodzą.
 - [ ] Playwright, testy server/client, typecheck, lint, test i build są zielone.
+- [ ] Wskazany Playwright E2E jest uruchamiany jako wymagany krok PR CI na świeżej, izolowanej bazie; sama instrukcja lokalnego uruchomienia nie wystarcza.
 
 ## Uruchomienie testów
 
