@@ -4472,6 +4472,7 @@ export default defineApiRoutes(async (app: Application) => {
         opportunities: z.array(z.object({ id: z.string(), title: z.string() })),
         companies: z.array(z.object({ id: z.string(), name: z.string() })),
       }),
+      'Delivery projects are part of the CRM project workspace and are reserved for signed-in application users.',
     ),
     async (c) => {
       const { policies } = await requirePolicies(
@@ -4583,6 +4584,7 @@ export default defineApiRoutes(async (app: Application) => {
       'crmOpportunityProject',
       'Read the delivery project of an opportunity',
       z.object({ project: z.unknown().nullable() }),
+      'Delivery projects are part of the CRM project workspace and are reserved for signed-in application users.',
     ),
     apiValidator('param', z.object({ id: z.string().min(1) })),
     async (c) => {
@@ -4611,6 +4613,8 @@ export default defineApiRoutes(async (app: Application) => {
     info(
       'crmProjectView',
       'View a delivery project with its source opportunity and tasks',
+      z.unknown(),
+      'Delivery projects are part of the CRM project workspace and are reserved for signed-in application users.',
     ),
     apiValidator('param', z.object({ id: z.string().min(1) })),
     async (c) => {
