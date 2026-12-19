@@ -54,10 +54,9 @@ describeMigration('202612190002_create_crm_projects', {
         'updatedAt',
       ]),
     );
-    await expectCollection('crmProjects').toHaveIndex(
-      ['sourceOpportunityId'],
-      { unique: true },
-    );
+    await expectCollection('crmProjects').toHaveIndex(['sourceOpportunityId'], {
+      unique: true,
+    });
     await expectCollection('crmProjects').toHaveForeignKey(
       ['sourceOpportunityId'],
       'crmOpportunities',
