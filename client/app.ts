@@ -49,3 +49,4 @@ export function createApp(runtime: AppRuntimeContext): ClientApplication {
   runtime.app = app;
   return app;
 }
+
