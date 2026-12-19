@@ -23,6 +23,20 @@
 #     max: 600
 #     window: 1m
 
+# Signed external CRM intake (POST /api/crm/intake/legal). The HMAC secret and the owner of
+# system-created leads are deployment values: without them the route refuses with 503.
+# Limits below are the code defaults. CRM_INTAKE_HMAC_SECRET, CRM_INTAKE_OWNER_ID and the
+# other CRM_INTAKE_* variables set the same fields.
+# crmIntake:
+#   hmacSecret: replace-with-at-least-32-characters
+#   ownerId: the-crm-user-who-owns-intake-leads
+#   timestampWindowSeconds: 300
+#   maxBodyBytes: 32768
+#   rateLimitMax: 30
+#   rateLimitWindowMs: 60000
+#   receiptRetentionHours: 168
+#   outboxMaxAttempts: 10
+
 # Audit collection is off without destinations. With a destination it defaults to enabled.
 # autoDetect defaults to false, so only explicitly declared operations are recorded.
 # The file driver rotates at UTC midnight and at the size limit. Retention is measured

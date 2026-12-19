@@ -1,5 +1,8 @@
 import type { Application } from '@nocobase/app-server/application';
-import { notificationTemplateRegistryToken } from '@nocobase/app-plugin-notification/server';
+import {
+  notificationServiceToken,
+  notificationTemplateRegistryToken,
+} from '@nocobase/app-plugin-notification/server';
 import { authorizationToken } from '@nocobase/app-plugin-authorization';
 import { agentsToken } from '@nocobase/app-plugin-agents/server/tokens';
 import type { AgentActionOption } from '@nocobase/app-plugin-agents/shared/agents';
@@ -31,6 +34,18 @@ import {
 } from '../crm-resources.js';
 import { companyVatLifecycle } from '../lifecycles/company-vat.js';
 import { opportunityLifecycle } from '../lifecycles/opportunity.js';
+import type { CrmIntakeConfig } from '../config/crm-intake.js';
+import {
+  createCrmIntakeService,
+  crmIntakeToken,
+  pruneIntakeReceipts,
+} from './crm-intake.js';
+import {
+  createCrmIntakeOutbox,
+  createCrmIntakeOutboxJob,
+  crmIntakeOutboxToken,
+  type CrmIntakeOutbox,
+} from './crm-intake-outbox.js';
 import { createVatRegistryService, vatRegistryToken } from './vat-registry.js';
 
 /** The single app-wide lifecycle runtime used by the CRM routes. */
@@ -124,8 +139,10 @@ export default class CrmProvider extends ServiceProvider<Application> {
   readonly name = 'app/crm';
   private releaseAgentActions?: () => void;
   private releaseMailLeadTemplate?: () => void;
+  private releaseLegalIntakeTemplate?: () => void;
   private jobs?: LifecycleJobs;
   private runtime?: LifecycleRuntime;
+  private outbox?: CrmIntakeOutbox;
 
   override register(): void {
     this.app.container.singleton(vatRegistryToken, () =>
@@ -137,6 +154,12 @@ export default class CrmProvider extends ServiceProvider<Application> {
     );
     this.app.container.singleton(crmLifecycleRuntimeToken, () =>
       this.lifecycleRuntime(),
+    );
+    this.app.container.singleton(crmIntakeToken, () =>
+      createCrmIntakeService({ runtime: this.lifecycleRuntime() }),
+    );
+    this.app.container.singleton(crmIntakeOutboxToken, () =>
+      this.intakeOutbox(),
     );
   }
 
@@ -166,6 +189,31 @@ export default class CrmProvider extends ServiceProvider<Application> {
             };
           },
           sample: { title: 'Request for a quotation' },
+        });
+      this.releaseLegalIntakeTemplate = this.app.container
+        .resolve(notificationTemplateRegistryToken)
+        .register({
+          id: 'crm.legal-intake-received',
+          contributor: 'nocobase-crm',
+          category: 'Leads',
+          name: 'Legal inquiry received',
+          trigger: 'A signed external source created a legal inquiry lead.',
+          recipients: 'The configured CRM intake owner.',
+          businessRule:
+            'A new legal inquiry is ready for human qualification; no opportunity is created before that.',
+          locales: ['en-US'],
+          languagePolicy: 'English',
+          variables: [{ name: 'title', description: 'Inquiry subject' }],
+          channels: { 'in-app': 'required' },
+          content: ({ data }) => {
+            const title =
+              typeof data.title === 'string' ? data.title : 'Untitled';
+            return {
+              title: 'Review new legal inquiry',
+              body: `Legal inquiry received: ${title}`,
+            };
+          },
+          sample: { title: 'Request for legal advice' },
         });
     }
     if (!this.app.container.has(authorizationToken)) return;
@@ -219,6 +267,16 @@ export default class CrmProvider extends ServiceProvider<Application> {
       !this.app.container.has(jobExecutorServiceToken)
     )
       return;
+    const executor = this.app.container
+      .resolve(jobExecutorServiceToken)
+      .getJobExecutor('nocobase-crm');
+    const outbox = this.intakeOutbox();
+    const jobClass = createCrmIntakeOutboxJob(outbox);
+    executor.registerJob(jobClass);
+    await executor.setup();
+    outbox.useDispatcher(async (id) => {
+      await executor.addJob(new jobClass({ outboxId: id }));
+    });
     const database = this.app.container.resolve(databaseManagerToken);
     if (!(await database.collections().get('lifecycleEffectRuns'))) {
       this.app.container
@@ -236,8 +294,62 @@ export default class CrmProvider extends ServiceProvider<Application> {
     await this.jobs?.shutdown();
     this.releaseMailLeadTemplate?.();
     this.releaseMailLeadTemplate = undefined;
+    this.releaseLegalIntakeTemplate?.();
+    this.releaseLegalIntakeTemplate = undefined;
     this.releaseAgentActions?.();
     this.releaseAgentActions = undefined;
+  }
+
+  private intakeOutbox(): CrmIntakeOutbox {
+    if (this.outbox) return this.outbox;
+    const config = this.app.config.get<CrmIntakeConfig>('crmIntake');
+    if (!config) {
+      throw new Error('The crmIntake configuration is not registered.');
+    }
+    const logger = this.app.container.has(loggingToken)
+      ? this.app.container.resolve(loggingToken).getLogger('crm-intake')
+      : undefined;
+    this.outbox = createCrmIntakeOutbox({
+      database: this.app.container.resolve(databaseManagerToken),
+      maxAttempts: config.outboxMaxAttempts,
+      deliver: async (entry) => {
+        if (!this.app.container.has(notificationServiceToken)) return;
+        // The worker owns its own read: the lead may be gone, rejected or
+        // reassigned since the effect was queued, and a stale notification
+        // must not be delivered to the wrong person.
+        const lead = await this.app.container
+          .resolve(databaseManagerToken)
+          .connection()
+          .repository('crmLeads')
+          .findOne({
+            filter: { id: entry.payload.leadId },
+            select: (select) => select.fields('id', 'ownerId', 'rejectedAt'),
+          });
+        if (!lead || lead.rejectedAt) return;
+        if (lead.ownerId !== entry.payload.ownerId) return;
+        await this.app.container
+          .resolve(notificationServiceToken)
+          .notify('crm.legal-intake-received', {
+            to: [entry.payload.ownerId],
+            data: { title: entry.payload.title },
+            source: { type: 'crmLeads', referenceId: entry.payload.leadId },
+            target: {
+              type: 'route',
+              path: `/crm/leads/${encodeURIComponent(entry.payload.leadId)}`,
+            },
+            idempotencyKey: `crm-intake:${entry.source}:${entry.eventId}`,
+          });
+      },
+      ...(logger
+        ? {
+            logger: {
+              warn: (details, message) => logger.warn(details, message),
+              error: (details, message) => logger.error(details, message),
+            },
+          }
+        : {}),
+    });
+    return this.outbox;
   }
 
   private lifecycleRuntime(): LifecycleRuntime {
@@ -282,6 +394,13 @@ export default class CrmProvider extends ServiceProvider<Application> {
         await this.lifecycleRuntime().prune({
           olderThan: new Date(Date.now() - 7 * 86_400_000),
         });
+        const connection = this.app.container
+          .resolve(databaseManagerToken)
+          .connection();
+        await pruneIntakeReceipts(connection);
+        for (const id of await this.intakeOutbox().listDispatchable()) {
+          await this.intakeOutbox().dispatch(id);
+        }
       },
     });
     return this.jobs;

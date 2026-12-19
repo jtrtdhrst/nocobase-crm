@@ -53,10 +53,20 @@ async function createOpportunity(session: Session, companyId: string): Promise<R
   return body.data.record ?? body.data;
 }
 
-async function fire(session: Session, id: string, transition: string, expectVersion?: number) {
+async function fire(
+  session: Session,
+  id: string,
+  transition: string,
+  expectVersion?: number,
+  requestId?: string,
+) {
   return session.fetch(
     `/crmOpportunities/${id}/fire`,
-    json({ transition, ...(expectVersion === undefined ? {} : { expectVersion }) }),
+    json({
+      transition,
+      ...(expectVersion === undefined ? {} : { expectVersion }),
+      ...(requestId === undefined ? {} : { requestId }),
+    }),
   );
 }
 
@@ -93,11 +103,22 @@ test('fires each pipeline step in order and persists the dropped stage', async (
   const qualified = await fireView(qualify);
   expect(qualified.stage).toBe('qualified');
 
-  const propose = await fire(admin, id, 'propose', qualified.version);
+  const proposeRequest = randomUUID();
+  const propose = await fire(admin, id, 'propose', qualified.version, proposeRequest);
   expect(propose.status).toBe(200);
   const proposed = await fireView(propose);
   expect(proposed.stage).toBe('proposal');
   expect(await readStage(admin, id)).toBe('proposal');
+
+  // Retrying the same decision with the same request id replays the
+  // committed transition instead of advancing the record again.
+  const replay = await fire(admin, id, 'propose', undefined, proposeRequest);
+  expect(replay.status).toBe(200);
+  const replayBody = (await replay.json()) as {
+    data: { replayed: boolean; state: string };
+  };
+  expect(replayBody.data.replayed).toBe(true);
+  expect(replayBody.data.state).toBe('proposal');
 
   // Backward moves have no transition and must not change the stage.
   const backward = await fire(admin, id, 'qualify', proposed.version);
