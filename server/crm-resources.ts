@@ -16,7 +16,6 @@ const companyData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'ownerId',
       'nip',
@@ -46,7 +45,6 @@ const companyData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'nip',
       'regon',
@@ -73,7 +71,6 @@ const companyData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'nip',
       'regon',
@@ -116,6 +113,21 @@ const companyVatLookupData = defineDatabasePermission((p) =>
 
 const companyPickerData = defineDatabasePermission((p) =>
   p.collection('crmCompanies').read(['id', 'name']),
+);
+
+const wonOpportunityPickerData = defineDatabasePermission((p) =>
+  p
+    .collection('crmOpportunities')
+    .read([
+      'id',
+      'title',
+      'companyId',
+      'contactId',
+      'stage',
+      'amountCents',
+      'currency',
+      'ownerId',
+    ]),
 );
 
 const opportunityPickerData = defineDatabasePermission((p) =>
@@ -335,7 +347,6 @@ const customerCompanyViewData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'ownerId',
       'nip',
@@ -716,6 +727,59 @@ export const leadResource = defineCompositeResource('crm.leads', (resource) =>
     ),
 );
 
+const projectFields = [
+  'id',
+  'title',
+  'description',
+  'sourceOpportunityId',
+  'companyId',
+  'contactId',
+  'ownerId',
+  'status',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const projectData = defineDatabasePermission((p) =>
+  p.collection('crmProjects').read(projectFields),
+);
+
+const projectCreateData = defineDatabasePermission((p) =>
+  p
+    .collection('crmProjects')
+    .read(projectFields)
+    .create([
+      'id',
+      'title',
+      'description',
+      'sourceOpportunityId',
+      'companyId',
+      'contactId',
+      'ownerId',
+      'status',
+      'createdAt',
+      'updatedAt',
+    ]),
+);
+
+export const projectResource = defineCompositeResource(
+  'crm.projects',
+  (resource) =>
+    resource
+      .title('Projects')
+      .action('view', (action) =>
+        action.title('View').grant('projects', projectData),
+      )
+      .action('create', (action) =>
+        action
+          .title('Create from a won opportunity')
+          .grant('projects', projectCreateData)
+          .grant('opportunities', wonOpportunityPickerData)
+          .grant('companies', companyPickerData)
+          .grant('contacts', contactPickerData),
+      ),
+);
+
 const legalCaseFields = [
   'id',
   'caseNumber',
@@ -883,6 +947,62 @@ export const matterResource = defineCompositeResource(
 // them through a second write path.
 const customerMatterViewData = defineDatabasePermission((p) =>
   p.collection('crmMatters').read(matterFields),
+);
+
+const companyEmailReviewFields = [
+  'id',
+  'companyId',
+  'companyName',
+  'legacyEmail',
+  'status',
+  'resolutionContactId',
+  'resolvedAt',
+  'resolvedBy',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+// The migration review queue is an administrative record: it is read by an
+// authorized administrator, and a decision updates it and, for a resolution,
+// the picked contact. It is never part of the company model's endpoints.
+const companyEmailReviewViewData = defineDatabasePermission((p) =>
+  p.collection('crmCompanyEmailMigrationReview').read(companyEmailReviewFields),
+);
+
+const companyEmailReviewDecisionData = defineDatabasePermission((p) =>
+  p
+    .collection('crmCompanyEmailMigrationReview')
+    .read(companyEmailReviewFields)
+    .update(['status', 'resolutionContactId', 'resolvedAt', 'resolvedBy']),
+);
+
+const contactEmailResolutionData = defineDatabasePermission((p) =>
+  p
+    .collection('crmContacts')
+    .read(['id', 'companyId', 'firstName', 'lastName', 'email'])
+    .update(['email']),
+);
+
+export const companyEmailReviewResource = defineCompositeResource(
+  'crm.companyEmailReviews',
+  (resource) =>
+    resource
+      .title('Legacy company emails')
+      .action('view', (action) =>
+        action.title('View').grant('reviews', companyEmailReviewViewData),
+      )
+      .action('resolve', (action) =>
+        action
+          .title('Resolve to a contact')
+          .grant('reviews', companyEmailReviewDecisionData)
+          .grant('contacts', contactEmailResolutionData)
+          .grant('companies', companyPickerData),
+      )
+      .action('obsolete', (action) =>
+        action
+          .title('Mark as no longer valid')
+          .grant('reviews', companyEmailReviewDecisionData),
+      ),
 );
 
 export const customerResource = defineCompositeResource(

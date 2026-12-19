@@ -69,7 +69,6 @@ test('Customer 360 shows every relationship area of one Client Identity and its 
   const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
   const companyId = await createdId(admin, '/crmCompanies/create', {
     name: 'Customer 360 company',
-    email: 'office@customer360.test',
   });
   const otherCompanyId = await createdId(admin, '/crmCompanies/create', {
     name: 'Another company',

@@ -20,6 +20,7 @@ import {
 } from '@nocobase/service-provider';
 import {
   clientRelationshipResource,
+  companyEmailReviewResource,
   companyResource,
   contactResource,
   customerResource,
@@ -27,6 +28,7 @@ import {
   legalDeadlineResource,
   matterResource,
   opportunityResource,
+  projectResource,
   taskResource,
 } from '../crm-resources.js';
 import { companyVatLifecycle } from '../lifecycles/company-vat.js';
@@ -44,6 +46,7 @@ const COLLECTIONS = [
   { name: 'crmOpportunities', title: 'Opportunities' },
   { name: 'crmLeads', title: 'Leads' },
   { name: 'crmClientRelationships', title: 'Client relationships' },
+  { name: 'crmProjects', title: 'Projects' },
   { name: 'crmMatters', title: 'Legal matters' },
   { name: 'crmTasks', title: 'Tasks' },
   { name: 'crmTaskTimeEntries', title: 'Task time entries' },
@@ -63,6 +66,10 @@ const COLLECTIONS = [
     title: 'Sprawozdania finansowe firm',
   },
   { name: 'crmCompanyProcurementEvents', title: 'Przetargi i kontrakty firm' },
+  {
+    name: 'crmCompanyEmailMigrationReview',
+    title: 'Legacy company email review',
+  },
 ] as const;
 
 const LIFECYCLE_SETTINGS = [
@@ -185,6 +192,8 @@ export default class CrmProvider extends ServiceProvider<Application> {
       authz.compositeResources.define(clientRelationshipResource),
       authz.compositeResources.define(legalDeadlineResource),
       authz.compositeResources.define(matterResource),
+      authz.compositeResources.define(companyEmailReviewResource),
+      authz.compositeResources.define(projectResource),
     ];
 
     authz.ui.sections.add({ name: 'crm', title: 'CRM', parent: 'business' });

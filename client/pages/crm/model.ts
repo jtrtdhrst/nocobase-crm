@@ -7,7 +7,6 @@ export interface CrmCompany {
   readonly industry?: string | null;
   readonly website?: string | null;
   readonly phone?: string | null;
-  readonly email?: string | null;
   readonly address?: string | null;
   readonly nip?: string | null;
   readonly regon?: string | null;
@@ -38,6 +37,19 @@ export interface CrmContact {
   readonly email?: string | null;
   readonly phone?: string | null;
   readonly title?: string | null;
+}
+
+export interface CrmProject {
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string | null;
+  readonly sourceOpportunityId: string;
+  readonly companyId?: string | null;
+  readonly contactId?: string | null;
+  readonly ownerId: string;
+  readonly status: string;
+  readonly createdAt?: string | null;
+  readonly updatedAt?: string | null;
 }
 
 export interface CrmOpportunity {
@@ -282,6 +294,7 @@ export type CrmRepository =
   | 'crmCompanies'
   | 'crmContacts'
   | 'crmOpportunities'
+  | 'crmProjects'
   | 'crmLeads'
   | 'crmMatters'
   | 'crmTasks'
@@ -306,7 +319,10 @@ function unwrapRows<T>(body: unknown): T[] {
 /** Reads one CRM repository through its server-side Repository endpoint (`POST /{repository}/findMany`). */
 export function useCrmRows<T>(
   repository: CrmRepository,
-  options?: { readonly limit?: number },
+  options?: {
+    readonly limit?: number;
+    readonly filter?: Record<string, unknown>;
+  },
 ) {
   const api = useApiClient();
   const [rows, setRows] = useState<readonly T[]>([]);
@@ -314,6 +330,10 @@ export function useCrmRows<T>(
   const [error, setError] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | undefined>();
   const limit = options?.limit;
+  // The filter is compared by value: callers build it inline on every render,
+  // and reload must not change identity with it.
+  const filterKey =
+    options?.filter === undefined ? undefined : JSON.stringify(options.filter);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -322,7 +342,12 @@ export function useCrmRows<T>(
         path: `/${repository}/findMany`,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(limit === undefined ? {} : { limit }),
+        body: JSON.stringify({
+          ...(limit === undefined ? {} : { limit }),
+          ...(filterKey === undefined
+            ? {}
+            : { filter: JSON.parse(filterKey) as unknown }),
+        }),
       });
       setRows(unwrapRows<T>(body));
       setError(null);
@@ -335,7 +360,7 @@ export function useCrmRows<T>(
     } finally {
       setLoading(false);
     }
-  }, [api, limit, repository]);
+  }, [api, filterKey, limit, repository]);
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- The first load starts here; reload toggles the loading flag.
@@ -623,7 +648,11 @@ export async function createCrmRecord(
   await api.request({
     path: `/${repository}/create`,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      // Standard writes require an operation key (submission protection).
+      'Idempotency-Key': `${Date.now()}.${createUuid()}`,
+    },
     body: JSON.stringify(data),
   });
 }

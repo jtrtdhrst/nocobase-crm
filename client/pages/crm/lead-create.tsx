@@ -14,7 +14,12 @@ import {
   type FormEvent,
   type ReactElement,
 } from 'react';
-import { useLocation, useNavigate, useOutletContext } from 'react-router';
+import {
+  useLocation,
+  useNavigate,
+  useOutletContext,
+  useSearchParams,
+} from 'react-router';
 import { FeedbackForm } from '#components/feedback-form';
 import { PendingButton } from '#components/pending-button';
 import { RouteDialog } from '#components/route-dialog';
@@ -110,7 +115,14 @@ function LeadCreateForm({
   const submission = useSubmission({
     scope: `${userId || 'signed-in-user'}:crm.leads:create:new`,
   });
-  const saved = EMPTY_DRAFT;
+  const [searchParams] = useSearchParams();
+  // A company preview or Customer 360 profile opens this form with the
+  // company (and optionally one of its people) already selected.
+  const saved = {
+    ...EMPTY_DRAFT,
+    companyId: searchParams.get('companyId') ?? '',
+    contactId: searchParams.get('contactId') ?? '',
+  };
   const [draft, setDraft] = useState(saved);
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<unknown>();

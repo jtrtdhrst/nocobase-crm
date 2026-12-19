@@ -10,6 +10,8 @@ import { RecordLink } from '#components/record-link';
 import { RowActions } from '#components/row-actions';
 import { Button } from '#components/ui/button';
 import { isValidPolishNip, normalizeNip } from '#lib/nip';
+import { LoadedCompanyContacts } from './company-contacts.js';
+import { CompanyProjects } from './company-projects.js';
 import { registryListText } from './company-registry.js';
 import {
   EMPTY_COMPANY_FORM,
@@ -134,7 +136,6 @@ export default function CrmCompaniesPage(): ReactElement {
     setEditForm({
       name: company.name ?? '',
       industry: company.industry ?? '',
-      email: company.email ?? '',
       phone: company.phone ?? '',
       website: company.website ?? '',
       address: company.address ?? '',
@@ -173,11 +174,6 @@ export default function CrmCompaniesPage(): ReactElement {
       accessorKey: 'industry',
       header: t('crm.companies.industry'),
       cell: ({ row }) => row.original.industry || '—',
-    },
-    {
-      accessorKey: 'email',
-      header: t('crm.companies.email'),
-      cell: ({ row }) => row.original.email || '—',
     },
     {
       accessorKey: 'phone',
@@ -388,13 +384,6 @@ export default function CrmCompaniesPage(): ReactElement {
           onChange={set('industry')}
         />
         <CrmTextField
-          label={t('crm.companies.email')}
-          name='email'
-          type='email'
-          value={form.email}
-          onChange={set('email')}
-        />
-        <CrmTextField
           label={t('crm.companies.phone')}
           name='phone'
           value={form.phone}
@@ -484,7 +473,6 @@ export default function CrmCompaniesPage(): ReactElement {
                   label: t('crm.companies.industry'),
                   value: viewing.industry ?? '',
                 },
-                { label: t('crm.companies.email'), value: viewing.email ?? '' },
                 { label: t('crm.companies.phone'), value: viewing.phone ?? '' },
                 {
                   label: t('crm.companies.website'),
@@ -564,7 +552,14 @@ export default function CrmCompaniesPage(): ReactElement {
               ]
             : []
         }
-      />
+      >
+        {viewing ? (
+          <>
+            <LoadedCompanyContacts companyId={viewing.id} onChanged={reload} />
+            <CompanyProjects companyId={viewing.id} />
+          </>
+        ) : null}
+      </CrmDetailDialog>
       <CrmFormDialog
         open={editing !== null}
         onOpenChange={(next) => {
@@ -640,13 +635,6 @@ export default function CrmCompaniesPage(): ReactElement {
           name='edit-industry'
           value={editForm.industry}
           onChange={setEdit('industry')}
-        />
-        <CrmTextField
-          label={t('crm.companies.email')}
-          name='edit-email'
-          type='email'
-          value={editForm.email}
-          onChange={setEdit('email')}
         />
         <CrmTextField
           label={t('crm.companies.phone')}

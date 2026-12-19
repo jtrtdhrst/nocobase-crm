@@ -9,7 +9,6 @@ export interface CustomerCompany {
   readonly industry?: string | null;
   readonly website?: string | null;
   readonly phone?: string | null;
-  readonly email?: string | null;
   readonly address?: string | null;
   readonly ownerId?: string | null;
   readonly nip?: string | null;

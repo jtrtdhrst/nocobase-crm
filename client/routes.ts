@@ -3,6 +3,7 @@ import {
   Building2,
   CalendarClock,
   Contact,
+  FolderKanban,
   Home,
   ListTodo,
   Scale,
@@ -186,6 +187,14 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
         },
       },
     ],
+  },
+  {
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/projects.js'),
+    name: 'crmProjects',
+    navigation: { title: 'navigation.crmProjects', icon: FolderKanban },
+    path: '/crm/projects',
   },
   {
     // The Customer 360 profile of a company or a person. It is a detail page of

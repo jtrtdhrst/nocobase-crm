@@ -26,6 +26,8 @@ import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
 import { StatusBadge } from '#components/status-badge';
 import { AttachmentDialog, NoteDialog } from './customer-forms.js';
+import { CompanyContacts } from './company-contacts.js';
+import { CompanyProjects } from './company-projects.js';
 import {
   customerRecordPath,
   getCustomer360,
@@ -600,7 +602,6 @@ export default function CrmCustomer360Page(): ReactElement {
                 {(
                   [
                     ['crm.companies.industry', company.industry],
-                    ['crm.companies.email', company.email],
                     ['crm.companies.phone', company.phone],
                     ['crm.companies.website', company.website],
                     ['crm.companies.address', company.address],
@@ -650,34 +651,15 @@ export default function CrmCustomer360Page(): ReactElement {
                 ))}
               </dl>
             ) : null}
-            {customer.kind === 'company' ? (
-              <div className='space-y-2'>
-                <p className='text-sm font-medium'>{t('crm.contacts.title')}</p>
-                {customer.contacts.length === 0 ? (
-                  <p className='text-sm text-muted-foreground'>
-                    {t('crm.customers.noContacts')}
-                  </p>
-                ) : (
-                  <ul className='divide-y divide-border'>
-                    {customer.contacts.map((person) => (
-                      <li key={person.id} className='py-2 first:pt-0 last:pb-0'>
-                        <RecordLink
-                          to={`/crm/customers/contact/${encodeURIComponent(person.id)}`}
-                        >
-                          {[person.firstName, person.lastName]
-                            .filter(Boolean)
-                            .join(' ')}
-                        </RecordLink>
-                        <p className='text-xs text-muted-foreground'>
-                          {[person.title, person.email]
-                            .filter(Boolean)
-                            .join(' · ') || '—'}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+            {customer.kind === 'company' && company ? (
+              <>
+                <CompanyContacts
+                  companyId={company.id}
+                  contacts={customer.contacts}
+                  onChanged={reload}
+                />
+                <CompanyProjects companyId={company.id} />
+              </>
             ) : null}
           </CardContent>
         </Card>

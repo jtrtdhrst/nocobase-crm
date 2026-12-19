@@ -42,6 +42,15 @@ jobs:
         run: pnpm typecheck
       - name: Unit and integration tests
         run: pnpm test
+      - name: Install Playwright Chromium
+        if: ${{ github.event_name == 'pull_request' }}
+        run: pnpm exec playwright install --with-deps chromium
+      # The company/contact DoD requires its Playwright E2E as a PR CI step on
+      # a fresh, isolated database. It runs inside this required job so the
+      # protect-main ruleset ("Test and build CRM") already enforces it.
+      - name: Playwright E2E (company and contact model)
+        if: ${{ github.event_name == 'pull_request' }}
+        run: pnpm test:e2e:app tests/playwright/crm-company-contact-model.test.ts
       - name: Build deployment archive
         run: pnpm build --target linux-x64 --tar
       # Workflow/docs/tests-only commits validate but never deploy an old artifact.

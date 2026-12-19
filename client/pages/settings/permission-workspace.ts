@@ -105,6 +105,24 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
     },
     {
       type: 'composite',
+      id: 'crm.projects',
+      actions: ['view', 'create'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.projects.view' },
+        create: { key: 'crm.permissions.projects.create' },
+      },
+      scopeTitles: {
+        crmProjects: { key: 'crm.projects.title' },
+        crmOpportunities: { key: 'crm.opportunities.title' },
+        crmCompanies: { key: 'crm.companies.title' },
+        crmContacts: { key: 'crm.contacts.title' },
+      },
+      hiddenActionScopes: {
+        create: ['projects'],
+      },
+    },
+    {
+      type: 'composite',
       id: 'crm.customers',
       actions: ['view', 'create', 'edit', 'delete'],
       actionDescriptions: {
@@ -188,6 +206,23 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
         edit: ['matters'],
       },
     },
+    {
+      type: 'composite',
+      id: 'crm.companyEmailReviews',
+      actions: ['view', 'resolve', 'obsolete'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.companyEmailReviews.view' },
+        resolve: { key: 'crm.permissions.companyEmailReviews.resolve' },
+        obsolete: { key: 'crm.permissions.companyEmailReviews.obsolete' },
+      },
+      scopeTitles: {
+        crmCompanyEmailMigrationReview: {
+          key: 'crm.companyEmailReviews.title',
+        },
+        crmContacts: { key: 'crm.contacts.title' },
+        crmCompanies: { key: 'crm.companies.title' },
+      },
+    },
   ],
   pages: {
     crmLeads: {
@@ -218,6 +253,10 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
         'crm.clientRelationships',
         'crm.matters',
       ],
+    },
+    crmProjects: {
+      primary: ['crm.projects'],
+      related: ['crm.opportunities', 'crm.companies', 'crm.contacts'],
     },
     crmTasks: {
       primary: ['crm.tasks'],

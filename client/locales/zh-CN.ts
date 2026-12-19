@@ -14,6 +14,7 @@ const zhCN: AppResource = {
     crmCompanies: '公司',
     crmContacts: '联系人',
     crmOpportunities: '商机',
+    crmProjects: '项目',
     crmTasks: '任务',
     crmLegalDeadlines: '法定期限',
   },
@@ -49,6 +50,8 @@ const zhCN: AppResource = {
     companies: {
       title: '公司',
       new: '新建公司',
+      addContact: '添加联系人',
+      createLead: '创建线索',
       name: '名称',
       industry: '行业',
       email: '邮箱',
@@ -86,6 +89,7 @@ const zhCN: AppResource = {
     contacts: {
       title: '联系人',
       new: '新建联系人',
+      forbidden: '您没有创建联系人的权限。',
       name: '姓名',
       firstName: '姓',
       lastName: '名',
@@ -100,6 +104,32 @@ const zhCN: AppResource = {
       client: '客户',
       otherParty: '另一方',
       representative: '代表',
+    },
+    projects: {
+      title: '项目',
+      description: '由赢得的商机开始的交付。',
+      name: '项目',
+      client: '客户',
+      sourceOpportunity: '赢得的商机',
+      status: '状态',
+      createdAt: '创建时间',
+      create: '创建项目',
+      needsWonOpportunity:
+        '项目从赢得的商机开始。请先创建线索，将其转换为商机并标记为赢单。',
+      alreadyExists: '该商机已有项目。打开它。',
+      openCreated: '打开项目',
+      forbidden: '您没有创建项目的权限。',
+      loadFailed: '无法加载项目。',
+      statuses: {
+        planned: '已计划',
+        in_progress: '进行中',
+        on_hold: '暂停',
+        completed: '已完成',
+        cancelled: '已取消',
+      },
+    },
+    companyEmailReviews: {
+      title: '公司历史邮箱',
     },
     matters: {
       title: '法律事务',
@@ -332,6 +362,15 @@ const zhCN: AppResource = {
       opportunities: {
         view: '查看 CRM 任务可关联的商机。',
         create: '创建商机并选择关联公司和联系人。',
+      },
+      projects: {
+        view: '查看所选范围内的项目。',
+        create: '从赢得的商机开始项目。',
+      },
+      companyEmailReviews: {
+        view: '查看待处理的公司历史邮箱地址。',
+        resolve: '将历史地址分配给公司的联系人。',
+        obsolete: '将历史地址标记为已失效。',
       },
       leads: {
         view: '查看所选范围内的线索。',

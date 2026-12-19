@@ -14,6 +14,15 @@ never duplicate a company to represent a person.
   and `regon` are indexed, `legalForm` is free text. Identifiers are stored
   as digits only. KRS is not unique because the VAT registry can report a
   KRS that another company row already holds.
+- `crmCompanies` has no e-mail field. An organization's addresses belong to
+  its people (`crmContacts.email`, edited on the contact); a legacy company
+  address is kept in `crmCompanyEmailMigrationReview` behind
+  `crm.companyEmailReviews` and decided through
+  `/crmCompanyEmailReviews/:id/resolve|obsolete`.
+- `crmProjects` starts only from a won opportunity (`sourceOpportunityId` is
+  unique). The company preview and Customer 360 offer that company's won
+  opportunities, and an opportunity that already has a project opens it
+  instead of creating a second one.
 - `crmClientRelationships` is the unified party model: one row links a lead
   or an opportunity to a contact and/or company with a `partyRole` of
   `client`, `other_party`, or `representative`. Lead create/update and

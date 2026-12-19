@@ -19,6 +19,7 @@ const enUS = {
     crmCompanies: 'Companies',
     crmContacts: 'Contacts',
     crmOpportunities: 'Opportunities',
+    crmProjects: 'Projects',
     crmTasks: 'Tasks',
     crmLegalDeadlines: 'Legal deadlines',
   },
@@ -54,6 +55,8 @@ const enUS = {
     companies: {
       title: 'Companies',
       new: 'New company',
+      addContact: 'Add contact person',
+      createLead: 'Create lead',
       name: 'Name',
       industry: 'Industry',
       email: 'Email',
@@ -91,6 +94,7 @@ const enUS = {
     contacts: {
       title: 'Contacts',
       new: 'New contact',
+      forbidden: 'You are not allowed to create contacts.',
       name: 'Name',
       firstName: 'First name',
       lastName: 'Last name',
@@ -105,6 +109,32 @@ const enUS = {
       client: 'Client',
       otherParty: 'Other party',
       representative: 'Representative',
+    },
+    projects: {
+      title: 'Projects',
+      description: 'Delivery started from a won opportunity.',
+      name: 'Project',
+      client: 'Client',
+      sourceOpportunity: 'Won opportunity',
+      status: 'Status',
+      createdAt: 'Created at',
+      create: 'Create project',
+      needsWonOpportunity:
+        'A project starts from a won opportunity. Create a lead, convert it to an opportunity and mark it Won first.',
+      alreadyExists: 'This opportunity already has a project. Open it.',
+      openCreated: 'Open the project',
+      forbidden: 'You are not allowed to create projects.',
+      loadFailed: 'The projects could not be loaded.',
+      statuses: {
+        planned: 'Planned',
+        in_progress: 'In progress',
+        on_hold: 'On hold',
+        completed: 'Completed',
+        cancelled: 'Cancelled',
+      },
+    },
+    companyEmailReviews: {
+      title: 'Legacy company emails',
     },
     matters: {
       title: 'Legal matters',
@@ -349,6 +379,15 @@ const enUS = {
         view: 'Read opportunities available to CRM tasks.',
         create:
           'Create opportunities and choose related companies and contacts.',
+      },
+      projects: {
+        view: 'Read projects within the selected scope.',
+        create: 'Start a project from a won opportunity.',
+      },
+      companyEmailReviews: {
+        view: 'Read legacy company e-mail addresses awaiting a decision.',
+        resolve: 'Assign a legacy address to a contact of its company.',
+        obsolete: 'Mark a legacy address as no longer valid.',
       },
       leads: {
         view: 'Read leads within the selected scope.',
