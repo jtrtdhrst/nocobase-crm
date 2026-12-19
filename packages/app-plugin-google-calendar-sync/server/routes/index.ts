@@ -128,7 +128,9 @@ export const apiRoutes: AppApiRouteContribution<AppPluginApplication> =
         summary: 'Complete the Google OAuth code flow',
         operationId: 'googleCalendarSyncOAuthCallback',
         responses: {
-          '302': { description: 'Redirects back to the Google Calendar settings.' },
+          '302': {
+            description: 'Redirects back to the Google Calendar settings.',
+          },
           '500': apiErrorResponse(500),
         },
       }),
@@ -352,10 +354,7 @@ export const apiRoutes: AppApiRouteContribution<AppPluginApplication> =
       apiValidator('query', ListEventsQuery),
       async (c) =>
         c.json({
-          data: await service().listEvents(
-            signedInId(c),
-            c.req.valid('query'),
-          ),
+          data: await service().listEvents(signedInId(c), c.req.valid('query')),
         }),
     );
 
@@ -499,10 +498,7 @@ export const apiRoutes: AppApiRouteContribution<AppPluginApplication> =
       }),
       apiValidator('param', IdParam),
       async (c) => {
-        await service().deleteMapping(
-          signedInId(c),
-          c.req.valid('param').id,
-        );
+        await service().deleteMapping(signedInId(c), c.req.valid('param').id);
         return c.body(null, 204);
       },
     );

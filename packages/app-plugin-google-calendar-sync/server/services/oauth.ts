@@ -94,7 +94,6 @@ export class GoogleOAuthService {
         accountId: input.accountId ?? null,
         redirectUri: this.deps.config.redirectUri,
         expiresAt: new Date(now.getTime() + this.deps.config.stateTtlMs),
-        consumedAt: null,
         createdAt: now,
       },
     });
@@ -123,30 +122,29 @@ export class GoogleOAuthService {
       filter: { stateHash: sha256(input.state) },
     });
     const expiresAt = asDate(stateRow?.expiresAt);
-    if (
-      !stateRow ||
-      stateRow.consumedAt ||
-      !expiresAt ||
-      expiresAt.getTime() <= now.getTime()
-    ) {
+    if (!stateRow || !expiresAt || expiresAt.getTime() <= now.getTime()) {
       throw new GoogleCalendarSyncError(
         'OAUTH_STATE_INVALID',
         'This Google connection request is invalid, expired or already used. Start again.',
       );
     }
-    const consumed = await this.states.updateOne({
-      filter: { id: stateRow.id, consumedAt: null },
-      values: { consumedAt: now },
-    });
-    if (!consumed.record) {
+    // Deleting the one-time row is the atomic consume: a replay finds nothing.
+    let consumed: { deleted?: boolean };
+    try {
+      consumed = await this.states.deleteOne({
+        filter: { id: dbId(stateRow.id) },
+      });
+    } catch {
+      consumed = {};
+    }
+    if (!consumed.deleted) {
       throw new GoogleCalendarSyncError(
         'OAUTH_STATE_INVALID',
         'This Google connection request was already used. Start again.',
       );
     }
 
-    const redirectUri =
-      stateRow.redirectUri ?? this.deps.config.redirectUri;
+    const redirectUri = stateRow.redirectUri ?? this.deps.config.redirectUri;
     const token = await this.deps.client.exchangeAuthorizationCode(
       input.code,
       redirectUri,
@@ -222,13 +220,11 @@ export class GoogleOAuthService {
         'The Google account must be reconnected.',
       );
     }
-    const refreshToken = this.deps.cipher.open(
-      account.encryptedRefreshToken,
-    );
+    const refreshToken = this.deps.cipher.open(account.encryptedRefreshToken);
     let token: GoogleTokenResponse;
     try {
       token = await this.deps.client.refreshAccessToken(refreshToken);
-    } catch (error) {
+    } catch {
       await this.markAccountError(account, 'REFRESH_FAILED');
       throw new GoogleCalendarSyncError(
         'REAUTH_REQUIRED',
@@ -245,9 +241,7 @@ export class GoogleOAuthService {
         // Google may rotate the refresh token; keep the newest one.
         ...(token.refresh_token
           ? {
-              encryptedRefreshToken: this.deps.cipher.seal(
-                token.refresh_token,
-              ),
+              encryptedRefreshToken: this.deps.cipher.seal(token.refresh_token),
             }
           : {}),
         status: 'connected',
@@ -320,8 +314,7 @@ export class GoogleOAuthService {
       encryptedRefreshToken: token.refresh_token
         ? this.deps.cipher.seal(token.refresh_token)
         : (existing?.encryptedRefreshToken ?? null),
-      grantedScopes:
-        token.scope ?? this.deps.config.scopes.join(' '),
+      grantedScopes: token.scope ?? this.deps.config.scopes.join(' '),
       status: 'connected',
       lastErrorCode: null,
       updatedAt: now,
@@ -351,11 +344,12 @@ export class GoogleOAuthService {
     const byProviderId = new Map(
       existing.map((calendar) => [calendar.providerCalendarId, calendar]),
     );
-    const hasSelected = existing.some((calendar) => calendar.selected);
+    let hasSelected = existing.some((calendar) => calendar.selected);
     for (const entry of entries) {
       if (entry.deleted) continue;
       const current = byProviderId.get(entry.id);
-      const writable = entry.accessRole === 'owner' || entry.accessRole === 'writer';
+      const writable =
+        entry.accessRole === 'owner' || entry.accessRole === 'writer';
       if (current) {
         await this.calendars.updateOne({
           filter: { id: dbId(current.id) },
@@ -371,6 +365,7 @@ export class GoogleOAuthService {
         continue;
       }
       const selectByDefault = entry.primary === true || !hasSelected;
+      if (selectByDefault) hasSelected = true;
       await this.calendars.createOne({
         values: {
           accountId: dbId(account.id),

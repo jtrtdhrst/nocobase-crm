@@ -1,5 +1,5 @@
 /** Client-side shapes of the Google Calendar API views. */
-import type { ApiClient } from '@nocobase/app-client';
+import { createUuid, type ApiClient } from '@nocobase/app-client';
 
 export type RequestApi = Pick<ApiClient, 'request'>;
 
@@ -98,9 +98,7 @@ export async function loadAccounts(api: RequestApi): Promise<AccountView[]> {
   return body.data ?? [];
 }
 
-export async function loadCalendars(
-  api: RequestApi,
-): Promise<CalendarView[]> {
+export async function loadCalendars(api: RequestApi): Promise<CalendarView[]> {
   const body = await api.request<Envelope<CalendarView[]>>({
     path: '/googleCalendarSync/calendars',
     method: 'GET',
@@ -112,9 +110,7 @@ export async function startOAuth(
   api: RequestApi,
   accountId?: string,
 ): Promise<string> {
-  const query = accountId
-    ? `?accountId=${encodeURIComponent(accountId)}`
-    : '';
+  const query = accountId ? `?accountId=${encodeURIComponent(accountId)}` : '';
   const body = await api.request<Envelope<{ authorizationUrl: string }>>({
     path: `/googleCalendarSync/oauth/start${query}`,
     method: 'POST',
@@ -156,9 +152,7 @@ export async function syncCalendar(
   api: RequestApi,
   calendarId: string,
 ): Promise<{ applied: number; mode: string }> {
-  const body = await api.request<
-    Envelope<{ applied: number; mode: string }>
-  >({
+  const body = await api.request<Envelope<{ applied: number; mode: string }>>({
     path: `/googleCalendarSync/calendars/${encodeURIComponent(calendarId)}/sync`,
     method: 'POST',
   });
@@ -217,7 +211,7 @@ export async function createEvent(
   const body = await api.request<Envelope<EventView>>({
     path: '/googleCalendarSync/events',
     method: 'POST',
-    headers: { 'Idempotency-Key': `${Date.now()}.${crypto.randomUUID()}` },
+    headers: { 'Idempotency-Key': `${Date.now()}.${createUuid()}` },
     json: input,
   });
   if (!body.data) throw new Error('The event response was incomplete.');
@@ -257,10 +251,7 @@ export async function deleteMapping(
   });
 }
 
-export async function pushTask(
-  api: RequestApi,
-  taskId: string,
-): Promise<void> {
+export async function pushTask(api: RequestApi, taskId: string): Promise<void> {
   await api.request({
     path: `/googleCalendarSync/tasks/${encodeURIComponent(taskId)}/publish`,
     method: 'POST',

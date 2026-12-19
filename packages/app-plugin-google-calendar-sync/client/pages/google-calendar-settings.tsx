@@ -1,14 +1,9 @@
 import { useApiClient } from '@nocobase/app-client';
 import { useTranslation } from '@nocobase/i18n/client';
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type ReactElement,
-} from 'react';
+import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { Button } from '#components/ui/button';
+import { Button } from '../components/ui/button.js';
 import {
   disconnectAccount,
   loadAccounts,
@@ -63,18 +58,17 @@ export default function GoogleCalendarSettingsPage(): ReactElement {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    const result = params.get('googleCalendar');
-    if (result === 'connected') {
-      setNotice(t('googleCalendar.connectedNotice'));
-    } else if (result === 'error') {
-      setNotice(
-        t('googleCalendar.connectFailed', {
-          reason: params.get('reason') ?? 'unknown',
-        }),
-      );
-    }
-  }, [params, t]);
+  // The OAuth callback's outcome is derived from the URL, not stored again.
+  const oauthResult = params.get('googleCalendar');
+  const oauthNotice =
+    oauthResult === 'connected'
+      ? t('googleCalendar.connectedNotice')
+      : oauthResult === 'error'
+        ? t('googleCalendar.connectFailed', {
+            reason: params.get('reason') ?? 'unknown',
+          })
+        : null;
+  const displayedNotice = notice ?? oauthNotice;
 
   const run = useCallback(
     async (key: string, action: () => Promise<void>) => {
@@ -129,9 +123,9 @@ export default function GoogleCalendarSettingsPage(): ReactElement {
         </p>
       </header>
 
-      {notice ? (
+      {displayedNotice ? (
         <p className='rounded-lg border bg-muted px-3 py-2 text-sm'>
-          {notice}
+          {displayedNotice}
         </p>
       ) : null}
       {error ? (
@@ -170,14 +164,10 @@ export default function GoogleCalendarSettingsPage(): ReactElement {
                 className='flex flex-wrap items-center justify-between gap-3 px-3 py-2'
               >
                 <div className='flex flex-col'>
-                  <span className='text-sm font-medium'>
-                    {account.email}
-                  </span>
+                  <span className='text-sm font-medium'>{account.email}</span>
                   <span className='text-xs text-muted-foreground'>
                     {t('googleCalendar.accountStatus')}: {account.status}
-                    {account.lastErrorCode
-                      ? ` · ${account.lastErrorCode}`
-                      : ''}
+                    {account.lastErrorCode ? ` · ${account.lastErrorCode}` : ''}
                   </span>
                   <span className='text-xs text-muted-foreground'>
                     {t('googleCalendar.scopes')}:{' '}
@@ -198,7 +188,9 @@ export default function GoogleCalendarSettingsPage(): ReactElement {
                     size='sm'
                     disabled={busy !== null}
                     onClick={() => {
-                      if (!window.confirm(t('googleCalendar.disconnectConfirm')))
+                      if (
+                        !window.confirm(t('googleCalendar.disconnectConfirm'))
+                      )
                         return;
                       void run(`disconnect:${account.id}`, async () => {
                         await disconnectAccount(api, account.id);

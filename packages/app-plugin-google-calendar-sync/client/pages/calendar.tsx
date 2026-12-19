@@ -8,9 +8,9 @@ import {
   type ReactElement,
 } from 'react';
 
-import { Button } from '#components/ui/button';
-import { Input } from '#components/ui/input';
-import { Textarea } from '#components/ui/textarea';
+import { Button } from '../components/ui/button.js';
+import { Input } from '../components/ui/input.js';
+import { Textarea } from '../components/ui/textarea.js';
 import {
   createEvent,
   createMapping,
@@ -29,7 +29,10 @@ const DAY = 24 * 60 * 60_000;
 
 const range = (): { from: string; to: string } => {
   const from = new Date();
-  return { from: from.toISOString(), to: new Date(from.getTime() + 30 * DAY).toISOString() };
+  return {
+    from: from.toISOString(),
+    to: new Date(from.getTime() + 30 * DAY).toISOString(),
+  };
 };
 
 const eventStart = (event: EventView): Date | null => {
@@ -43,6 +46,18 @@ const dayKey = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 const toIso = (value: string): string => new Date(value).toISOString();
+
+/** `datetime-local` wants local wall time without a zone suffix. */
+const localInput = (value: Date): string =>
+  new Date(value.getTime() - value.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+
+/** Defaults for a new event, fixed once per page load. */
+const initialTimes = {
+  start: localInput(new Date(Date.now() + 60 * 60_000)),
+  end: localInput(new Date(Date.now() + 120 * 60_000)),
+};
 
 /**
  * Planner adapter boundary: the selected Google calendars and the person's CRM
@@ -106,22 +121,11 @@ export default function CalendarPage(): ReactElement {
     return preferred?.id ?? '';
   }, [writableCalendars]);
 
-  useEffect(() => {
-    if (!form.calendarId && defaultCalendarId) {
-      const start = new Date(Date.now() + 60 * 60_000);
-      const end = new Date(start.getTime() + 60 * 60_000);
-      const local = (value: Date): string =>
-        new Date(value.getTime() - value.getTimezoneOffset() * 60_000)
-          .toISOString()
-          .slice(0, 16);
-      setForm((current) => ({
-        ...current,
-        calendarId: defaultCalendarId,
-        start: local(start),
-        end: local(end),
-      }));
-    }
-  }, [defaultCalendarId, form.calendarId]);
+  // The form starts from the default calendar and the next full hour without
+  // writing that default back into state.
+  const effectiveCalendarId = form.calendarId || defaultCalendarId;
+  const effectiveStart = form.start || initialTimes.start;
+  const effectiveEnd = form.end || initialTimes.end;
 
   const run = useCallback(
     async (key: string, action: () => Promise<void>) => {
@@ -174,9 +178,7 @@ export default function CalendarPage(): ReactElement {
       </header>
 
       {notice ? (
-        <p className='rounded-lg border bg-muted px-3 py-2 text-sm'>
-          {notice}
-        </p>
+        <p className='rounded-lg border bg-muted px-3 py-2 text-sm'>{notice}</p>
       ) : null}
       {error ? (
         <p role='alert' className='text-sm text-destructive'>
@@ -191,19 +193,21 @@ export default function CalendarPage(): ReactElement {
             submit.preventDefault();
             void run('create', async () => {
               await createEvent(api, {
-                calendarId: form.calendarId,
+                calendarId: effectiveCalendarId,
                 summary: form.summary,
-                start: toIso(form.start),
-                end: toIso(form.end),
+                start: toIso(effectiveStart),
+                end: toIso(effectiveEnd),
                 ...(form.location ? { location: form.location } : {}),
-                ...(form.description
-                  ? { description: form.description }
-                  : {}),
+                ...(form.description ? { description: form.description } : {}),
                 ...(form.taskId ? { taskId: form.taskId } : {}),
               });
               setNotice(t('googleCalendar.eventCreated'));
               setShowForm(false);
-              setForm((current) => ({ ...current, summary: '', description: '' }));
+              setForm((current) => ({
+                ...current,
+                summary: '',
+                description: '',
+              }));
               await refresh();
             });
           }}
@@ -212,7 +216,7 @@ export default function CalendarPage(): ReactElement {
             {t('googleCalendar.calendars')}
             <select
               className='h-8 rounded-lg border border-input bg-transparent px-2'
-              value={form.calendarId}
+              value={effectiveCalendarId}
               onChange={(event) =>
                 setForm((current) => ({
                   ...current,
@@ -246,7 +250,7 @@ export default function CalendarPage(): ReactElement {
             {t('googleCalendar.start')}
             <Input
               type='datetime-local'
-              value={form.start}
+              value={effectiveStart}
               required
               onChange={(event) =>
                 setForm((current) => ({
@@ -260,7 +264,7 @@ export default function CalendarPage(): ReactElement {
             {t('googleCalendar.end')}
             <Input
               type='datetime-local'
-              value={form.end}
+              value={effectiveEnd}
               required
               onChange={(event) =>
                 setForm((current) => ({
@@ -424,9 +428,7 @@ export default function CalendarPage(): ReactElement {
                           <Button
                             variant='outline'
                             size='sm'
-                            disabled={
-                              busy !== null || !taskChoice[event.id]
-                            }
+                            disabled={busy !== null || !taskChoice[event.id]}
                             onClick={() => {
                               const targetId = taskChoice[event.id];
                               if (!targetId) return;
@@ -450,7 +452,9 @@ export default function CalendarPage(): ReactElement {
                           size='sm'
                           disabled={busy !== null}
                           onClick={() => {
-                            if (!window.confirm(t('googleCalendar.deleteConfirm')))
+                            if (
+                              !window.confirm(t('googleCalendar.deleteConfirm'))
+                            )
                               return;
                             void run(`delete:${event.id}`, async () => {
                               await deleteEvent(api, event.id);

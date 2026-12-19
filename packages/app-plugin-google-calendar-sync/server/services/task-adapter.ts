@@ -92,8 +92,6 @@ export class CrmTaskMappingAdapter implements CalendarMappingTargetAdapter {
   }
 
   public async version(targetId: string): Promise<string> {
-    return versionOf(
-      await this.tasks.findOne({ filter: { id: targetId } }),
-    );
+    return versionOf(await this.tasks.findOne({ filter: { id: targetId } }));
   }
 }

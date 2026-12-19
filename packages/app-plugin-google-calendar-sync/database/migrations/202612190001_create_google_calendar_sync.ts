@@ -32,22 +32,24 @@ const migration: MigrationDefinition = defineMigration({
       });
     });
 
-    await builder.createCollection('googleCalendarOAuthStates', (collection) => {
-      collection.increments('id');
-      collection.string('stateHash', { length: 64, nullable: false });
-      collection.string('userId', { length: 64, nullable: false });
-      collection.string('accountId', { length: 64, nullable: true });
-      collection.string('redirectUri', { length: 512, nullable: true });
-      collection.datetimeTz('expiresAt', { nullable: false });
-      collection.datetimeTz('consumedAt', { nullable: true });
-      collection.datetime('createdAt', { nullable: false });
-      collection.unique(['stateHash'], {
-        name: 'uq_google_calendar_oauth_states_hash',
-      });
-      collection.index('userId', {
-        name: 'ix_google_calendar_oauth_states_user',
-      });
-    });
+    await builder.createCollection(
+      'googleCalendarOAuthStates',
+      (collection) => {
+        collection.increments('id');
+        collection.string('stateHash', { length: 64, nullable: false });
+        collection.string('userId', { length: 64, nullable: false });
+        collection.string('accountId', { length: 64, nullable: true });
+        collection.string('redirectUri', { length: 512, nullable: true });
+        collection.datetimeTz('expiresAt', { nullable: false });
+        collection.datetime('createdAt', { nullable: false });
+        collection.unique(['stateHash'], {
+          name: 'uq_google_calendar_oauth_states_hash',
+        });
+        collection.index('userId', {
+          name: 'ix_google_calendar_oauth_states_user',
+        });
+      },
+    );
 
     await builder.createCollection('googleCalendarCalendars', (collection) => {
       collection.increments('id');
@@ -124,38 +126,41 @@ const migration: MigrationDefinition = defineMigration({
       });
     });
 
-    await builder.createCollection('googleCalendarEventMappings', (collection) => {
-      collection.increments('id');
-      collection.string('userId', { length: 64, nullable: false });
-      collection.bigInt('eventId').notNull();
-      collection.string('targetType', { length: 32, nullable: false });
-      collection.string('targetId', { length: 64, nullable: false });
-      collection.string('localKey', { length: 64, nullable: false });
-      collection.string('providerEventId', { length: 255, nullable: true });
-      collection.string('providerEtag', { length: 255, nullable: true });
-      collection.string('localVersion', { length: 64, nullable: false });
-      collection.string('syncDirection', { length: 16, nullable: false });
-      collection.string('conflictState', { length: 32, nullable: false });
-      collection.json('conflictPayload', { nullable: true });
-      collection.datetime('createdAt', { nullable: false });
-      collection.datetime('updatedAt', { nullable: false });
-      collection.foreignKey('eventId', {
-        references: { collection: 'googleCalendarEvents', fields: ['id'] },
-        name: 'fk_google_calendar_mappings_event',
-      });
-      collection.unique(['eventId', 'targetType', 'targetId'], {
-        name: 'uq_google_calendar_mappings_target',
-      });
-      collection.unique(['localKey'], {
-        name: 'uq_google_calendar_mappings_local_key',
-      });
-      collection.index(['targetType', 'targetId'], {
-        name: 'ix_google_calendar_mappings_target',
-      });
-      collection.index('userId', {
-        name: 'ix_google_calendar_mappings_user',
-      });
-    });
+    await builder.createCollection(
+      'googleCalendarEventMappings',
+      (collection) => {
+        collection.increments('id');
+        collection.string('userId', { length: 64, nullable: false });
+        collection.bigInt('eventId').notNull();
+        collection.string('targetType', { length: 32, nullable: false });
+        collection.string('targetId', { length: 64, nullable: false });
+        collection.string('localKey', { length: 64, nullable: false });
+        collection.string('providerEventId', { length: 255, nullable: true });
+        collection.string('providerEtag', { length: 255, nullable: true });
+        collection.string('localVersion', { length: 64, nullable: false });
+        collection.string('syncDirection', { length: 16, nullable: false });
+        collection.string('conflictState', { length: 32, nullable: false });
+        collection.json('conflictPayload', { nullable: true });
+        collection.datetime('createdAt', { nullable: false });
+        collection.datetime('updatedAt', { nullable: false });
+        collection.foreignKey('eventId', {
+          references: { collection: 'googleCalendarEvents', fields: ['id'] },
+          name: 'fk_google_calendar_mappings_event',
+        });
+        collection.unique(['eventId', 'targetType', 'targetId'], {
+          name: 'uq_google_calendar_mappings_target',
+        });
+        collection.unique(['localKey'], {
+          name: 'uq_google_calendar_mappings_local_key',
+        });
+        collection.index(['targetType', 'targetId'], {
+          name: 'ix_google_calendar_mappings_target',
+        });
+        collection.index('userId', {
+          name: 'ix_google_calendar_mappings_user',
+        });
+      },
+    );
 
     await builder.createCollection('googleCalendarSyncStates', (collection) => {
       collection.increments('id');
@@ -182,35 +187,38 @@ const migration: MigrationDefinition = defineMigration({
       });
     });
 
-    await builder.createCollection('googleCalendarWatchChannels', (collection) => {
-      collection.increments('id');
-      collection.bigInt('accountId').notNull();
-      collection.bigInt('calendarId').notNull();
-      collection.string('channelId', { length: 255, nullable: false });
-      collection.string('resourceId', { length: 255, nullable: true });
-      collection.string('channelTokenHash', { length: 64, nullable: false });
-      collection.string('status', { length: 32, nullable: false });
-      collection.bigInt('lastMessageNumber').nullable();
-      collection.datetimeTz('lastNotifiedAt', { nullable: true });
-      collection.datetimeTz('expiresAt', { nullable: false });
-      collection.datetimeTz('renewedAt', { nullable: true });
-      collection.datetime('createdAt', { nullable: false });
-      collection.datetime('updatedAt', { nullable: false });
-      collection.foreignKey('accountId', {
-        references: { collection: 'googleCalendarAccounts', fields: ['id'] },
-        name: 'fk_google_calendar_watch_account',
-      });
-      collection.foreignKey('calendarId', {
-        references: { collection: 'googleCalendarCalendars', fields: ['id'] },
-        name: 'fk_google_calendar_watch_calendar',
-      });
-      collection.unique(['channelId'], {
-        name: 'uq_google_calendar_watch_channel',
-      });
-      collection.index('calendarId', {
-        name: 'ix_google_calendar_watch_calendar',
-      });
-    });
+    await builder.createCollection(
+      'googleCalendarWatchChannels',
+      (collection) => {
+        collection.increments('id');
+        collection.bigInt('accountId').notNull();
+        collection.bigInt('calendarId').notNull();
+        collection.string('channelId', { length: 255, nullable: false });
+        collection.string('resourceId', { length: 255, nullable: true });
+        collection.string('channelTokenHash', { length: 64, nullable: false });
+        collection.string('status', { length: 32, nullable: false });
+        collection.bigInt('lastMessageNumber').nullable();
+        collection.datetimeTz('lastNotifiedAt', { nullable: true });
+        collection.datetimeTz('expiresAt', { nullable: false });
+        collection.datetimeTz('renewedAt', { nullable: true });
+        collection.datetime('createdAt', { nullable: false });
+        collection.datetime('updatedAt', { nullable: false });
+        collection.foreignKey('accountId', {
+          references: { collection: 'googleCalendarAccounts', fields: ['id'] },
+          name: 'fk_google_calendar_watch_account',
+        });
+        collection.foreignKey('calendarId', {
+          references: { collection: 'googleCalendarCalendars', fields: ['id'] },
+          name: 'fk_google_calendar_watch_calendar',
+        });
+        collection.unique(['channelId'], {
+          name: 'uq_google_calendar_watch_channel',
+        });
+        collection.index('calendarId', {
+          name: 'ix_google_calendar_watch_calendar',
+        });
+      },
+    );
   },
 
   async down({ builder }) {

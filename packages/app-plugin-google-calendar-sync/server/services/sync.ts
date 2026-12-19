@@ -76,9 +76,7 @@ export class GoogleCalendarSyncEngine {
   }
 
   private get accounts() {
-    return this.deps.database.repository<AccountRow>(
-      'googleCalendarAccounts',
-    );
+    return this.deps.database.repository<AccountRow>('googleCalendarAccounts');
   }
 
   private get states() {
@@ -175,12 +173,7 @@ export class GoogleCalendarSyncEngine {
           filter: { id: state.id },
         });
         if (!fresh) throw error;
-        return await this.runFull(
-          calendar,
-          account,
-          fresh,
-          this.deps.clock(),
-        );
+        return await this.runFull(calendar, account, fresh, this.deps.clock());
       }
       await this.recordFailure(state.id, error);
       throw error;
@@ -195,32 +188,31 @@ export class GoogleCalendarSyncEngine {
   ): Promise<SyncResult> {
     const token = await this.deps.oauth.accessToken(account);
     const checkpoint = parseCheckpoint(state.checkpoint);
-    const resumable =
-      checkpoint?.mode === 'full' && Boolean(checkpoint.generation);
-    const generation = resumable
-      ? checkpoint!.generation!
-      : now.toISOString();
+    const generation =
+      checkpoint?.mode === 'full' && checkpoint.generation
+        ? checkpoint.generation
+        : now.toISOString();
     const generationDate = new Date(generation);
-    let pageToken = resumable
-      ? (checkpoint!.pageToken ?? undefined)
-      : undefined;
+    let pageToken =
+      checkpoint?.mode === 'full'
+        ? (checkpoint.pageToken ?? undefined)
+        : undefined;
     let nextSyncToken: string | null = null;
     let applied = 0;
     let pages = 0;
     do {
-      const page: GoogleEventsListResponse =
-        await this.deps.client.listEvents(
-          token,
-          calendar.providerCalendarId,
-          {
-            // Same query parameters on every full and incremental request:
-            // Google rejects a sync token reused with different parameters.
-            showDeleted: true,
-            singleEvents: false,
-            pageToken,
-            maxResults: PAGE_SIZE,
-          },
-        );
+      const page: GoogleEventsListResponse = await this.deps.client.listEvents(
+        token,
+        calendar.providerCalendarId,
+        {
+          // Same query parameters on every full and incremental request:
+          // Google rejects a sync token reused with different parameters.
+          showDeleted: true,
+          singleEvents: false,
+          pageToken,
+          maxResults: PAGE_SIZE,
+        },
+      );
       for (const item of page.items ?? []) {
         if (!item.id) continue;
         const stored = await this.deps.mapping.storeProviderEvent(
@@ -419,11 +411,10 @@ export class GoogleCalendarSyncEngine {
     if (state.status === 'pending') return true;
     const retryAt = asDate(state.nextRetryAt);
     if (retryAt) return retryAt.getTime() <= now.getTime();
-    const last = asDate(state.lastIncrementalSyncAt) ??
-      asDate(state.lastFullSyncAt);
+    const last =
+      asDate(state.lastIncrementalSyncAt) ?? asDate(state.lastFullSyncAt);
     return (
-      !last ||
-      now.getTime() - last.getTime() >= this.deps.config.syncIntervalMs
+      !last || now.getTime() - last.getTime() >= this.deps.config.syncIntervalMs
     );
   }
 

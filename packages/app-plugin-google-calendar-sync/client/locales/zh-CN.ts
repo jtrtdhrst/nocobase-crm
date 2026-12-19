@@ -4,7 +4,8 @@ const resource: GoogleCalendarSyncClientResource = {
   googleCalendar: {
     settings: {
       title: 'Google 日历',
-      description: '连接 Google 账户，选择 Planner 显示的日历，并查看同步状态。',
+      description:
+        '连接 Google 账户，选择 Planner 显示的日历，并查看同步状态。',
     },
     calendar: {
       title: '日历',

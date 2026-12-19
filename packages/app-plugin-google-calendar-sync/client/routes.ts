@@ -19,8 +19,7 @@ const personalSettingsRoutes: AppClientRouteContribution =
         order: 210,
       },
       breadcrumb: { title: 'googleCalendar.settings.title' },
-      componentLoader: () =>
-        import('./pages/google-calendar-settings.js'),
+      componentLoader: () => import('./pages/google-calendar-settings.js'),
     },
   ]);
 

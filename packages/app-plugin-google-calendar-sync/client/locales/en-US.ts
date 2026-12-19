@@ -62,7 +62,8 @@ const enUS = {
     mapToTask: 'Link task',
     taskPushed: 'The task was pushed to Google.',
     eventCreated: 'The event was created.',
-    eventDeleted: 'The event was deleted in Google. The linked CRM task was kept.',
+    eventDeleted:
+      'The event was deleted in Google. The linked CRM task was kept.',
     deleteEvent: 'Delete in Google',
     deleteConfirm:
       'Delete this event in Google? The linked CRM task is not deleted.',
@@ -75,8 +76,6 @@ const enUS = {
   },
 };
 
-export type GoogleCalendarSyncClientResource = LocaleResource<
-  typeof enUS
->;
+export type GoogleCalendarSyncClientResource = LocaleResource<typeof enUS>;
 
 export default enUS;

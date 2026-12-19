@@ -66,10 +66,8 @@ export class GoogleCalendarSyncProvider extends ServiceProvider<AppPluginApplica
         ...(logger
           ? {
               logger: {
-                warn: (details, message) =>
-                  logger.warn(details, message),
-                error: (details, message) =>
-                  logger.error(details, message),
+                warn: (details, message) => logger.warn(details, message),
+                error: (details, message) => logger.error(details, message),
               },
             }
           : {}),
@@ -86,9 +84,7 @@ export class GoogleCalendarSyncProvider extends ServiceProvider<AppPluginApplica
       options: { every: TICK_EVERY_MS },
       payload: {},
       execute: async () => {
-        await this.app.container
-          .resolve(googleCalendarSyncServiceToken)
-          .tick();
+        await this.app.container.resolve(googleCalendarSyncServiceToken).tick();
       },
     });
     await schedule.setup();

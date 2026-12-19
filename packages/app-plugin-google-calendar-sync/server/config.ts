@@ -35,11 +35,8 @@ const int = (value: string | undefined, fallback: number): number => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 };
 
-const env = (
-  source: NodeJS.ProcessEnv,
-  key: string,
-  fallback = '',
-): string => source[key]?.trim() ?? fallback;
+const env = (source: NodeJS.ProcessEnv, key: string, fallback = ''): string =>
+  source[key]?.trim() ?? fallback;
 
 /**
  * Missing credentials do not stop the application from booting: the settings
@@ -62,8 +59,7 @@ export function loadGoogleCalendarSyncConfig(
       'GOOGLE_CALENDAR_SETTINGS_PATH',
       GOOGLE_CALENDAR_SETTINGS_PATH,
     ),
-    apiBaseUrl:
-      env(source, 'GOOGLE_CALENDAR_API_BASE_URL') || undefined,
+    apiBaseUrl: env(source, 'GOOGLE_CALENDAR_API_BASE_URL') || undefined,
     tokenUrl: env(source, 'GOOGLE_CALENDAR_TOKEN_URL') || undefined,
     revokeUrl: env(source, 'GOOGLE_CALENDAR_REVOKE_URL') || undefined,
     scopes: [...GOOGLE_CALENDAR_SCOPES],
@@ -83,7 +79,5 @@ export function loadGoogleCalendarSyncConfig(
 export function isGoogleCalendarConfigured(
   config: GoogleCalendarSyncConfig,
 ): boolean {
-  return Boolean(
-    config.clientId && config.clientSecret && config.redirectUri,
-  );
+  return Boolean(config.clientId && config.clientSecret && config.redirectUri);
 }

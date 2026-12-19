@@ -4,9 +4,7 @@ import {
 } from '@nocobase/service-provider';
 
 import type { GoogleCalendarSyncConfig } from './config.js';
-import type {
-  GoogleCalendarClient,
-} from './services/google-client.js';
+import type { GoogleCalendarClient } from './services/google-client.js';
 
 /** Safe account projection: never contains a token or a token fragment. */
 export interface GoogleCalendarAccountView {
@@ -266,9 +264,7 @@ export const googleCalendarSecretCipherToken: ServiceToken<SecretCipher> =
 export type Clock = () => Date;
 
 export const googleCalendarClockToken: ServiceToken<Clock> =
-  createServiceToken<Clock>(
-    '@nocobase/app-plugin-google-calendar-sync/clock',
-  );
+  createServiceToken<Clock>('@nocobase/app-plugin-google-calendar-sync/clock');
 
 export const googleCalendarSyncServiceToken: ServiceToken<GoogleCalendarSyncService> =
   createServiceToken<GoogleCalendarSyncService>(

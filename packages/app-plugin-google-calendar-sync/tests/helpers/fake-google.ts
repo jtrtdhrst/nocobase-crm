@@ -58,8 +58,11 @@ export class FakeGoogleClient implements GoogleCalendarClient {
     };
   }> = [];
   public inserted: GoogleEvent[] = [];
-  public patched: Array<{ eventId: string; event: GoogleEvent; etag?: string }> =
-    [];
+  public patched: Array<{
+    eventId: string;
+    event: GoogleEvent;
+    etag?: string;
+  }> = [];
   public deleted: string[] = [];
   public revoked: string[] = [];
   public conflictOnPatch = false;

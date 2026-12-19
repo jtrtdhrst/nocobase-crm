@@ -24,7 +24,6 @@ export interface OAuthStateRow {
   accountId: string | null;
   redirectUri: string | null;
   expiresAt: DateValue;
-  consumedAt: DateValue;
   createdAt: DateValue;
 }
 

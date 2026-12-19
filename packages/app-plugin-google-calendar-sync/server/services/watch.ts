@@ -1,4 +1,9 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
 
 import type { DatabaseManager } from '@nocobase/db';
 
@@ -36,9 +41,7 @@ export interface GoogleCalendarWatchServiceDeps {
  * intake (the notification is only a pull signal), renewal and stop.
  */
 export class GoogleCalendarWatchService {
-  public constructor(
-    private readonly deps: GoogleCalendarWatchServiceDeps,
-  ) {}
+  public constructor(private readonly deps: GoogleCalendarWatchServiceDeps) {}
 
   private get watches() {
     return this.deps.database.repository<WatchRow>(
@@ -53,9 +56,7 @@ export class GoogleCalendarWatchService {
   }
 
   private get accounts() {
-    return this.deps.database.repository<AccountRow>(
-      'googleCalendarAccounts',
-    );
+    return this.deps.database.repository<AccountRow>('googleCalendarAccounts');
   }
 
   /** Renews channels close to expiry and stops the ones that already expired. */
@@ -65,6 +66,7 @@ export class GoogleCalendarWatchService {
       filter: { status: 'active' },
       limit: 500,
     });
+    const watched = new Set(active.map((watch) => String(watch.calendarId)));
     for (const watch of active) {
       const expiresAt = asDate(watch.expiresAt);
       if (!expiresAt) continue;
@@ -74,6 +76,7 @@ export class GoogleCalendarWatchService {
           values: { status: 'expired', updatedAt: now },
         });
         await this.deps.markPending(watch.calendarId);
+        watched.delete(String(watch.calendarId));
         continue;
       }
       if (
@@ -85,6 +88,19 @@ export class GoogleCalendarWatchService {
         } catch {
           // A calendar that cannot renew retries on the next tick; sync still works.
         }
+      }
+    }
+    // Enabled calendars without a live channel get one on the same tick.
+    const calendars = await this.calendars.findMany({
+      filter: { enabled: true },
+      limit: 500,
+    });
+    for (const calendar of calendars) {
+      if (watched.has(String(calendar.id))) continue;
+      try {
+        await this.ensureWatch(calendar.id, now);
+      } catch {
+        // Webhook creation is best effort; the periodic pull still converges.
       }
     }
   }
@@ -156,7 +172,9 @@ export class GoogleCalendarWatchService {
     });
   }
 
-  public async stopWatchesForAccount(accountId: string | number): Promise<void> {
+  public async stopWatchesForAccount(
+    accountId: string | number,
+  ): Promise<void> {
     const rows = await this.watches.findMany({
       filter: { accountId: dbId(accountId), status: 'active' },
       limit: 500,
@@ -178,7 +196,7 @@ export class GoogleCalendarWatchService {
     if (rows.length === 0) return;
     const now = this.deps.clock();
     const account = await this.accounts.findOne({
-      filter: { id: dbId(rows[0]!.accountId) },
+      filter: { id: dbId(rows[0].accountId) },
     });
     if (!account || account.status === 'disconnected') {
       for (const row of rows) {
@@ -189,7 +207,7 @@ export class GoogleCalendarWatchService {
       }
       return;
     }
-    let accessToken: string | null = null;
+    let accessToken: string | null;
     try {
       accessToken = await this.deps.oauth.accessToken(account);
     } catch {

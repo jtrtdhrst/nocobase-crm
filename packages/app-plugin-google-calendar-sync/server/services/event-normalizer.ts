@@ -1,7 +1,4 @@
-import type {
-  GoogleEvent,
-  GoogleEventAttendee,
-} from './google-client.js';
+import type { GoogleEvent, GoogleEventAttendee } from './google-client.js';
 
 /** The provider event fields this plugin mirrors and may write back. */
 export interface NormalizedGoogleEvent {

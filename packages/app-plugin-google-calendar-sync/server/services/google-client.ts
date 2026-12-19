@@ -235,9 +235,7 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
     });
   }
 
-  async refreshAccessToken(
-    refreshToken: string,
-  ): Promise<GoogleTokenResponse> {
+  async refreshAccessToken(refreshToken: string): Promise<GoogleTokenResponse> {
     return this.tokenRequest({
       refresh_token: refreshToken,
       grant_type: 'refresh_token',
@@ -256,9 +254,7 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
     }
   }
 
-  async listCalendars(
-    accessToken: string,
-  ): Promise<GoogleCalendarListEntry[]> {
+  async listCalendars(accessToken: string): Promise<GoogleCalendarListEntry[]> {
     const entries: GoogleCalendarListEntry[] = [];
     let pageToken: string | undefined;
     do {
@@ -367,7 +363,13 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
   async watchEvents(
     accessToken: string,
     calendarId: string,
-    body: { id: string; type: string; address: string; token: string; params?: Record<string, string> },
+    body: {
+      id: string;
+      type: string;
+      address: string;
+      token: string;
+      params?: Record<string, string>;
+    },
   ): Promise<GoogleWatchResponse> {
     return this.request<GoogleWatchResponse>(
       accessToken,
@@ -443,7 +445,8 @@ export class HttpGoogleCalendarClient implements GoogleCalendarClient {
     return new GoogleApiError(
       response.status,
       reason,
-      body.error?.message ?? `Google Calendar request failed (${response.status}).`,
+      body.error?.message ??
+        `Google Calendar request failed (${response.status}).`,
     );
   }
 }

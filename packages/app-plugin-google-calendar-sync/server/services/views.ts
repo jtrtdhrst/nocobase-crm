@@ -38,8 +38,8 @@ export function toCalendarView(input: {
   watch?: WatchRow;
 }): GoogleCalendarView {
   const { calendar, account, state, watch } = input;
-  const lastSync = asDate(state?.lastIncrementalSyncAt) ??
-    asDate(state?.lastFullSyncAt);
+  const lastSync =
+    asDate(state?.lastIncrementalSyncAt) ?? asDate(state?.lastFullSyncAt);
   const watchExpiry = asDate(watch?.expiresAt);
   return {
     id: String(calendar.id),

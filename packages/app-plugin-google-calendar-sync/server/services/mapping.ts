@@ -11,10 +11,7 @@ import {
   type GoogleCalendarMappingView,
   type UpdateEventInput,
 } from '../tokens.js';
-import type {
-  GoogleCalendarClient,
-  GoogleEvent,
-} from './google-client.js';
+import type { GoogleCalendarClient, GoogleEvent } from './google-client.js';
 import { GoogleApiError } from './google-client.js';
 import { normalizeGoogleEvent, toGoogleEvent } from './event-normalizer.js';
 import type { GoogleOAuthService } from './oauth.js';
@@ -49,9 +46,7 @@ const keyHash = (value: string): string =>
 export class GoogleCalendarMappingService {
   private readonly adapters = new Map<string, CalendarMappingTargetAdapter>();
 
-  public constructor(
-    private readonly deps: GoogleCalendarMappingServiceDeps,
-  ) {}
+  public constructor(private readonly deps: GoogleCalendarMappingServiceDeps) {}
 
   public registerAdapter(adapter: CalendarMappingTargetAdapter): void {
     this.adapters.set(adapter.targetType, adapter);
@@ -74,9 +69,7 @@ export class GoogleCalendarMappingService {
   }
 
   private get accounts() {
-    return this.deps.database.repository<AccountRow>(
-      'googleCalendarAccounts',
-    );
+    return this.deps.database.repository<AccountRow>('googleCalendarAccounts');
   }
 
   /** Applies a pulled provider change to every mapped target. */
@@ -200,10 +193,7 @@ export class GoogleCalendarMappingService {
       },
     });
     if (existing) {
-      return toMappingView(
-        existing,
-        await adapter.label(existing.targetId),
-      );
+      return toMappingView(existing, await adapter.label(existing.targetId));
     }
     const now = this.deps.clock();
     const created = await this.mappings.createOne({
@@ -223,16 +213,10 @@ export class GoogleCalendarMappingService {
         updatedAt: now,
       },
     });
-    return toMappingView(
-      created.record,
-      await adapter.label(input.targetId),
-    );
+    return toMappingView(created.record, await adapter.label(input.targetId));
   }
 
-  public async deleteMapping(
-    userId: string,
-    mappingId: string,
-  ): Promise<void> {
+  public async deleteMapping(userId: string, mappingId: string): Promise<void> {
     const mapping = await this.mappings.findOne({
       filter: { id: dbId(mappingId) },
     });
@@ -258,10 +242,7 @@ export class GoogleCalendarMappingService {
       );
     }
     if (!(await adapter.ownedBy(taskId, userId))) {
-      throw new GoogleCalendarSyncError(
-        'TARGET_NOT_FOUND',
-        'Task not found.',
-      );
+      throw new GoogleCalendarSyncError('TARGET_NOT_FOUND', 'Task not found.');
     }
     const mapping = await this.mappings.findOne({
       filter: { userId, targetType: 'crmTask', targetId: taskId },
@@ -270,10 +251,7 @@ export class GoogleCalendarMappingService {
 
     const payload = await adapter.toProviderEvent(taskId);
     if (!payload) {
-      throw new GoogleCalendarSyncError(
-        'TARGET_NOT_FOUND',
-        'Task not found.',
-      );
+      throw new GoogleCalendarSyncError('TARGET_NOT_FOUND', 'Task not found.');
     }
     const calendar = await this.requireWritableCalendar(userId);
     const account = await this.requireAccount(calendar.accountId);
@@ -316,10 +294,7 @@ export class GoogleCalendarMappingService {
         updatedAt: now,
       },
     });
-    return toMappingView(
-      created.record,
-      await adapter.label(taskId),
-    );
+    return toMappingView(created.record, await adapter.label(taskId));
   }
 
   public async pushMapping(
@@ -352,10 +327,7 @@ export class GoogleCalendarMappingService {
       filter: { id: dbId(mapping.eventId) },
     });
     if (!event) {
-      throw new GoogleCalendarSyncError(
-        'EVENT_NOT_FOUND',
-        'Event not found.',
-      );
+      throw new GoogleCalendarSyncError('EVENT_NOT_FOUND', 'Event not found.');
     }
     const { calendar, account } = await this.loadContext(event);
     if (!writable(calendar)) {
@@ -464,10 +436,7 @@ export class GoogleCalendarMappingService {
         updatedAt: now,
       },
     });
-    return toMappingView(
-      updated.record,
-      await adapter.label(mapping.targetId),
-    );
+    return toMappingView(updated.record, await adapter.label(mapping.targetId));
   }
 
   public async createEvent(
@@ -651,10 +620,7 @@ export class GoogleCalendarMappingService {
     return stored;
   }
 
-  public async deleteEvent(
-    userId: string,
-    eventId: string,
-  ): Promise<void> {
+  public async deleteEvent(userId: string, eventId: string): Promise<void> {
     const event = await this.loadOwnedEvent(userId, eventId);
     const { calendar, account } = await this.loadContext(event);
     const mappings = await this.mappings.findMany({
@@ -751,10 +717,7 @@ export class GoogleCalendarMappingService {
       filter: { id: dbId(eventId) },
     });
     if (!event || event.userId !== userId) {
-      throw new GoogleCalendarSyncError(
-        'EVENT_NOT_FOUND',
-        'Event not found.',
-      );
+      throw new GoogleCalendarSyncError('EVENT_NOT_FOUND', 'Event not found.');
     }
     return event;
   }
@@ -775,9 +738,7 @@ export class GoogleCalendarMappingService {
     return calendar;
   }
 
-  private async requireWritableCalendar(
-    userId: string,
-  ): Promise<CalendarRow> {
+  private async requireWritableCalendar(userId: string): Promise<CalendarRow> {
     const calendars = await this.calendars.findMany({
       filter: { userId, enabled: true },
       limit: 200,

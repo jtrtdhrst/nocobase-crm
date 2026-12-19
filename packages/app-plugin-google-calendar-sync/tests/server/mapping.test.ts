@@ -80,9 +80,9 @@ test('a mapped task follows Google changes, keeps local edits on conflict and su
     .repository('crmTasks')
     .findOne({ filter: { id: 'task-1' } });
   expect(pulled?.subject).toBe('From Google');
-  expect(
-    new Date(String(pulled?.dueAt)).toISOString(),
-  ).toBe('2026-12-22T09:00:00.000Z');
+  expect(new Date(String(pulled?.dueAt)).toISOString()).toBe(
+    '2026-12-22T09:00:00.000Z',
+  );
 
   // Both sides changed: the local edit is kept and a conflict is recorded.
   await harness.database.repository('crmTasks').updateOne({
@@ -108,9 +108,7 @@ test('a mapped task follows Google changes, keeps local edits on conflict and su
   // A provider-side delete tombstones the event and mapping, never the task.
   harness.google.listResponses = [
     {
-      items: [
-        googleEvent('e1', { status: 'cancelled', etag: 'etag-e1-4' }),
-      ],
+      items: [googleEvent('e1', { status: 'cancelled', etag: 'etag-e1-4' })],
       nextSyncToken: 'sync-4',
     },
   ];

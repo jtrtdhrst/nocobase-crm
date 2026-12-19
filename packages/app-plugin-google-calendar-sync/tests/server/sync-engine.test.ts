@@ -167,7 +167,9 @@ test('an expired sync token rebuilds the mirror and keeps it until the rebuild s
     .repository('googleCalendarEvents')
     .findMany({ filter: { calendarId: calendar.id } });
   expect(
-    surviving.filter((event) => !event.deleted).map((event) => event.providerEventId),
+    surviving
+      .filter((event) => !event.deleted)
+      .map((event) => event.providerEventId),
   ).toEqual(['e1', 'e2']);
   const resetState = await stateOf(harness, calendar.id);
   expect(resetState.nextSyncToken).toBeNull();

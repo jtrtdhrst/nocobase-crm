@@ -21,10 +21,7 @@ export const migrationSources: readonly MigrationSource[] = [
   },
   {
     packageName: '@nocobase/app-plugin-google-calendar-sync',
-    directory: path.resolve(
-      import.meta.dirname,
-      '../../database/migrations',
-    ),
+    directory: path.resolve(import.meta.dirname, '../../database/migrations'),
   },
 ];
 

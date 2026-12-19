@@ -52,9 +52,7 @@ export interface DefaultGoogleCalendarSyncServiceDeps {
 }
 
 /** Composes OAuth custody, the sync engine, watch channels and mappings. */
-export class DefaultGoogleCalendarSyncService
-  implements GoogleCalendarSyncService
-{
+export class DefaultGoogleCalendarSyncService implements GoogleCalendarSyncService {
   private readonly oauth: GoogleOAuthService;
   private readonly mapping: GoogleCalendarMappingService;
   private readonly engine: GoogleCalendarSyncEngine;
@@ -97,9 +95,7 @@ export class DefaultGoogleCalendarSyncService
   }
 
   private get accounts() {
-    return this.deps.database.repository<AccountRow>(
-      'googleCalendarAccounts',
-    );
+    return this.deps.database.repository<AccountRow>('googleCalendarAccounts');
   }
 
   private get calendars() {
@@ -130,20 +126,23 @@ export class DefaultGoogleCalendarSyncService
       this.calendars.findMany({ filter: { userId }, limit: 200 }),
       this.watches.findMany({ filter: { status: 'active' }, limit: 500 }),
     ]);
-    const calendarIds = new Set(calendars.map((calendar) => String(calendar.id)));
+    const calendarIds = new Set(
+      calendars.map((calendar) => String(calendar.id)),
+    );
     let states: SyncStateRow[] = [];
     if (calendarIds.size > 0) {
-      states = (
-        await this.states.findMany({ limit: 500 })
-      ).filter((state) => calendarIds.has(String(state.calendarId)));
+      states = (await this.states.findMany({ limit: 500 })).filter((state) =>
+        calendarIds.has(String(state.calendarId)),
+      );
     }
-    const lastSync = states
-      .flatMap((state) => [
-        asDate(state.lastIncrementalSyncAt),
-        asDate(state.lastFullSyncAt),
-      ])
-      .filter((date): date is Date => date !== null)
-      .sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+    const lastSync =
+      states
+        .flatMap((state) => [
+          asDate(state.lastIncrementalSyncAt),
+          asDate(state.lastFullSyncAt),
+        ])
+        .filter((date): date is Date => date !== null)
+        .sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
     return {
       configured: this.oauth.configured(),
       accounts: accounts.filter((account) => account.status !== 'disconnected')
@@ -175,16 +174,13 @@ export class DefaultGoogleCalendarSyncService
       toAccountView(
         account,
         calendars.filter(
-          (calendar) =>
-            String(calendar.accountId) === String(account.id),
+          (calendar) => String(calendar.accountId) === String(account.id),
         ).length,
       ),
     );
   }
 
-  public async listCalendars(
-    userId: string,
-  ): Promise<GoogleCalendarView[]> {
+  public async listCalendars(userId: string): Promise<GoogleCalendarView[]> {
     const calendars = await this.calendars.findMany({
       filter: { userId },
       limit: 200,
@@ -307,10 +303,7 @@ export class DefaultGoogleCalendarSyncService
     return this.oauth.completeAuthorization(input);
   }
 
-  public async disconnect(
-    userId: string,
-    accountId: string,
-  ): Promise<void> {
+  public async disconnect(userId: string, accountId: string): Promise<void> {
     await this.oauth.findOwnedAccount(userId, accountId);
     await this.watch.stopWatchesForAccount(accountId);
     await this.oauth.disconnect(userId, accountId);
@@ -325,7 +318,9 @@ export class DefaultGoogleCalendarSyncService
       limit: 200,
     });
     if (calendars.length === 0) return [];
-    const calendarIds = new Set(calendars.map((calendar) => String(calendar.id)));
+    const calendarIds = new Set(
+      calendars.map((calendar) => String(calendar.id)),
+    );
     const rows = (
       await this.events.findMany({
         filter: {
@@ -355,15 +350,8 @@ export class DefaultGoogleCalendarSyncService
     input: CreateEventInput,
     idempotencyKey?: string,
   ): Promise<GoogleCalendarEventView> {
-    const row = await this.mapping.createEvent(
-      userId,
-      input,
-      idempotencyKey,
-    );
-    return toEventView(
-      row,
-      await this.mapping.mappingViewsForEvent(row.id),
-    );
+    const row = await this.mapping.createEvent(userId, input, idempotencyKey);
+    return toEventView(row, await this.mapping.mappingViewsForEvent(row.id));
   }
 
   public async updateEvent(
@@ -372,10 +360,7 @@ export class DefaultGoogleCalendarSyncService
     input: UpdateEventInput,
   ): Promise<GoogleCalendarEventView> {
     const row = await this.mapping.updateEvent(userId, eventId, input);
-    return toEventView(
-      row,
-      await this.mapping.mappingViewsForEvent(row.id),
-    );
+    return toEventView(row, await this.mapping.mappingViewsForEvent(row.id));
   }
 
   public deleteEvent(userId: string, eventId: string): Promise<void> {
@@ -389,10 +374,7 @@ export class DefaultGoogleCalendarSyncService
     return this.mapping.createMapping(userId, input);
   }
 
-  public deleteMapping(
-    userId: string,
-    mappingId: string,
-  ): Promise<void> {
+  public deleteMapping(userId: string, mappingId: string): Promise<void> {
     return this.mapping.deleteMapping(userId, mappingId);
   }
 
