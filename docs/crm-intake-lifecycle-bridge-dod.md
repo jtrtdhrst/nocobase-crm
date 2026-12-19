@@ -11,11 +11,17 @@ Najważniejsza decyzja: w tym projekcie zewnętrzny HTTP callback nie jest wizua
 
 ## Ustalenia z dokumentacji i audytu repozytorium
 
-### Różne pojęcia „Workflow”
+### Workflow w NocoBase 3 — rozdzielenie pojęć
 
-1. **BPM / wizualny plugin `@nocobase/plugin-workflow`** jest opisany w indeksie pluginów NocoBase jako wbudowany i domyślnie aktywny w Community Edition+. Jest jednak osobnym pluginem, a nie tym samym co `@nocobase/lifecycle`.
-2. **Trigger `Workflow: Webhook`** ma osobny pakiet `@nocobase/plugin-workflow-webhook`. Oficjalna karta pluginu podaje obsługę wersji `1.x` i `2.x`, brak wbudowania i wymóg Professional Edition+. Nie wolno zakładać jego zgodności z NocoBase 3.
-3. **NocoBase 3 `@nocobase/lifecycle`** jest kodowo definiowaną maszyną stanów dla rekordów domenowych. Definicje określają stany i dozwolone przejścia. Dokumentacja NocoBase 3 pokazuje zewnętrzny callback: serwer weryfikuje podpis i format zdarzenia, pobiera konkretną definicję rekordu przez `runtime.boundLifecycle()`, a następnie wywołuje `runtime.fire()`. Przy tworzeniu rekordu używa się `runtime.create()`.
+W dokumentacji NocoBase 3 termin **Workflow** oznacza proces biznesowy oparty na maszynie stanów. Reguły stanów, przejść, warunków, efektów i historii deklaruje się w kodzie przez `@nocobase/lifecycle`; aplikacja dostarcza storage, API i UI. To jest mechanizm właściwy dla pipeline Opportunity w tym CRM.
+
+Nie zakładać, że wizualny edytor węzłów znany z klasycznego NocoBase 2.x jest tym samym API co Lifecycle. Osobny pakiet klasycznego `@nocobase/plugin-workflow-webhook` ma własny zakres kompatybilności; nie dodawać go ani nie opierać NocoBase 3 intake na jego starych instrukcjach.
+
+W praktyce w tym repo:
+- nową Opportunity tworzy `runtime.create()`, które zapisuje initial state, binding definicji i historię utworzenia;
+- zmianę stanu istniejącego rekordu wykonuje `runtime.fire()` po pobraniu konkretnej definicji przez `runtime.boundLifecycle()`;
+- zewnętrzna trasa HTTP jest zwykłą trasą aplikacji NocoBase, a nie triggerem starego Workflow Webhook;
+- zadania oczekujące / długie wykonuje `JobExecutor`; Lifecycle odpowiada za stan i dozwolone przejścia, a nie za utrzymywanie procesu w pamięci.
 
 ### Stan faktyczny tego repo
 
@@ -62,7 +68,7 @@ Nie umieszczać sekretu, API key ani Basic Auth w JavaScript przeglądarki. Pref
 
 ### HTTP contract
 
-Dedykowana trasa, np. `POST /api/crm/intake/legal`, zarejestrowana w `server/routes/index.ts` przez `defineApiRoutes()`. Route używa `apiValidator('json', schema)` oraz ścisłego Zod schema.
+Dedykowana trasa deklarowana jako `router.post('/crm/intake/legal', ...)` w module zwracanym przez `defineApiRoutes()`, a następnie rejestrowana w tablicy `server/routes/index.ts`. Pełna ścieżka HTTP bez dodatkowego base path to `POST /api/crm/intake/legal`; prefix `/api` i application subpath dodaje framework. Nie wpisywać `/api` do ścieżki route i nie hardkodować hosta ani deployment prefix. JSON walidować przez `apiValidator('json', schema)`, ale podpis HMAC weryfikować na dokładnych bajtach raw body przed parsowaniem JSON.
 
 Wymagane nagłówki po stronie serwer-serwer:
 - `X-CRM-Event-Id`: stabilny identyfikator pojedynczego submitu;
@@ -70,6 +76,8 @@ Wymagane nagłówki po stronie serwer-serwer:
 - `X-CRM-Signature`: HMAC-SHA256 obliczony po dokładnie ustalonym kanonicznym ciągu (timestamp + event ID + raw body).
 
 Reguły:
+- Route contribution nie uwierzytelnia ani nie autoryzuje automatycznie. Jawnie zdefiniować granicę dostępu: ten dedykowany endpoint przyjmuje wyłącznie poprawnie podpisane żądania z backendu strony; nie nadawać anonimowego dostępu do ogólnego CRUD.
+- Zweryfikować middleware i kolejność parsowania: limit body → odczyt raw bytes dokładnie raz → HMAC/timestamp/event ID verification → dopiero JSON parse i Zod validation. Nie podpisywać ponownie `JSON.stringify(parsedBody)`, bo to nie są oryginalne bajty.
 - HTTPS wyłącznie;
 - sekret pobierany z secrets/config po stronie serwera, z procedurą rotacji;
 - stałoczasowe porównanie podpisu i ograniczone okno czasu;
@@ -104,6 +112,21 @@ W tym repo używać transakcji serwerowej `database.transaction()` i przekazywa�
 
 HTTP sukces zwracać dopiero po commit. Nie używać trybu asynchronicznego, który potwierdza samo przyjęcie do kolejki przed utworzeniem Lead/Opportunity. Klient publicznej strony może zostać przekierowany dopiero po potwierdzonym wyniku.
 
+### Transakcje, retry i skutki uboczne — wymagania implementacyjne
+
+- Wspólny domain service przyjmuje jawny kontekst wywołania (zweryfikowane źródło / zalogowany użytkownik), dane biznesowe i połączenie transakcyjne. Nie przechowuje request/user/transaction w polach singletonu ServiceProvider.
+- Wewnątrz `database.transaction(async tx => ...)` wszystkie odczyty i zapisy używają `tx.repository(...)`; nie wolno używać repozytoriów pobranych z zewnętrznego `databaseManager` ani uchwytów uzyskanych przed transakcją. Każdy zapis Lead, Contact, relacji i Lifecycle musi należeć do tej samej transakcji. Aktualny kod CRM już przekazuje `transaction: tx` do `runtime.create()`; adapter nowego serwisu ma zachować ten wzorzec i potwierdzić typy z zainstalowanego `@nocobase/lifecycle@0.1.0-beta.7`.
+- `afterCommit()` może uruchomić invalidation / enqueue, ale błąd callbacku nie cofa commita. Każdy wymagany efekt zewnętrzny lub gwarantowana praca po zapisie musi mieć trwały rekord pending/outbox zapisany w tej samej transakcji i retry przez JobExecutor. Nie wysyłać HTTP ani e-maila wewnątrz transakcji.
+- JobExecutor otrzymuje wyłącznie serializowalny JSON: identyfikatory, source, eventId, wersję schematu i inne niezbędne techniczne metadane. Nie przekazywać instancji request, transakcji, funkcji ani surowych obiektów domenowych. Worker pobiera dane przez własne połączenie i ponownie sprawdza stan/ownership.
+- Idempotencja obejmuje zarówno samą mutację, jak i zlecenie efektu. Unikalny receipt/outbox musi chronić przed równoległym retry i ponownym enqueue; stan wykonania nie może być trzymany tylko w pamięci procesu.
+
+### Lifecycle — wersjonowanie i storage
+
+- Każda definicja Lifecycle ma stabilne `name`, wspólny dla procesu `key`, dodatni `version`, jawne `collection` i zgodne pola `definitionField` / `versionField`. Dla obecnego `crmOpportunities` zachować kolekcję i semantykę istniejącej wersji; sprawdzić wymagany kształt definicji względem publicznych typów zainstalowanego `@nocobase/lifecycle@0.1.0-beta.7`.
+- Wszystkie wersje jednego `key` muszą współdzielić collection oraz pola state/definition/version. Nie zmieniać zachowania już scalonej wersji Lifecycle in-place: zmiany stanów, przejść, guardów lub efektów wymagają nowej wersji, stare rekordy nadal muszą być obsługiwane przez starą definicję.
+- Lifecycle nie wykonuje migracji automatycznie. Zapewnić migracje kolekcji/kolumn i indeksów wymaganych przez rekordy, historię przejść, effect runs i idempotencję; zachować zgodność ze starymi rekordami i sprawdzić, że `CrmProvider.start()` nie kończy pracy z brakującymi tabelami `lifecycleEffectRuns`.
+- Każdy entry point tworzący Opportunity jawnie wskazuje konkretną definicję Lifecycle; nie polega na implicit latest. W przejściach używać `boundLifecycle`, stałego `requestId` dla retry oraz `expect.version` przy operacjach zależnych od aktualnej wersji. Po stronie HTTP weryfikować nadawcę przed użyciem `SYSTEM_ACTOR`; ten aktor jest wyłącznie wpisem audytowym Lifecycle, nigdy uwierzytelnieniem ani `ownerId`.
+
 ### Mail
 
 Mail to wewnętrzny kanał wejściowy. Nie dodawać drugiego webhooka i nie dublować listenera NocoBase Mail. Istniejący odbiornik wiadomości ma klasyfikować wiadomość i wywoływać wspólną domenową operację utworzenia Leada. Opportunity powstaje dopiero po jawnej kwalifikacji przez pracownika. Zwykła korespondencja pozostaje w Mail.
@@ -128,6 +151,13 @@ Mail to wewnętrzny kanał wejściowy. Nie dodawać drugiego webhooka i nie dubl
 - [ ] `SYSTEM_ACTOR` nie jest używany do uwierzytelniania ani jako właściciel biznesowy rekordu.
 - [ ] Retry tego samego zdarzenia nie duplikuje danych; ten sam klucz z innym payloadem jest odrzucany.
 - [ ] Błąd dowolnego kroku transakcji wycofuje rekordy i relacje.
+- [ ] Wszystkie operacje w transakcji używają tego samego connection/transaction; nie używają repozytoriów zewnętrznego DatabaseManager.
+- [ ] Zewnętrzny endpoint HMAC weryfikuje raw body przed JSON parsing; route declaration nie zawiera prefiksu `/api`.
+- [ ] Dostęp do route jest jawnie ograniczony do poprawnie podpisanego źródła zewnętrznego; brak anonimowego CRUD.
+- [ ] Wymagane skutki uboczne mają trwały outbox/pending record; `afterCommit` nie jest traktowany jako gwarantowana dostawa.
+- [ ] Lifecycle ma stabilne `key`, `name`, `version`, jawne `collection` i zgodne pola binding/version; migracje obejmują tabele historii i effect runs.
+- [ ] Retry używa stałego requestId, a konkurencyjne przejścia sprawdzają expected version.
+- [ ] Testy obejmują brak tabel Lifecycle, błędy callbacków afterCommit, awarię workera, ponowienie joba i kolizję receipt z innym payloadem.
 - [ ] Brak bezpośredniego zapisu pola `stage` Opportunity.
 - [ ] Testy obejmują równoległą konwersję, idempotencję, rollback, private person i company/contact.
 - [ ] Lint, typecheck, testy CRM i build przechodzą bez osłabiania istniejących testów.
@@ -140,3 +170,12 @@ Mail to wewnętrzny kanał wejściowy. Nie dodawać drugiego webhooka i nie dubl
 - Workflow plugin index: https://docs.nocobase.com/plugins/@nocobase/plugin-workflow
 - Workflow Webhook plugin index (supports 1.x / 2.x only): https://docs.nocobase.com/plugins/@nocobase/plugin-workflow-webhook
 - Legacy Webhook trigger configuration (do not assume NocoBase 3 compatibility): https://nocode.docs.nocobase.com/workflow/triggers/webhook
+
+## Dodatkowe referencje NocoBase 3 — sprawdzone przy aktualizacji
+
+- Workflow / Lifecycle: https://docs.nocobase.com/core/developing-apps/business-workflows/
+- Routes and request context: https://docs.nocobase.com/core/framework/http/routes/
+- Transactions: https://docs.nocobase.com/core/framework/database/transactions/
+- Background jobs: https://docs.nocobase.com/core/developing-apps/background-tasks/
+
+Ten dokument jest kontraktem DoD. Nie oznacza, że wspólny serwis domenowy został już zaimplementowany; implementacja musi przejść kryteria i testy powyżej.
