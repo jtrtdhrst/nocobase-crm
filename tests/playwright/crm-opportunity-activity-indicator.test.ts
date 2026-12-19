@@ -208,8 +208,24 @@ test('shows next-activity health on cards and in the list, with one stage per vi
   await page.keyboard.press('Escape');
 
   // Closing the overdue activity moves the indicator to the next open one.
+  // The page listens to the app's crmTasks data changes, so the close is made
+  // over the API and then an activity the app itself writes (the drawer form)
+  // must refresh the dot without a page reload.
   await closeActivity(page, overdueMeeting);
-  await page.reload();
+  await page
+    .locator(`[data-opportunity-id="${overdueId}"]`)
+    .getByRole('button', { name: overdueTitle, exact: true })
+    .click();
+  const overdueDrawer = page.getByRole('dialog', { name: overdueTitle });
+  await overdueDrawer
+    .getByRole('textbox', { name: 'Activity', exact: true })
+    .fill(`Follow up ${suffix}`);
+  await overdueDrawer.getByRole('button', { name: 'Add activity' }).click();
+  await expect(
+    overdueDrawer.getByText(`Follow up ${suffix}`, { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(overdueDrawer).toBeHidden();
   await expect(
     page
       .locator(`[data-opportunity-id="${overdueId}"]`)
@@ -221,7 +237,7 @@ test('shows next-activity health on cards and in the list, with one stage per vi
     .locator(`[data-opportunity-id="${futureId}"]`)
     .getByRole('button', { name: futureTitle, exact: true })
     .click();
-  const drawer = page.getByRole('dialog');
+  const drawer = page.getByRole('dialog', { name: futureTitle });
   await expect(
     drawer.getByRole('heading', { name: futureTitle }),
   ).toBeVisible();
@@ -301,6 +317,20 @@ test('never shows activity details or a false missing state without crm.tasks vi
               },
             ],
           },
+          {
+            // Create without view: the activities list must not claim to be
+            // empty for a person who cannot read it.
+            resource: { type: 'composite', id: 'crm.tasks' },
+            actions: [
+              {
+                action: 'create',
+                policy: {
+                  type: 'composite',
+                  scopes: { tasks: 'allRecords' },
+                },
+              },
+            ],
+          },
         ],
       },
     });
@@ -335,6 +365,18 @@ test('never shows activity details or a false missing state without crm.tasks vi
     await expect(card.locator('[data-activity-health]')).toHaveCount(0);
     await expect(deniedPage.getByText(`Secret call ${suffix}`)).toHaveCount(0);
     await expect(deniedPage.getByText('No scheduled activity')).toHaveCount(0);
+    // The drawer keeps the create form but names the missing read permission
+    // instead of rendering an empty activity list.
+    await card.getByRole('button', { name: title, exact: true }).click();
+    const deniedDrawer = deniedPage.getByRole('dialog', { name: title });
+    await expect(
+      deniedDrawer.getByText(
+        'Your role cannot view activities for this opportunity.',
+      ),
+    ).toBeVisible();
+    await expect(
+      deniedDrawer.getByText('No scheduled activities.'),
+    ).toHaveCount(0);
     expect(taskReads).toEqual([]);
   } finally {
     await deniedContext.close();

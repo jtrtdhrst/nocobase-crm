@@ -49,6 +49,7 @@ import {
   type CrmProject,
   type CrmTask,
 } from './model.js';
+import { fetchAllCrmTasks } from './activity-tasks.js';
 import {
   activityDueInstant,
   formatDateOnly,
@@ -122,11 +123,6 @@ const TASK_STATUS_TONES: Readonly<
   completed: 'success',
   cancelled: 'neutral',
 };
-
-function responseRows<T>(body: unknown): T[] {
-  const data = (body as { data?: unknown } | null)?.data;
-  return Array.isArray(data) ? (data as T[]) : [];
-}
 
 function responseRecord<T>(body: unknown): T | null {
   let data: unknown = body;
@@ -208,20 +204,13 @@ function useOpportunityActivities(opportunityId: string, allowed: boolean) {
     if (!opportunityId || !allowed) return;
 
     const controller = new AbortController();
-    void api
-      .request<unknown>({
-        path: '/crmTasks/findMany',
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filter: { opportunityId } }),
-        signal: controller.signal,
-      })
-      .then((body) => {
+    void fetchAllCrmTasks(api, { opportunityId }, controller.signal)
+      .then((activities) => {
         if (!controller.signal.aborted) {
           setResult({
             opportunityId,
             revision,
-            activities: responseRows<CrmTask>(body),
+            activities,
           });
         }
       })
@@ -643,6 +632,7 @@ export default function CrmOpportunityPreview(): ReactElement {
               <>
                 <OpportunityFocus
                   activities={activityQuery.activities}
+                  readable={taskRead.can}
                   loading={activityQuery.loading}
                   error={activityQuery.error}
                   formatDate={formatDate}
@@ -1149,6 +1139,7 @@ function OpportunityProject({
 
 function OpportunityFocus({
   activities,
+  readable,
   loading,
   error,
   formatDate,
@@ -1157,6 +1148,8 @@ function OpportunityFocus({
   form,
 }: {
   readonly activities: readonly CrmTask[];
+  /** The viewer may read tasks; without it an empty list is not "no activities". */
+  readonly readable: boolean;
   readonly loading: boolean;
   readonly error: unknown;
   readonly formatDate: (value: string | null | undefined) => string | null;
@@ -1192,7 +1185,11 @@ function OpportunityFocus({
         <h4 id='opportunity-focus-heading' className='font-medium'>
           {t('crm.opportunities.focus')}
         </h4>
-        {loading ? (
+        {!readable ? (
+          <p className='text-sm text-muted-foreground'>
+            {t('crm.opportunities.activitiesDenied')}
+          </p>
+        ) : loading ? (
           <Loading
             label={t('crm.opportunities.loading')}
             className='min-h-12'

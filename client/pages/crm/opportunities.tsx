@@ -71,6 +71,7 @@ import {
   type CrmOpportunity,
   type CrmTask,
 } from './model.js';
+import { fetchAllCrmTasks } from './activity-tasks.js';
 import {
   OpportunityActivityIndicator,
   type ActivityAccess,
@@ -313,32 +314,16 @@ export default function CrmOpportunitiesPage(): ReactElement {
     if (!taskReadPermission.can || !opportunityIdsKey) return;
     const controller = new AbortController();
     const ids = opportunityIdsKey.split('\u0000');
-    void api
-      .request<unknown>({
-        path: '/crmTasks/findMany',
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          filter: opportunityIdsFilter(ids),
-          limit: 100,
-        }),
-        signal: controller.signal,
-      })
-      .then((body) => {
+    void fetchAllCrmTasks(
+      api,
+      opportunityIdsFilter(ids),
+      controller.signal,
+    )
+      .then((tasks) => {
         if (controller.signal.aborted) return;
-        const outer = body as { data?: unknown } | null;
-        const data = outer?.data;
-        const nested = data as { data?: unknown } | null;
-        const taskRows = Array.isArray(body)
-          ? body
-          : Array.isArray(data)
-            ? data
-            : Array.isArray(nested?.data)
-              ? nested.data
-              : [];
         setTaskResult({
           key: taskRequestKey,
-          tasks: taskRows as CrmTask[],
+          tasks,
         });
       })
       .catch((cause: unknown) => {
