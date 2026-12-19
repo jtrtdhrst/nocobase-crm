@@ -13,7 +13,12 @@ const adminCredentials =
         username: process.env.E2E_USERNAME,
         password: process.env.E2E_PASSWORD,
       }
-    : DEFAULT_ADMIN_CREDENTIALS;
+    : process.env.APP_USERNAME && process.env.APP_PASSWORD
+      ? {
+          username: process.env.APP_USERNAME,
+          password: process.env.APP_PASSWORD,
+        }
+      : DEFAULT_ADMIN_CREDENTIALS;
 
 function appPath(pathname: string): string {
   return `${applicationUrl}${pathname.startsWith('/') ? pathname : `/${pathname}`}`;
