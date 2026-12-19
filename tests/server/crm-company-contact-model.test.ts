@@ -459,10 +459,17 @@ test(
         data: Array<{ id: string; projectId: string | null }>;
       }
     ).data;
+    // Winning already opens the delivery project in the funnel, so the row
+    // carries it before any explicit project action.
     expect(wonRows).toEqual([
-      expect.objectContaining({ id: opportunityId, projectId: null }),
+      expect.objectContaining({
+        id: opportunityId,
+        projectId: expect.any(String),
+      }),
     ]);
+    const projectId = wonRows[0]?.projectId as string;
 
+    // The explicit action stays idempotent: it returns the funnel's project.
     const created = await admin.fetch(
       `/crmOpportunities/${opportunityId}/project`,
       json({}),
@@ -471,7 +478,7 @@ test(
     const project = (
       (await created.json()) as { data: { id: string; created: boolean } }
     ).data;
-    expect(project.created).toBe(true);
+    expect(project).toEqual({ id: projectId, created: false });
     const repeated = await admin.fetch(
       `/crmOpportunities/${opportunityId}/project`,
       json({}),

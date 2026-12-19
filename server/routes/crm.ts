@@ -3470,6 +3470,53 @@ export default defineApiRoutes(async (app: Application) => {
     },
   );
 
+  // Registered before `/crmProjects/:id` so the literal path is not read as an id.
+  router.get(
+    '/crmProjects/list',
+    info(
+      'crmProjectList',
+      'List delivery projects with their source and client names',
+      z.object({
+        projects: z.array(z.unknown()),
+        opportunities: z.array(z.object({ id: z.string(), title: z.string() })),
+        companies: z.array(z.object({ id: z.string(), name: z.string() })),
+      }),
+      'Delivery projects are part of the CRM project workspace and are reserved for signed-in application users.',
+    ),
+    async (c) => {
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.projects',
+        'view',
+        ['crmProjects', 'crmOpportunities', 'crmCompanies'],
+      );
+      const [projects, opportunities, companies] = await Promise.all([
+        connection
+          .repository('crmProjects')
+          .withPolicy(policies.crmProjects)
+          .findMany({
+            limit: 100,
+            sort: (sort) => sort.field('createdAt').desc(),
+          }),
+        connection
+          .repository('crmOpportunities')
+          .withPolicy(policies.crmOpportunities)
+          .findMany({
+            limit: 100,
+            select: (select) => select.fields('id', 'title'),
+          }),
+        connection
+          .repository('crmCompanies')
+          .withPolicy(policies.crmCompanies)
+          .findMany({
+            limit: 100,
+            select: (select) => select.fields('id', 'name'),
+          }),
+      ]);
+      return c.json({ data: { projects, opportunities, companies } });
+    },
+  );
+
   router.get(
     '/crmProjects/:id',
     info(
@@ -4866,52 +4913,6 @@ export default defineApiRoutes(async (app: Application) => {
       }
       c.header('Idempotency-Replayed', String(run.replayed));
       return c.json({ data: run.data });
-    },
-  );
-
-  router.get(
-    '/crmProjects/list',
-    info(
-      'crmProjectList',
-      'List delivery projects with their source and client names',
-      z.object({
-        projects: z.array(z.unknown()),
-        opportunities: z.array(z.object({ id: z.string(), title: z.string() })),
-        companies: z.array(z.object({ id: z.string(), name: z.string() })),
-      }),
-      'Delivery projects are part of the CRM project workspace and are reserved for signed-in application users.',
-    ),
-    async (c) => {
-      const { policies } = await requirePolicies(
-        c.get('authz'),
-        'crm.projects',
-        'view',
-        ['crmProjects', 'crmOpportunities', 'crmCompanies'],
-      );
-      const [projects, opportunities, companies] = await Promise.all([
-        connection
-          .repository('crmProjects')
-          .withPolicy(policies.crmProjects)
-          .findMany({
-            limit: 100,
-            sort: (sort) => sort.field('createdAt').desc(),
-          }),
-        connection
-          .repository('crmOpportunities')
-          .withPolicy(policies.crmOpportunities)
-          .findMany({
-            limit: 100,
-            select: (select) => select.fields('id', 'title'),
-          }),
-        connection
-          .repository('crmCompanies')
-          .withPolicy(policies.crmCompanies)
-          .findMany({
-            limit: 100,
-            select: (select) => select.fields('id', 'name'),
-          }),
-      ]);
-      return c.json({ data: { projects, opportunities, companies } });
     },
   );
 

@@ -247,9 +247,8 @@ test('company and contact persons: one email per person, previews, lead and proj
   const projectDialog = page.getByRole('dialog', { name: 'Create project' });
   await projectDialog.getByLabel('Won opportunity').click();
   await page.getByRole('option', { name: opportunityTitle }).click();
-  await projectDialog
-    .getByRole('button', { name: 'Create', exact: true })
-    .click();
+  // Winning already opened the delivery project, so the dialog opens it.
+  await projectDialog.getByRole('button', { name: 'Open project' }).click();
   await expect(page).toHaveURL(/\/crm\/projects\//);
   await expect(
     page.getByRole('heading', { name: opportunityTitle }),
