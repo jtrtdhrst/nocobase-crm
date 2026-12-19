@@ -14,75 +14,95 @@ const sources: readonly MigrationSource[] = [
   },
 ];
 
-const COMPANY_ID = 'project-company';
-const OPPORTUNITY_ID = 'project-opportunity';
-
-describeMigration('202612190002_create_crm_projects', {
+describeMigration('202612190001_create_crm_projects', {
   sources,
-  before: async ({ connection }) => {
+  up: async ({ connection, expectCollection }) => {
+    const projects = await expectCollection('crmProjects').toExist();
+    expect(Object.keys(projects.fields)).toEqual([
+      'id',
+      'title',
+      'description',
+      'sourceOpportunityId',
+      'companyId',
+      'contactId',
+      'ownerId',
+      'status',
+      'createdAt',
+      'updatedAt',
+    ]);
+    expect(projects.primaryKey).toEqual(['id']);
+
+    const tasks = await expectCollection('crmTasks').toExist();
+    expect(tasks.fields).toHaveProperty('projectId');
+
+    const companyId = randomUUID();
+    const contactId = randomUUID();
+    const opportunityId = randomUUID();
+    const projectId = randomUUID();
+    const taskId = randomUUID();
+    const now = new Date();
     await connection.query
       .insertInto('crmCompanies')
-      .values({ id: COMPANY_ID, name: 'Project company', ownerId: 'user-1' })
+      .values({ id: companyId, name: 'Acme', ownerId: 'user-1' })
+      .execute();
+    await connection.query
+      .insertInto('crmContacts')
+      .values({
+        id: contactId,
+        companyId,
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        ownerId: 'user-1',
+      })
       .execute();
     await connection.query
       .insertInto('crmOpportunities')
       .values({
-        id: OPPORTUNITY_ID,
-        companyId: COMPANY_ID,
-        title: 'Won deal',
+        id: opportunityId,
+        companyId,
+        contactId,
+        title: 'First deal',
         currency: 'PLN',
         stage: 'won',
-        statusChangedAt: new Date(),
-        lifecycleVersion: 1,
+        statusChangedAt: now,
+        lifecycleVersion: 4,
         ownerId: 'user-1',
       })
       .execute();
-  },
-  up: async ({ connection, expectCollection }) => {
-    const projects = await expectCollection('crmProjects').toExist();
-    expect(Object.keys(projects.fields)).toEqual(
-      expect.arrayContaining([
-        'id',
-        'title',
-        'description',
-        'sourceOpportunityId',
-        'companyId',
-        'contactId',
-        'ownerId',
-        'status',
-        'createdAt',
-        'updatedAt',
-      ]),
-    );
-    await expectCollection('crmProjects').toHaveIndex(['sourceOpportunityId'], {
-      unique: true,
-    });
-    await expectCollection('crmProjects').toHaveForeignKey(
-      ['sourceOpportunityId'],
-      'crmOpportunities',
-    );
-    const now = new Date();
     await connection.query
       .insertInto('crmProjects')
       .values({
-        id: randomUUID(),
-        title: 'Won deal',
-        sourceOpportunityId: OPPORTUNITY_ID,
-        companyId: COMPANY_ID,
+        id: projectId,
+        title: 'First deal delivery',
+        sourceOpportunityId: opportunityId,
+        companyId,
+        contactId,
         ownerId: 'user-1',
         status: 'planned',
         createdAt: now,
         updatedAt: now,
       })
       .execute();
-    // One opportunity never produces two projects.
+    await connection.query
+      .insertInto('crmTasks')
+      .values({
+        id: taskId,
+        subject: 'Kickoff',
+        status: 'open',
+        statusChangedAt: now,
+        ownerId: 'user-1',
+        projectId,
+      })
+      .execute();
+
+    // One opportunity opens at most one project.
     await expect(
       connection.query
         .insertInto('crmProjects')
         .values({
           id: randomUUID(),
-          title: 'Duplicate',
-          sourceOpportunityId: OPPORTUNITY_ID,
+          title: 'Duplicate delivery',
+          sourceOpportunityId: opportunityId,
           ownerId: 'user-1',
           status: 'planned',
           createdAt: now,
@@ -90,8 +110,36 @@ describeMigration('202612190002_create_crm_projects', {
         })
         .execute(),
     ).rejects.toThrow();
+
+    // A task cannot point at a missing project.
+    await expect(
+      connection.query
+        .insertInto('crmTasks')
+        .values({
+          id: randomUUID(),
+          subject: 'Orphan delivery',
+          status: 'open',
+          statusChangedAt: now,
+          ownerId: 'user-1',
+          projectId: 'missing-project',
+        })
+        .execute(),
+    ).rejects.toThrow();
   },
-  down: async ({ expectCollection }) => {
+  down: async ({ connection, expectCollection }) => {
     await expectCollection('crmProjects').not.toExist();
+    const tasks = await expectCollection('crmTasks').toExist();
+    expect(tasks.fields).not.toHaveProperty('projectId');
+    // Existing sales data survives the rollback of the delivery schema.
+    const opportunities = await connection.query
+      .selectFrom('crmOpportunities')
+      .selectAll()
+      .execute();
+    expect(opportunities.length).toBeGreaterThan(0);
+    const remainingTasks = await connection.query
+      .selectFrom('crmTasks')
+      .selectAll()
+      .execute();
+    expect(remainingTasks.length).toBeGreaterThan(0);
   },
 });

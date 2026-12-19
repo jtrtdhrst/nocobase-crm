@@ -137,6 +137,10 @@ jobs:
         run: |
           nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/deploy.json"
           node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/deploy.json","utf8")); if(!r.ok) throw Error("Studio deploy failed"); const d=r.result?.data ?? r.result; console.log(JSON.stringify(d)); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,`\nTest deployment result:\n\n\`\`\`json\n${JSON.stringify(d,null,2)}\n\`\`\`\n`);'
+      - name: Verify the deployed CRM route
+        run: |
+          curl --fail --silent --show-error --retry 24 --retry-delay 5 --retry-all-errors --max-time 20 "$TEST_URL" --output "$RUNNER_TEMP/opportunities.html"
+          node -e 'const html=require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/opportunities.html","utf8"); if(!html.includes("NocoBase")) throw Error("CRM opportunities route did not return the NocoBase application"); console.log(`CRM opportunities route returned ${html.length} bytes`);'
       - name: Verify Test runtime and new deployment
         run: |
           for attempt in $(seq 1 36); do
@@ -179,10 +183,6 @@ jobs:
             fi
             sleep 5
           done
-      - name: Verify the deployed CRM route
-        run: |
-          curl --fail --silent --show-error --retry 24 --retry-delay 5 --retry-all-errors --max-time 20 "$TEST_URL" --output "$RUNNER_TEMP/opportunities.html"
-          node -e 'const html=require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/opportunities.html","utf8"); if(!html.includes("NocoBase")) throw Error("CRM opportunities route did not return the NocoBase application"); console.log(`CRM opportunities route returned ${html.length} bytes`);'
       - name: Report build succeeded
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state succeeded --logs "$LOGS"
       - name: Report build failed to Studio

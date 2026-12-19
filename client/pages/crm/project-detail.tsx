@@ -57,7 +57,7 @@ export default function CrmProjectDetailPage(): ReactElement {
               {t(
                 error === 404 || error === 403
                   ? 'crm.projects.denied'
-                  : 'crm.projects.loadFailed',
+                  : 'crm.projects.detailLoadFailed',
               )}
             </p>
             <Button
@@ -80,7 +80,7 @@ export default function CrmProjectDetailPage(): ReactElement {
       <PageHeader
         eyebrow={t('crm.projects.title')}
         title={project.title}
-        description={t('crm.projects.description')}
+        description={t('crm.projects.detailDescription')}
       />
       <div className='grid gap-4 lg:grid-cols-2'>
         <Card>

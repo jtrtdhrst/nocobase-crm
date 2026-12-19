@@ -170,4 +170,3 @@ export function isShortcutTypingTarget(target: EventTarget | null): boolean {
   if (target instanceof HTMLElement && target.isContentEditable) return true;
   return Boolean(target.closest(OVERLAY_SELECTOR));
 }
-

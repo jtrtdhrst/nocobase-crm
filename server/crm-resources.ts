@@ -122,7 +122,21 @@ const opportunityPickerData = defineDatabasePermission((p) =>
 const taskPickerData = defineDatabasePermission((p) =>
   p
     .collection('crmTasks')
-    .read(['id', 'subject', 'status', 'companyId', 'opportunityId', 'leadId']),
+    .read([
+      'id',
+      'subject',
+      'status',
+      'companyId',
+      'opportunityId',
+      'leadId',
+      'projectId',
+    ]),
+);
+
+const projectPickerData = defineDatabasePermission((p) =>
+  p
+    .collection('crmProjects')
+    .read(['id', 'title', 'status', 'sourceOpportunityId']),
 );
 
 const leadFields = [
@@ -262,6 +276,61 @@ const opportunityData = defineDatabasePermission((p) =>
     .delete(),
 );
 
+/**
+ * Delivery projects. A project is created only from a won opportunity by the
+ * application's own action, so the create grant is what that action binds; the
+ * `/crmProjects/create` route is refused to keep the opportunity the only
+ * source.
+ */
+const projectFields = [
+  'id',
+  'title',
+  'description',
+  'sourceOpportunityId',
+  'companyId',
+  'contactId',
+  'ownerId',
+  'status',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const projectData = defineDatabasePermission((p) =>
+  p
+    .collection('crmProjects')
+    .read(projectFields)
+    .create([
+      'id',
+      'title',
+      'description',
+      'sourceOpportunityId',
+      'companyId',
+      'contactId',
+      'ownerId',
+      'status',
+      'createdAt',
+      'updatedAt',
+    ])
+    .update(['title', 'description', 'status']),
+);
+
+/** What a project action may read from the opportunity it was created from. */
+const projectOpportunitySourceData = defineDatabasePermission((p) =>
+  p
+    .collection('crmOpportunities')
+    .read([
+      'id',
+      'companyId',
+      'contactId',
+      'title',
+      'amountCents',
+      'currency',
+      'stage',
+      'statusChangedAt',
+      'ownerId',
+    ]),
+);
+
 const taskData = defineDatabasePermission((p) =>
   p
     .collection('crmTasks')
@@ -277,6 +346,7 @@ const taskData = defineDatabasePermission((p) =>
       'opportunityId',
       'contactId',
       'leadId',
+      'projectId',
     ])
     .create([
       // The application-owned activity route derives these internal values;
@@ -292,6 +362,7 @@ const taskData = defineDatabasePermission((p) =>
       'opportunityId',
       'contactId',
       'leadId',
+      'projectId',
     ])
     .update(['subject', 'description', 'dueAt', 'status'])
     .delete(),
@@ -657,6 +728,33 @@ export const opportunityResource = defineCompositeResource(
       ),
 );
 
+export const projectResource = defineCompositeResource(
+  'crm.projects',
+  (resource) =>
+    resource
+      .title('Projects')
+      .action('view', (action) =>
+        action
+          .title('View')
+          .grant('projects', projectData)
+          .grant('opportunities', projectOpportunitySourceData)
+          .grant('companies', companyPickerData)
+          .grant('contacts', contactPickerData)
+          .grant('tasks', taskPickerData),
+      )
+      .action('create', (action) =>
+        action
+          .title('Create')
+          .grant('projects', projectData)
+          .grant('opportunities', projectOpportunitySourceData)
+          .grant('companies', companyPickerData)
+          .grant('contacts', contactPickerData),
+      )
+      .action('edit', (action) =>
+        action.title('Edit').grant('projects', projectData),
+      ),
+);
+
 export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
   resource
     .title('Tasks')
@@ -667,7 +765,8 @@ export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
         .grant('tasks', taskData)
         .grant('companies', companyPickerData)
         .grant('contacts', contactPickerData)
-        .grant('opportunities', opportunityPickerData),
+        .grant('opportunities', opportunityPickerData)
+        .grant('projects', projectPickerData),
     )
     .action('edit', (action) => action.title('Edit').grant('tasks', taskData))
     .action('trackTime', (action) =>
@@ -905,76 +1004,6 @@ export const clientRelationshipResource = defineCompositeResource(
       )
       .action('delete', (action) =>
         action.title('Delete').grant('clientRelationships', relationshipData),
-      ),
-);
-
-const projectFields = [
-  'id',
-  'title',
-  'description',
-  'sourceOpportunityId',
-  'companyId',
-  'contactId',
-  'ownerId',
-  'status',
-  'createdAt',
-  'updatedAt',
-] as const;
-
-const projectData = defineDatabasePermission((p) =>
-  p
-    .collection('crmProjects')
-    .read(projectFields)
-    .create([
-      'id',
-      'title',
-      'description',
-      'sourceOpportunityId',
-      'companyId',
-      'contactId',
-      'ownerId',
-      'status',
-      'createdAt',
-      'updatedAt',
-    ]),
-);
-
-// Reading the source opportunity is part of creating and opening its project;
-// the won stage itself is checked by the route, never by the browser.
-const projectOpportunityData = defineDatabasePermission((p) =>
-  p
-    .collection('crmOpportunities')
-    .read([
-      'id',
-      'companyId',
-      'contactId',
-      'title',
-      'stage',
-      'statusChangedAt',
-      'ownerId',
-    ]),
-);
-
-export const projectResource = defineCompositeResource(
-  'crm.projects',
-  (resource) =>
-    resource
-      .title('Projects')
-      .action('view', (action) =>
-        action
-          .title('View')
-          .grant('projects', projectData)
-          .grant('opportunities', projectOpportunityData)
-          .grant('companies', companyPickerData)
-          .grant('contacts', contactPickerData),
-      )
-      .action('create', (action) =>
-        action
-          .title('Create')
-          .grant('projects', projectData)
-          .grant('opportunities', projectOpportunityData)
-          .grant('companies', companyPickerData)
-          .grant('contacts', contactPickerData),
       ),
 );
 

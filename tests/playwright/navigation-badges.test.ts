@@ -40,6 +40,11 @@ test('keeps a long label clear of the count and the expand button', async ({
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(fixture);
+  // The fixture is compiled by Vite on first visit; a cold dev server can take
+  // longer than the default expect timeout.
+  await expect(page.locator('[data-sidebar="menu-item"]').first()).toBeVisible({
+    timeout: 60_000,
+  });
   await expect(
     page.getByRole('link', { name: /· 99\+|· 120/ }).first(),
   ).toBeVisible();
