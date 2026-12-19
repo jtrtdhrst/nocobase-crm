@@ -181,3 +181,45 @@ jobs:
       - name: Report build failed to Studio
         if: ${{ failure() && steps.install-studio.outcome == 'success' }}
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --state failed --logs "$LOGS"
+
+  mark-production:
+    name: Mark release as production
+    needs: deploy
+    if: ${{ github.event_name == 'push' && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install and authenticate nb-studio (unscoped key)
+        id: install-studio
+        env:
+          NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_MARK_PRODUCTION_KEY }}
+          NB_STUDIO_URL: ${{ env.NB_STUDIO_URL }}
+        run: |
+          test -n "$NB_STUDIO_API_KEY"
+          NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
+          eval "$NB_STUDIO_CLI_ENV"
+          mkdir -p "$RUNNER_TEMP/nb-studio"
+          curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
+          echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
+          printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
+      - name: Discover release ID
+        id: discover
+        run: |
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          nb-studio release versions --project 402450693488640 --q "$SHORT_SHA" --json > "$RUNNER_TEMP/versions.json"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const r = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/versions.json', 'utf8'));
+          if (!r.ok) throw new Error('release versions failed');
+          const items = r.result?.data ?? [];
+          if (!items.length) throw new Error('No release found for SHA');
+          const release = items.find(x => x.sha === process.env.GITHUB_SHA) || items[0];
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `release_id=${release.id}\n`);
+          console.log(`Discovered release ${release.id} (${release.sha})`);
+          NODE
+      - name: Mark release as production
+        run: |
+          nb-studio release mark-production \
+            --project 402450693488640 \
+            --release "${{ steps.discover.outputs.release_id }}" \
+            --note "auto, sha ${GITHUB_SHA}, Coolify deployment main" \
+            --json
