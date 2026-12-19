@@ -536,7 +536,7 @@ function OpportunityNavigationPopover({
   readonly label: string;
   readonly name: string;
   readonly selectedKey: string | undefined;
-  readonly tooltip?: { children: string; role: string; sideOffset: number };
+  readonly tooltip?: { children: ReactNode; role: string; sideOffset: number };
   readonly onNavigate: () => void;
 }): ReactElement {
   const { t } = useTranslation();
