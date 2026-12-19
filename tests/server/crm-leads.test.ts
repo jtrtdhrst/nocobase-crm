@@ -274,6 +274,18 @@ test('creates and edits leads, links tasks, converts once, and enforces access',
     existingTaskId,
   );
 
+  // A lead reaches an opportunity only after qualification.
+  const unqualifiedConversion = await admin.fetch(
+    `/crmLeads/${leadId}/convert`,
+    { method: 'POST', headers: headers() },
+  );
+  expect(unqualifiedConversion.status).toBe(400);
+  const qualifiedLead = await admin.fetch(
+    `/crmLeads/${leadId}/update`,
+    json({ prospectStatus: 'qualified' }),
+  );
+  expect(qualifiedLead.status).toBe(200);
+
   const convertKey = idempotencyKey();
   const convertedResponse = await admin.fetch(`/crmLeads/${leadId}/convert`, {
     method: 'POST',

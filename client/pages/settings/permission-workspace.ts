@@ -47,6 +47,26 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
     },
     {
       type: 'composite',
+      id: 'crm.projects',
+      actions: ['view', 'create', 'edit'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.projects.view' },
+        create: { key: 'crm.permissions.projects.create' },
+        edit: { key: 'crm.permissions.projects.edit' },
+      },
+      scopeTitles: {
+        crmProjects: { key: 'crm.projects.title' },
+        crmOpportunities: { key: 'crm.opportunities.title' },
+        crmCompanies: { key: 'crm.companies.title' },
+        crmContacts: { key: 'crm.contacts.title' },
+        crmTasks: { key: 'crm.tasks.title' },
+      },
+      hiddenActionScopes: {
+        create: ['projects'],
+      },
+    },
+    {
+      type: 'composite',
       id: 'crm.leads',
       actions: [
         'view',
@@ -95,6 +115,8 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
         crmCompanies: { key: 'crm.companies.title' },
         crmContacts: { key: 'crm.contacts.title' },
         crmOpportunities: { key: 'crm.opportunities.title' },
+        crmProjects: { key: 'crm.projects.title' },
+        crmTaskTimeEntries: { key: 'crm.tasks.timeEntries' },
       },
       hiddenActionScopes: {
         create: ['tasks'],
@@ -218,7 +240,11 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
     },
     crmTasks: {
       primary: ['crm.tasks'],
-      related: ['crm.companies', 'crm.opportunities'],
+      related: ['crm.companies', 'crm.opportunities', 'crm.projects'],
+    },
+    crmProjects: {
+      primary: ['crm.projects'],
+      related: ['crm.opportunities', 'crm.tasks'],
     },
   },
 };

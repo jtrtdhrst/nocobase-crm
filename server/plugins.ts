@@ -27,6 +27,7 @@ import notificationWebPush from '@nocobase/app-plugin-notification-web-push/serv
 import tableViews from '@nocobase/app-plugin-table-views/server';
 import verification from '@nocobase/app-plugin-verification/server';
 import aiDataPrivacyGuard from '@nocobase/app-plugin-ai-data-privacy-guard/server';
+import googleCalendarSync from '@nocobase/app-plugin-google-calendar-sync/server';
 
 const serverPlugins: AppServerPlugins = defineServerPlugins([
   concurrency,
@@ -54,6 +55,7 @@ const serverPlugins: AppServerPlugins = defineServerPlugins([
   tableViews,
   verification,
   aiDataPrivacyGuard,
+  googleCalendarSync,
 ]);
 
 export default serverPlugins;
