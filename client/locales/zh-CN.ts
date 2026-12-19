@@ -442,6 +442,7 @@ const zhCN: AppResource = {
         create: '创建任务并选择关联公司和商机。',
         edit: '编辑任务信息并在状态间移动任务。',
         delete: '删除所选范围内的任务。',
+        trackTime: '为所选范围内的任务记录时间。',
       },
       customers: {
         view: '查看公司或联系人档案及其关系时间线。',

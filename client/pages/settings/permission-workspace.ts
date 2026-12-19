@@ -103,12 +103,13 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
     {
       type: 'composite',
       id: 'crm.tasks',
-      actions: ['view', 'create', 'edit', 'delete'],
+      actions: ['view', 'create', 'edit', 'delete', 'trackTime'],
       actionDescriptions: {
         view: { key: 'crm.permissions.tasks.view' },
         create: { key: 'crm.permissions.tasks.create' },
         edit: { key: 'crm.permissions.tasks.edit' },
         delete: { key: 'crm.permissions.tasks.delete' },
+        trackTime: { key: 'crm.permissions.tasks.trackTime' },
       },
       scopeTitles: {
         crmTasks: { key: 'crm.tasks.title' },
@@ -120,6 +121,7 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
       },
       hiddenActionScopes: {
         create: ['tasks'],
+        trackTime: ['timeEntries'],
       },
     },
     {

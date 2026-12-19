@@ -449,6 +449,7 @@ const enUS = {
         create: 'Create tasks and choose related companies and opportunities.',
         edit: 'Edit task details and move tasks between statuses.',
         delete: 'Delete tasks within the selected scope.',
+        trackTime: 'Record time entries for tasks within the selected scope.',
       },
       customers: {
         view: 'Read a company or person profile and its relationship timeline.',
