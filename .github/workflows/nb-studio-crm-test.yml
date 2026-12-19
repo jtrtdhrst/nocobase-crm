@@ -42,13 +42,16 @@ jobs:
         run: pnpm typecheck
       - name: Unit and integration tests
         run: pnpm test
-      # The required PR check includes the company/contact browser flow. It
-      # starts its own disposable application on a fresh SQLite database, so
-      # no shared environment or previous run's data is involved.
+      # The required PR check includes the company/contact browser flow and
+      # the Opportunity activity indicator. Each starts its own disposable
+      # application on a fresh SQLite database, so neither depends on a shared
+      # environment or a previous run's data.
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
       - name: CRM company and contact E2E
         run: pnpm test:e2e:app tests/playwright/crm-company-contact-model.test.ts
+      - name: Opportunity activity E2E
+        run: pnpm test:e2e:app tests/playwright/crm-opportunity-activity-indicator.test.ts
       - name: Build deployment archive
         run: pnpm build --target linux-x64 --tar
       # Workflow/docs/tests-only commits validate but never deploy an old artifact.

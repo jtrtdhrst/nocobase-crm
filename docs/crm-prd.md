@@ -153,6 +153,36 @@ mirror and extend them.
 contact, or both — never neither. Tasks and activities carry the contact
 without a company for person-only clients.
 
+The Opportunities page shows a Pipedrive-style next-activity health dot on
+every Kanban card and List row, computed by one shared helper in
+`client/pages/crm/opportunity-board-utils.ts`:
+
+- `scheduled` (green): the nearest open activity has a valid `dueAt` later
+  than now;
+- `missing` (yellow): no open activity, or the nearest open activity has no
+  valid due date;
+- `overdue` (red): the nearest open activity's `dueAt` has already passed.
+
+Only open / in-progress activities count; `done`, `completed` and `cancelled`
+never are the next activity. Several activities are ordered by due instant
+(not by raw date string), so a day change, a time zone or DST cannot change
+the pick. `expectedCloseDate` is never used as a stand-in for an activity.
+The dot is a real button carrying `data-activity-health` and opening a
+popover with activity type, subject, local due time and status; a yellow state
+with no activity says so and offers "Add activity" only when the viewer may
+create. Without `crm.tasks/view` the indicator is not rendered and no
+activity details are fetched; a failed read shows an explicit unavailable
+state, never "no activity". Activity type comes from `crmTasks.activityType`
+(`call`, `meeting`, `email`, `follow_up`, `task`) while task status stays a
+separate field. Activity changes refresh the indicator through the
+data-change bus, without a full page reload.
+
+The current stage is shown once per view: the Kanban column header, the
+drawer header next to the title, and the single Stage column in the List.
+Cards keep only the "Advance to ..." next-step action (and drag-and-drop when
+permitted) rather than a stage pill or stage dropdown; the stage change
+history stays as audit.
+
 The opportunity pipeline is a lifecycle (`new → qualified → proposal →
 negotiation → won`, with `lost` reachable from the active stages). The stage
 moves only through `POST /crmOpportunities/:id/fire`; forms and CRUD never

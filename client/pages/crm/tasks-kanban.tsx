@@ -1,9 +1,7 @@
 import { useTranslation } from '@nocobase/i18n/client';
-import { Clock3 } from 'lucide-react';
 import { useState, type DragEvent, type ReactElement } from 'react';
 
 import { Card, CardContent } from '#components/ui/card';
-import { Button } from '#components/ui/button';
 import {
   Select,
   SelectContent,
@@ -29,30 +27,22 @@ export interface TasksKanbanProps {
   readonly rows: readonly CrmTask[];
   readonly loading: boolean;
   readonly companyNames: ReadonlyMap<string, string>;
-  readonly trackedSeconds: ReadonlyMap<string, number>;
   readonly movingId: string | null;
   readonly canMove: boolean;
-  readonly canTrackTime: boolean;
-  readonly formatDuration: (seconds: number) => string;
   readonly onMove: (task: CrmTask, status: string) => void;
   readonly onView: (task: CrmTask) => void;
   readonly onEdit: (task: CrmTask) => void;
-  readonly onTrackTime: (task: CrmTask) => void;
 }
 
 export function TasksKanban({
   rows,
   loading,
   companyNames,
-  trackedSeconds,
   movingId,
   canMove,
-  canTrackTime,
-  formatDuration,
   onMove,
   onView,
   onEdit,
-  onTrackTime,
 }: TasksKanbanProps): ReactElement {
   const { t } = useTranslation();
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -152,26 +142,9 @@ export function TasksKanban({
                     </p>
                     <p>{task.dueAt ? task.dueAt.slice(0, 10) : '—'}</p>
                   </div>
-                  {canTrackTime ? (
-                    <div className='flex flex-wrap items-center justify-between gap-2 border-t pt-2'>
-                      <span
-                        className='inline-flex items-center gap-1.5 text-sm text-muted-foreground'
-                        aria-label={`${t('crm.tasks.trackedTime')}: ${formatDuration(trackedSeconds.get(task.id) ?? 0)}`}
-                      >
-                        <Clock3 className='size-4' aria-hidden='true' />
-                        {formatDuration(trackedSeconds.get(task.id) ?? 0)}
-                      </span>
-                      <Button
-                        type='button'
-                        size='sm'
-                        variant='outline'
-                        onClick={() => onTrackTime(task)}
-                        aria-label={`${t('crm.tasks.addTime')}: ${task.subject}`}
-                      >
-                        {t('crm.tasks.addTime')}
-                      </Button>
-                    </div>
-                  ) : null}
+                  <StatusBadge tone='neutral'>
+                    {t(`crm.tasks.activityTypes.${task.activityType ?? 'task'}`)}
+                  </StatusBadge>
                   <Select
                     value={status}
                     disabled={!canMove || movingId === task.id}

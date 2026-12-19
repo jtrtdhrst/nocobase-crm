@@ -119,9 +119,21 @@ export interface CrmLeadOptions {
   >[];
 }
 
+export const CRM_TASK_ACTIVITY_TYPES = [
+  'call',
+  'meeting',
+  'email',
+  'follow_up',
+  'task',
+] as const;
+
+export type CrmTaskActivityType = (typeof CRM_TASK_ACTIVITY_TYPES)[number];
+
 export interface CrmTask {
   readonly id: string;
   readonly subject: string;
+  /** A known activity type, or any legacy value the API still returns. */
+  readonly activityType?: string;
   readonly description?: string | null;
   readonly dueAt?: string | null;
   readonly status: string;
@@ -175,22 +187,6 @@ export interface CrmProjectView {
   readonly company: Pick<CrmCompany, 'id' | 'name'> | null;
   readonly contact: Pick<CrmContact, 'id' | 'firstName' | 'lastName'> | null;
   readonly tasks: readonly CrmTask[];
-}
-
-export interface CrmTaskTimeEntry {
-  readonly id: string;
-  readonly taskId: string;
-  readonly userId: string;
-  readonly startedAt: string;
-  readonly endedAt: string;
-  readonly durationSeconds: number;
-  readonly note?: string | null;
-  readonly tags?: readonly string[] | null;
-}
-
-export interface CrmTaskTimeTotal {
-  readonly taskId: string;
-  readonly totalSeconds: number;
 }
 
 export interface CrmLegalCase {
@@ -850,60 +846,6 @@ export async function createCrmLegalCase(
   return id;
 }
 
-/** Returns scoped tracked-time totals for tasks the current user can view. */
-export async function getCrmTaskTimeTotals(
-  api: ApiClient,
-): Promise<CrmTaskTimeTotal[]> {
-  const body = await api.request<unknown>({
-    path: '/crmTasks/timeTotals',
-    method: 'GET',
-  });
-  return unwrapRows<CrmTaskTimeTotal>(body);
-}
-
-export async function getCrmTaskTimeEntries(
-  api: ApiClient,
-  taskId: string,
-): Promise<{ entries: CrmTaskTimeEntry[]; totalSeconds: number }> {
-  const body = await api.request<unknown>({
-    path: `/crmTasks/${encodeURIComponent(taskId)}/timeEntries`,
-    method: 'GET',
-  });
-  const data = (body as { data?: unknown } | null)?.data as
-    { entries?: unknown; totalSeconds?: unknown } | undefined;
-  return {
-    entries: Array.isArray(data?.entries)
-      ? (data.entries as CrmTaskTimeEntry[])
-      : [],
-    totalSeconds:
-      typeof data?.totalSeconds === 'number' ? data.totalSeconds : 0,
-  };
-}
-
-export async function createCrmTaskTimeEntry(
-  api: ApiClient,
-  taskId: string,
-  values: {
-    readonly startedAt: string;
-    readonly endedAt: string;
-    readonly note?: string;
-    readonly tags?: readonly string[];
-  },
-  idempotencyKey: string,
-  signal: AbortSignal,
-): Promise<unknown> {
-  return api.request({
-    path: `/crmTasks/${encodeURIComponent(taskId)}/timeEntries`,
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Idempotency-Key': idempotencyKey,
-    },
-    body: JSON.stringify(values),
-    signal,
-  });
-}
-
 function versionFromFireBody(body: unknown): number | undefined {
   // The fire route answers with the lifecycle view: the new version travels as
   // `version` next to `state` and the record, not as a flat `lifecycleVersion`.
@@ -943,6 +885,17 @@ export async function fireOpportunity(
   return versionFromFireBody(body);
 }
 
+/** Deletes an opportunity through its dedicated, policy-checked CRM endpoint. */
+export async function deleteCrmOpportunity(
+  api: ApiClient,
+  id: string,
+): Promise<void> {
+  await api.request({
+    path: `/crmOpportunities/${encodeURIComponent(id)}/delete`,
+    method: 'POST',
+  });
+}
+
 /** The one manual transition that moves each non-final pipeline stage forward. */
 export const NEXT_TRANSITION: Readonly<Record<string, string>> = {
   new: 'qualify',
@@ -953,25 +906,20 @@ export const NEXT_TRANSITION: Readonly<Record<string, string>> = {
 
 export const FINAL_STAGES: ReadonlySet<string> = new Set(['won', 'lost']);
 
-/** All opportunity stages in pipeline order, for the kanban columns. */
+/** Active opportunity stages only. Won and Lost are outcomes, never columns. */
 export const OPPORTUNITY_STAGES = [
   'new',
   'qualified',
   'proposal',
   'negotiation',
-  'won',
-  'lost',
 ] as const;
 
-export type OpportunityStage = (typeof OPPORTUNITY_STAGES)[number];
+export const OPPORTUNITY_OUTCOMES = ['won', 'lost'] as const;
 
-const PIPELINE_STAGES: readonly OpportunityStage[] = [
-  'new',
-  'qualified',
-  'proposal',
-  'negotiation',
-  'won',
-];
+export type OpportunityStage =
+  (typeof OPPORTUNITY_STAGES)[number] | (typeof OPPORTUNITY_OUTCOMES)[number];
+
+const PIPELINE_STAGES: readonly OpportunityStage[] = OPPORTUNITY_STAGES;
 
 /** The transition that leaves each pipeline stage toward the next one. */
 const STAGE_TRANSITION: Readonly<Record<string, string>> = {
@@ -995,15 +943,18 @@ export function transitionsForStageMove(
   }
   if (
     FINAL_STAGES.has(from) ||
-    !OPPORTUNITY_STAGES.includes(from as OpportunityStage)
+    !OPPORTUNITY_STAGES.includes(from as (typeof OPPORTUNITY_STAGES)[number])
   ) {
-    return null;
-  }
-  if (!OPPORTUNITY_STAGES.includes(to as OpportunityStage)) {
     return null;
   }
   if (to === 'lost') {
     return ['lose'];
+  }
+  if (to === 'won') {
+    return from === 'negotiation' ? ['win'] : null;
+  }
+  if (!OPPORTUNITY_STAGES.includes(to as (typeof OPPORTUNITY_STAGES)[number])) {
+    return null;
   }
   const fromIndex = PIPELINE_STAGES.indexOf(from as OpportunityStage);
   const toIndex = PIPELINE_STAGES.indexOf(to as OpportunityStage);

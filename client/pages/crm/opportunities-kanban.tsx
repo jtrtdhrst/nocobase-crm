@@ -2,30 +2,26 @@ import { useTranslation } from '@nocobase/i18n/client';
 import { CalendarDays, Clock3, GripVertical, Inbox } from 'lucide-react';
 import { useState, type DragEvent, type ReactElement } from 'react';
 import { RowActions } from '#components/row-actions';
-import { StatusBadge } from '#components/status-badge';
 import { statusToneClasses } from '#components/status-tone';
 import { Button } from '#components/ui/button';
 import { Card, CardContent } from '#components/ui/card';
 import { Empty, EmptyMedia, EmptyTitle } from '#components/ui/empty';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#components/ui/select';
 import { Skeleton } from '#components/ui/skeleton';
 import {
   FINAL_STAGES,
   OPPORTUNITY_STAGES,
   parseDateOnly,
-  transitionsForStageMove,
   type CrmOpportunity,
+  type CrmTask,
 } from './model.js';
+import {
+  OpportunityActivityIndicator,
+  type ActivityAccess,
+} from './opportunity-activity-indicator.js';
 import {
   closeDateState,
   formatMoney,
-  sortOpportunitiesByCloseDate,
+  sortOpportunitiesByActivity,
   stageCurrencyTotals,
 } from './opportunity-board-utils.js';
 import { opportunityStageVisual } from './opportunity-stage.js';
@@ -35,7 +31,16 @@ export interface OpportunitiesKanbanProps {
   readonly loading: boolean;
   readonly companyNames: ReadonlyMap<string, string>;
   readonly movingId: string | null;
+  readonly tasksByOpportunity: ReadonlyMap<string, readonly CrmTask[]>;
+  readonly activityAccess: ActivityAccess;
+  readonly canCreateActivity: boolean;
+  readonly canMarkWon: boolean;
+  readonly canMarkLost: boolean;
+  readonly canDelete: boolean;
   readonly onMove: (opportunity: CrmOpportunity, targetStage: string) => void;
+  readonly onWin: (opportunity: CrmOpportunity) => void;
+  readonly onLose: (opportunity: CrmOpportunity) => void;
+  readonly onDelete: (opportunity: CrmOpportunity) => void;
   readonly onView: (opportunity: CrmOpportunity) => void;
 }
 
@@ -53,7 +58,16 @@ export function OpportunitiesKanban({
   loading,
   companyNames,
   movingId,
+  tasksByOpportunity,
+  activityAccess,
+  canCreateActivity,
+  canMarkWon,
+  canMarkLost,
+  canDelete,
   onMove,
+  onWin,
+  onLose,
+  onDelete,
   onView,
 }: OpportunitiesKanbanProps): ReactElement {
   const { t, i18n } = useTranslation();
@@ -83,8 +97,9 @@ export function OpportunitiesKanban({
       data-testid='opportunities-kanban'
     >
       {OPPORTUNITY_STAGES.map((stage) => {
-        const cards = sortOpportunitiesByCloseDate(
+        const cards = sortOpportunitiesByActivity(
           rows.filter((row) => row.stage === stage),
+          tasksByOpportunity,
         );
         const totals = stageCurrencyTotals(cards, i18n.language);
         const isOver = overStage === stage && draggedId !== null;
@@ -156,6 +171,7 @@ export function OpportunitiesKanban({
                 const dateState = closeDateState(opportunity);
                 const isOverdue = dateState === 'overdue';
                 const isToday = dateState === 'today';
+                const activities = tasksByOpportunity.get(opportunity.id) ?? [];
                 const dateLabel = dueDate
                   ? new Intl.DateTimeFormat(i18n.language, {
                       dateStyle: 'medium',
@@ -180,7 +196,7 @@ export function OpportunitiesKanban({
                       aria-hidden='true'
                     />
                     <CardContent className='space-y-3 p-3.5'>
-                      <div className='flex items-start gap-2'>
+                      <div className='flex min-w-0 items-start gap-2'>
                         <Button
                           type='button'
                           variant='ghost'
@@ -190,40 +206,63 @@ export function OpportunitiesKanban({
                         >
                           {opportunity.title}
                         </Button>
-                        <GripVertical
-                          className='mt-0.5 size-4 shrink-0 text-muted-foreground/35'
-                          aria-hidden='true'
+                        <OpportunityActivityIndicator
+                          activities={activities}
+                          access={activityAccess}
+                          canCreate={canCreateActivity}
+                          onAddActivity={() => onView(opportunity)}
                         />
-                        <RowActions
-                          label={t('crm.actionsFor', {
-                            subject: opportunity.title,
-                          })}
-                          actions={[
-                            {
-                              key: 'view',
-                              label: t('crm.view'),
-                              onClick: () => onView(opportunity),
-                            },
-                            targetStage
-                              ? {
-                                  key: 'advance',
-                                  label: t('crm.opportunities.advanceTo', {
-                                    stage: t(`crm.stage.${targetStage}`),
-                                  }),
-                                  onClick: () =>
-                                    onMove(opportunity, targetStage),
-                                }
-                              : null,
-                            !FINAL_STAGES.has(stage)
-                              ? {
-                                  key: 'lose',
-                                  label: t('crm.opportunities.lose'),
-                                  destructive: true,
-                                  onClick: () => onMove(opportunity, 'lost'),
-                                }
-                              : null,
-                          ]}
-                        />
+                        <div className='flex shrink-0 items-center gap-1'>
+                          <RowActions
+                            label={t('crm.actionsFor', {
+                              subject: opportunity.title,
+                            })}
+                            actions={[
+                              {
+                                key: 'view',
+                                label: t('crm.view'),
+                                onClick: () => onView(opportunity),
+                              },
+                              targetStage
+                                ? {
+                                    key: 'advance',
+                                    label: t('crm.opportunities.advanceTo', {
+                                      stage: t(`crm.stage.${targetStage}`),
+                                    }),
+                                    onClick: () =>
+                                      onMove(opportunity, targetStage),
+                                  }
+                                : null,
+                              canMarkWon && stage === 'negotiation'
+                                ? {
+                                    key: 'win',
+                                    label: t('crm.opportunities.markWon'),
+                                    onClick: () => onWin(opportunity),
+                                  }
+                                : null,
+                              canMarkLost
+                                ? {
+                                    key: 'lose',
+                                    label: t('crm.opportunities.lose'),
+                                    destructive: true,
+                                    onClick: () => onLose(opportunity),
+                                  }
+                                : null,
+                              canDelete
+                                ? {
+                                    key: 'delete',
+                                    label: t('crm.opportunities.delete'),
+                                    destructive: true,
+                                    onClick: () => onDelete(opportunity),
+                                  }
+                                : null,
+                            ]}
+                          />
+                          <GripVertical
+                            className='mt-0.5 size-4 shrink-0 text-muted-foreground/35'
+                            aria-hidden='true'
+                          />
+                        </div>
                       </div>
                       <p
                         className='truncate text-xs text-muted-foreground'
@@ -273,48 +312,6 @@ export function OpportunitiesKanban({
                             {dateLabel}
                           </span>
                         ) : null}
-                      </div>
-                      <div className='flex items-center justify-between gap-2 border-t border-border/70 pt-2.5'>
-                        <StatusBadge tone={visual.tone}>
-                          {t(`crm.stage.${stage}`)}
-                        </StatusBadge>
-                        <Select
-                          value={stage}
-                          disabled={movingId === opportunity.id}
-                          onValueChange={(next) => {
-                            if (typeof next === 'string' && next !== stage) {
-                              onMove(opportunity, next);
-                            }
-                          }}
-                        >
-                          <SelectTrigger
-                            aria-label={t('crm.opportunities.stageFor', {
-                              subject: opportunity.title,
-                            })}
-                            className='h-7 w-auto min-w-28 rounded-md border-border/70 bg-muted/40 text-xs shadow-none'
-                            data-testid={`stage-select-${opportunity.id}`}
-                          >
-                            <SelectValue>
-                              {(selected: unknown) =>
-                                typeof selected === 'string'
-                                  ? t(`crm.stage.${selected}`)
-                                  : ''
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {/* Only the moves the lifecycle allows: no backward step, no way out of won or lost. */}
-                            {OPPORTUNITY_STAGES.filter(
-                              (option) =>
-                                option === stage ||
-                                transitionsForStageMove(stage, option) !== null,
-                            ).map((option) => (
-                              <SelectItem key={option} value={option}>
-                                {t(`crm.stage.${option}`)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
                       </div>
                     </CardContent>
                   </Card>

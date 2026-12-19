@@ -510,3 +510,82 @@ test('hides and rejects progression without its permission and shows an empty cl
 async function newBrowserContext(browser: Browser) {
   return browser.newContext({ locale: 'en-US' });
 }
+
+
+test('uses outcome filters instead of Won/Lost columns and exposes deal activity/actions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page, adminCredentials);
+
+  const wonTitle = `Won deal ${randomUUID().slice(0, 8)}`;
+  const lostTitle = `Lost deal ${randomUUID().slice(0, 8)}`;
+  const deleteTitle = `Delete deal ${randomUUID().slice(0, 8)}`;
+  const taskTitle = `Follow up ${randomUUID().slice(0, 8)}`;
+
+  const wonDeal = await createOpportunity(page, wonTitle);
+  const lostDeal = await createOpportunity(page, lostTitle);
+  const deleteDeal = await createOpportunity(page, deleteTitle);
+  const taskDeal = await createOpportunity(page, taskTitle);
+
+  // Drive the real lifecycle to Negotiation; the UI then performs the Win transition.
+  for (const [index, transition] of ['qualify', 'propose', 'negotiate'].entries()) {
+    const response = await page.context().request.post(
+      apiPath(`/crmOpportunities/${wonDeal.id}/fire`),
+      {
+        headers: writeHeaders(),
+        data: { transition, expectVersion: index },
+      },
+    );
+    expect(response.status()).toBe(200);
+  }
+
+  const activityResponse = await page.context().request.post(
+    apiPath(`/crmOpportunities/${taskDeal.id}/activities`),
+    {
+      headers: writeHeaders(),
+      data: {
+        subject: 'Send pricing follow-up',
+        dueAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      },
+    },
+  );
+  expect(activityResponse.status()).toBe(200);
+
+  await page.goto(appPath('/crm/opportunities'));
+  const board = page.getByTestId('opportunities-kanban');
+  await expect(board).toBeVisible();
+  for (const stage of ['New', 'Qualified', 'Proposal', 'Negotiation']) {
+    await expect(page.getByRole('region', { name: stage })).toBeVisible();
+  }
+  await expect(page.getByRole('region', { name: 'Won' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Lost' })).toHaveCount(0);
+
+  const taskCard = page.locator(`[data-opportunity-id="${taskDeal.id}"]`);
+  await expect(taskCard.getByText('Send pricing follow-up')).toBeVisible();
+  await expect(taskCard).toContainText('Upcoming');
+
+  const wonCard = page.locator(`[data-opportunity-id="${wonDeal.id}"]`);
+  await wonCard.getByRole('button', { name: `Actions for ${wonTitle}` }).click();
+  await page.getByRole('menuitem', { name: 'Mark as won' }).click();
+  await expect(wonCard).toHaveCount(0);
+  await page.getByRole('button', { name: /Won/ }).click();
+  await expect(page.getByRole('link', { name: wonTitle, exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: /Open/ }).click();
+  const lostCard = page.locator(`[data-opportunity-id="${lostDeal.id}"]`);
+  await lostCard.getByRole('button', { name: `Actions for ${lostTitle}` }).click();
+  await page.getByRole('menuitem', { name: 'Mark as lost' }).click();
+  await expect(lostCard).toHaveCount(0);
+  await page.getByRole('button', { name: /Lost/ }).click();
+  await expect(page.getByRole('link', { name: lostTitle, exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: /Open/ }).click();
+  const deleteCard = page.locator(`[data-opportunity-id="${deleteDeal.id}"]`);
+  await deleteCard.getByRole('button', { name: `Actions for ${deleteTitle}` }).click();
+  await page.getByRole('menuitem', { name: 'Delete opportunity' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog.getByText(deleteTitle)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Delete opportunity' }).click();
+  await expect(deleteCard).toHaveCount(0);
+});

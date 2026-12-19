@@ -165,6 +165,7 @@ const opportunityEditFields = [
 const taskFields = [
   'id',
   'subject',
+  'activityType',
   'description',
   'dueAt',
   'status',
@@ -179,7 +180,7 @@ const taskFields = [
   'timeEstimateMinutes',
   'assigneeId',
 ];
-const taskEditFields = ['subject', 'description', 'dueAt', 'status'];
+const taskEditFields = ['subject', 'activityType', 'description', 'dueAt', 'status'];
 const leadFields = [
   'id',
   'title',
@@ -242,6 +243,7 @@ const PARTY_ROLES = ['client', 'other_party', 'representative'] as const;
 const taskPickerFields = [
   'id',
   'subject',
+  'activityType',
   'status',
   'companyId',
   'opportunityId',
@@ -307,7 +309,6 @@ const taskTimeEntryRecordSchema = z.object({
   note: z.string().optional(),
   tags: z.array(z.string()).optional(),
 });
-
 // Registry list fields are JSON arrays of normalized strings: PKD codes and
 // full activity-address lines. Bounded so a client cannot store an unbounded
 // document in the company record.
@@ -509,6 +510,7 @@ const leadOptionsQuerySchema = z.object({
 });
 const taskCreateSchema = z.strictObject({
   subject: z.string().min(1).max(255),
+  activityType: z.enum(['call', 'meeting', 'email', 'follow_up', 'task']).default('task'),
   description: z.string().max(5000).optional(),
   dueAt: z.string().datetime().optional(),
   companyId: z.string().min(1).max(64).optional(),
@@ -4199,6 +4201,71 @@ export default defineApiRoutes(async (app: Application) => {
           reason: 'LEGAL_DEADLINE_NOT_FOUND',
           domain: 'crm',
           message: 'Legal deadline not found.',
+        });
+      }
+      return c.json({ data: { deleted: true } });
+    },
+  );
+
+  router.post(
+    '/crmOpportunities/:id/delete',
+    info('crmDeleteOpportunity', 'Delete a sales opportunity'),
+    apiValidator('param', z.object({ id: z.string().min(1).max(64) })),
+    async (c) => {
+      const { id } = c.req.valid('param');
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.opportunities',
+        'delete',
+        ['crmOpportunities'],
+      );
+      const deleted = await database.transaction(async (tx) => {
+        const [tasks, matters, leads] = await Promise.all([
+          tx.repository('crmTasks').findMany({
+            filter: { opportunityId: id }, limit: 1,
+          }),
+          tx.repository('crmMatters').findMany({
+            filter: { opportunityId: id }, limit: 1,
+          }),
+          tx.repository('crmLeads').findMany({
+            filter: { convertedOpportunityId: id }, limit: 1,
+          }),
+        ]);
+        if (tasks.length || matters.length || leads.length) {
+          throw new ApiError({
+            status: 'FAILED_PRECONDITION',
+            reason: 'OPPORTUNITY_HAS_DEPENDENTS',
+            domain: 'crm',
+            message:
+              'This opportunity still has linked tasks, legal matters or a source lead. Reassign or unlink them before deleting the opportunity.',
+          });
+        }
+        // Client-relationship rows belong to the opportunity; remove those links,
+        // never the underlying company or contact records.
+        const relationships = await tx
+          .repository('crmClientRelationships')
+          .findMany({ filter: { opportunityId: id }, limit: 100 });
+        for (const relationship of relationships) {
+          await tx.repository('crmClientRelationships').deleteOne({
+            filter: {
+              id: databaseString(
+                relationship.id,
+                'crmClientRelationships.id',
+              ),
+            },
+          });
+        }
+        return tx
+          .repository('crmOpportunities')
+          .withPolicy(policies.crmOpportunities)
+          .deleteOne({ filter: { id } });
+      });
+      if (!deleted) {
+        throw new ApiError({
+          status: 'NOT_FOUND',
+          reason: 'OPPORTUNITY_NOT_FOUND',
+          domain: 'crm',
+          message: 'Opportunity not found.',
         });
       }
       return c.json({ data: { deleted: true } });

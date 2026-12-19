@@ -10,7 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 
 import {
   Collapsible,
@@ -394,6 +394,29 @@ function NavigationItem({
       />
     );
 
+  if (item.route.name === 'crmOpportunities' && !inPopover)
+    return (
+      <SidebarMenuItem>
+        <OpportunityNavigationPopover
+          item={item}
+          label={label}
+          name={counted ?? label}
+          selectedKey={selectedKey}
+          digit={digit}
+          tooltip={
+            tooltip && counted ? { ...tooltip, children: counted } : tooltip
+          }
+          onNavigate={navigate}
+        />
+        {badge.count > 0 && (
+          <EntryBadge
+            {...badge}
+            dot={state === 'collapsed' && !isMobile}
+          />
+        )}
+      </SidebarMenuItem>
+    );
+
   if (children.length > 0 && state === 'collapsed' && !isMobile && !inPopover)
     return (
       <SidebarMenuItem>
@@ -495,6 +518,168 @@ function NavigationItem({
         </SidebarMenuSub>
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+
+/**
+ * Opportunities exposes List and Kanban as a contextual second-level menu.
+ * The selected view lives in the URL, so direct links, reloads and history
+ * navigation retain the same presentation.
+ */
+function OpportunityNavigationPopover({
+  item,
+  label,
+  name,
+  selectedKey,
+  digit,
+  tooltip,
+  onNavigate,
+}: {
+  readonly item: RouteNavigationItem;
+  readonly label: string;
+  readonly name: string;
+  readonly selectedKey: string | undefined;
+  /** The numeric shortcut of the entry, shown at the row's end like every other menu entry. */
+  readonly digit: number | undefined;
+  readonly tooltip?: { children: ReactNode; role: string; sideOffset: number };
+  readonly onNavigate: () => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  const { isMobile } = useSidebar();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const [open, setOpen] = useState(false);
+  const restoringFocusRef = useRef(false);
+  const Icon = item.route.navigation?.icon;
+  const activeView = searchParams.get('view') === 'list' ? 'list' : 'kanban';
+  const close = () => setOpen(false);
+  const viewSearch = (view: 'list' | 'kanban'): string => {
+    const next = new URLSearchParams(searchParams);
+    next.set('view', view);
+    return `?${next.toString()}`;
+  };
+  const pageTo = { pathname: item.route.path, search: location.search };
+
+  const viewLinks = (['list', 'kanban'] as const).map((view) => {
+    const viewLabel = t(
+      view === 'list'
+        ? 'crm.opportunities.viewList'
+        : 'crm.opportunities.viewKanban',
+      { defaultValue: view === 'list' ? 'List' : 'Kanban' },
+    );
+    return (
+      <SidebarMenuItem key={view}>
+        <SidebarMenuButton
+          render={
+            <Link
+              to={{ pathname: item.route.path, search: viewSearch(view) }}
+              onClick={() => {
+                close();
+                onNavigate();
+              }}
+              aria-current={activeView === view ? 'page' : undefined}
+            />
+          }
+          isActive={activeView === view}
+          className={SELECTED}
+        >
+          <span>{viewLabel}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  });
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      {isMobile ? (
+        <>
+          <SidebarMenuButton
+            render={
+              <Link
+                to={pageTo}
+                onClick={onNavigate}
+                aria-keyshortcuts={
+                  digit === undefined ? undefined : String(digit)
+                }
+              />
+            }
+            isActive={routeKey(item.route) === selectedKey}
+            aria-label={name}
+            tooltip={tooltip}
+            className={SELECTED}
+          >
+            {Icon ? <Icon /> : null}
+            <span>{label}</span>
+            <ShortcutKbd digit={digit} className='ml-auto' />
+          </SidebarMenuButton>
+          <SidebarMenuAction
+            render={<PopoverTrigger delay={0} closeDelay={0} />}
+            aria-label={t('crm.opportunities.switchView', {
+              defaultValue: 'Choose opportunity view',
+            })}
+          >
+            <ChevronRight />
+          </SidebarMenuAction>
+        </>
+      ) : (
+        <SidebarMenuButton
+          isActive={routeKey(item.route) === selectedKey}
+          className={`${SELECTED} data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground`}
+          aria-label={name}
+          tooltip={tooltip}
+          render={
+            <PopoverTrigger
+              openOnHover
+              delay={0}
+              closeDelay={0}
+              onClick={(event) => {
+                event.preventBaseUIHandler();
+                close();
+              }}
+              onFocus={(event) => {
+                if (restoringFocusRef.current) {
+                  restoringFocusRef.current = false;
+                  return;
+                }
+                if (event.currentTarget.matches(':focus-visible')) setOpen(true);
+              }}
+              role='link'
+              render={
+                <Link
+                  to={pageTo}
+                  onClick={onNavigate}
+                  aria-current={routeKey(item.route) === selectedKey ? 'page' : undefined}
+                  aria-keyshortcuts={
+                    digit === undefined ? undefined : String(digit)
+                  }
+                />
+              }
+            />
+          }
+        >
+          {Icon ? <Icon /> : null}
+          <span>{label}</span>
+          <ShortcutKbd digit={digit} className='ml-auto' />
+        </SidebarMenuButton>
+      )}
+      <PopoverContent
+        side='right'
+        align='start'
+        sideOffset={8}
+        initialFocus={false}
+        finalFocus={(interaction) => {
+          restoringFocusRef.current = interaction === 'keyboard';
+          return interaction === 'keyboard';
+        }}
+        className='max-h-(--available-height) w-max min-w-40 max-w-sm gap-0.5 overflow-y-auto border border-sidebar-border bg-sidebar p-1.5 text-sidebar-foreground shadow-lg'
+      >
+        <PopoverTitle className='px-2 pt-1 pb-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground'>
+          {label}
+        </PopoverTitle>
+        <SidebarMenu>{viewLinks}</SidebarMenu>
+      </PopoverContent>
+    </Popover>
   );
 }
 
