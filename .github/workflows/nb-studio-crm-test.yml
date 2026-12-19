@@ -42,6 +42,12 @@ jobs:
         run: pnpm typecheck
       - name: Unit and integration tests
         run: pnpm test
+      - name: Install Chromium for the Opportunity activity E2E
+        run: pnpm exec playwright install --with-deps chromium
+      # The script starts a disposable application on a fresh SQLite database,
+      # so the required Opportunity activity E2E never depends on another App.
+      - name: Opportunity activity E2E
+        run: pnpm test:e2e:app tests/playwright/crm-opportunity-activity-indicator.test.ts
       - name: Build deployment archive
         run: pnpm build --target linux-x64 --tar
       # Workflow/docs/tests-only commits validate but never deploy an old artifact.
