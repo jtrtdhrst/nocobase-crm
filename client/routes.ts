@@ -188,6 +188,16 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     ],
   },
   {
+    // One delivery project, opened from a won opportunity in the company
+    // preview. The Projects module navigation belongs to PM-20; this route is
+    // the destination the project action already needs.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/project-detail.js'),
+    name: 'crmProjectDetail',
+    path: '/crm/projects/:projectId',
+  },
+  {
     // The Customer 360 profile of a company or a person. It is a detail page of
     // the Client Identity, so it has no sidebar entry of its own; lists link
     // into it. The CRM endpoints behind it do their own authorization.

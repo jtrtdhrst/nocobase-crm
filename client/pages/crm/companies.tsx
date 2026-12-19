@@ -22,8 +22,15 @@ import {
   updateCrmCompany,
   useCrmRows,
   type CrmCompany,
+  type CrmContact,
 } from './model.js';
 import { useNipLookup, type NipLookupStatus } from './nip-lookup.js';
+import {
+  AddContactDialog,
+  CompanyRelationshipActions,
+  ContactPersonsSection,
+} from './company-relationships.js';
+import { CompanyEmailReviewPanel } from './company-email-review.js';
 import {
   CrmDetailDialog,
   CrmFormDialog,
@@ -72,6 +79,8 @@ export default function CrmCompaniesPage(): ReactElement {
   const api = useApiClient();
   const { rows, loading, error, reload } =
     useCrmRows<CrmCompany>('crmCompanies');
+  const contacts = useCrmRows<CrmContact>('crmContacts');
+  const [contactCompanyId, setContactCompanyId] = useState<string | null>(null);
 
   // Create dialog: one form, one edited-field set and one lookup.
   const [open, setOpen] = useState(false);
@@ -134,7 +143,6 @@ export default function CrmCompaniesPage(): ReactElement {
     setEditForm({
       name: company.name ?? '',
       industry: company.industry ?? '',
-      email: company.email ?? '',
       phone: company.phone ?? '',
       website: company.website ?? '',
       address: company.address ?? '',
@@ -173,11 +181,6 @@ export default function CrmCompaniesPage(): ReactElement {
       accessorKey: 'industry',
       header: t('crm.companies.industry'),
       cell: ({ row }) => row.original.industry || '—',
-    },
-    {
-      accessorKey: 'email',
-      header: t('crm.companies.email'),
-      cell: ({ row }) => row.original.email || '—',
     },
     {
       accessorKey: 'phone',
@@ -315,6 +318,7 @@ export default function CrmCompaniesPage(): ReactElement {
         }
       />
       {error ? <p className='text-sm text-destructive'>{error}</p> : null}
+      <CompanyEmailReviewPanel contacts={contacts.rows} />
       <DataTable columns={columns} data={rows} loading={loading} />
       <CrmFormDialog
         open={open}
@@ -386,13 +390,6 @@ export default function CrmCompaniesPage(): ReactElement {
           name='industry'
           value={form.industry}
           onChange={set('industry')}
-        />
-        <CrmTextField
-          label={t('crm.companies.email')}
-          name='email'
-          type='email'
-          value={form.email}
-          onChange={set('email')}
         />
         <CrmTextField
           label={t('crm.companies.phone')}
@@ -484,7 +481,6 @@ export default function CrmCompaniesPage(): ReactElement {
                   label: t('crm.companies.industry'),
                   value: viewing.industry ?? '',
                 },
-                { label: t('crm.companies.email'), value: viewing.email ?? '' },
                 { label: t('crm.companies.phone'), value: viewing.phone ?? '' },
                 {
                   label: t('crm.companies.website'),
@@ -564,6 +560,32 @@ export default function CrmCompaniesPage(): ReactElement {
               ]
             : []
         }
+      >
+        {viewing ? (
+          <>
+            <ContactPersonsSection
+              companyId={viewing.id}
+              contacts={contacts.rows.filter(
+                (contact) => contact.companyId === viewing.id,
+              )}
+              loading={contacts.loading}
+              error={contacts.error}
+              onAddContact={() => setContactCompanyId(viewing.id)}
+            />
+            <CompanyRelationshipActions
+              companyId={viewing.id}
+              companyName={viewing.name}
+            />
+          </>
+        ) : null}
+      </CrmDetailDialog>
+      <AddContactDialog
+        companyId={contactCompanyId ?? ''}
+        open={contactCompanyId !== null}
+        onOpenChange={(next) => {
+          if (!next) setContactCompanyId(null);
+        }}
+        onCreated={contacts.reload}
       />
       <CrmFormDialog
         open={editing !== null}
@@ -640,13 +662,6 @@ export default function CrmCompaniesPage(): ReactElement {
           name='edit-industry'
           value={editForm.industry}
           onChange={setEdit('industry')}
-        />
-        <CrmTextField
-          label={t('crm.companies.email')}
-          name='edit-email'
-          type='email'
-          value={editForm.email}
-          onChange={setEdit('email')}
         />
         <CrmTextField
           label={t('crm.companies.phone')}

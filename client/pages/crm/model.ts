@@ -7,7 +7,6 @@ export interface CrmCompany {
   readonly industry?: string | null;
   readonly website?: string | null;
   readonly phone?: string | null;
-  readonly email?: string | null;
   readonly address?: string | null;
   readonly nip?: string | null;
   readonly regon?: string | null;

@@ -80,7 +80,6 @@ test('AI agent reads never receive confidential values; humans keep them', async
     body: JSON.stringify({
       name: CANARY_NAME,
       industry: 'Testing',
-      email: CANARY_EMAIL,
       phone: CANARY_PHONE,
     }),
   });
@@ -114,7 +113,7 @@ test('AI agent reads never receive confidential values; humans keep them', async
   });
   expect(humanDetail.status).toBe(200);
   const humanBody = await humanDetail.text();
-  expect(humanBody).toContain(CANARY_EMAIL);
+  expect(humanBody).toContain(CANARY_PHONE);
 
   // Administration API: anonymous denied, plain member denied, admin allowed.
   expect(

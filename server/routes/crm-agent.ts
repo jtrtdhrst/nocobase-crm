@@ -30,9 +30,7 @@ import {
   companyVatMappedFields,
   vatLookupInput,
 } from '../lifecycles/company-vat.js';
-import {
-  aiDataPrivacyGuardServiceToken,
-} from '@nocobase/app-plugin-ai-data-privacy-guard/server/tokens';
+import { aiDataPrivacyGuardServiceToken } from '@nocobase/app-plugin-ai-data-privacy-guard/server/tokens';
 import { crmLifecycleRuntimeToken } from '../providers/crm.js';
 import { isValidPolishNip, normalizeNip } from '../providers/vat-registry.js';
 
@@ -43,7 +41,6 @@ const companyFields = {
   industry: z.string().max(128).optional(),
   website: z.string().max(255).optional(),
   phone: z.string().max(64).optional(),
-  email: z.string().email().max(255).optional(),
   address: z.string().max(500).optional(),
   nip: z.string().trim().max(32).optional(),
   regon: z.string().max(20).optional(),
@@ -64,29 +61,35 @@ const CompanyInput = z
       });
     }
   });
-const CompanyUpdateValues = z.strictObject({
-  name: z.string().trim().min(1).max(255).nullable().optional(),
-  industry: z.string().max(128).nullable().optional(),
-  website: z.string().max(255).nullable().optional(),
-  phone: z.string().max(64).nullable().optional(),
-  email: z.string().email().max(255).nullable().optional(),
-  address: z.string().max(500).nullable().optional(),
-  nip: z.string().trim().max(32).nullable().optional(),
-  regon: z.string().max(20).nullable().optional(),
-  krs: z.string().max(20).nullable().optional(),
-  legalForm: z.string().trim().max(128).nullable().optional(),
-  vatStatus: z.string().max(32).nullable().optional(),
-  workingAddress: z.string().max(500).nullable().optional(),
-  residenceAddress: z.string().max(500).nullable().optional(),
-}).refine((values) => Object.keys(values).length > 0).superRefine((values, context) => {
-  if (typeof values.nip === 'string' && values.nip && !isValidPolishNip(values.nip)) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Enter a valid Polish NIP.',
-      path: ['nip'],
-    });
-  }
-});
+const CompanyUpdateValues = z
+  .strictObject({
+    name: z.string().trim().min(1).max(255).nullable().optional(),
+    industry: z.string().max(128).nullable().optional(),
+    website: z.string().max(255).nullable().optional(),
+    phone: z.string().max(64).nullable().optional(),
+    address: z.string().max(500).nullable().optional(),
+    nip: z.string().trim().max(32).nullable().optional(),
+    regon: z.string().max(20).nullable().optional(),
+    krs: z.string().max(20).nullable().optional(),
+    legalForm: z.string().trim().max(128).nullable().optional(),
+    vatStatus: z.string().max(32).nullable().optional(),
+    workingAddress: z.string().max(500).nullable().optional(),
+    residenceAddress: z.string().max(500).nullable().optional(),
+  })
+  .refine((values) => Object.keys(values).length > 0)
+  .superRefine((values, context) => {
+    if (
+      typeof values.nip === 'string' &&
+      values.nip &&
+      !isValidPolishNip(values.nip)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Enter a valid Polish NIP.',
+        path: ['nip'],
+      });
+    }
+  });
 const ContactCreate = z.strictObject({
   companyId: z.string().min(1).max(64).optional(),
   firstName: z.string().trim().min(1).max(128),
@@ -271,15 +274,15 @@ function companyManualFields(
   const existing = Array.isArray(current.vatLookupManualFields)
     ? current.vatLookupManualFields.filter(
         (field): field is string =>
-          typeof field === 'string' &&
-          companyVatMappedFields().includes(field),
+          typeof field === 'string' && companyVatMappedFields().includes(field),
       )
     : [];
   const fields = new Set(existing);
   for (const field of companyVatMappedFields()) {
     if (
       Object.hasOwn(values, field) &&
-      String((current[field] as string) ?? '') !== String((values[field] as string) ?? '')
+      String((current[field] as string) ?? '') !==
+        String((values[field] as string) ?? '')
     ) {
       fields.add(field);
     }
@@ -526,9 +529,7 @@ export default defineApiRoutes(async (app: Application) => {
             const actor = { id: actorId };
             if (entity.path === 'companies') {
               const nip =
-                typeof data.nip === 'string'
-                  ? normalizeNip(data.nip)
-                  : '';
+                typeof data.nip === 'string' ? normalizeNip(data.nip) : '';
               const manualFields = companyVatMappedFields().filter((field) =>
                 Object.hasOwn(data, field),
               );
@@ -713,7 +714,11 @@ export default defineApiRoutes(async (app: Application) => {
           }
           values = parsed.data;
         }
-        if (Object.keys(values).some((field) => !entity.updateFields.includes(field))) {
+        if (
+          Object.keys(values).some(
+            (field) => !entity.updateFields.includes(field),
+          )
+        ) {
           throw new ApiError({
             status: 'INVALID_ARGUMENT',
             reason: 'CRM_FIELD_NOT_EDITABLE',
@@ -778,7 +783,9 @@ export default defineApiRoutes(async (app: Application) => {
                     : '';
                 normalizedValues.nip = nip || null;
               }
-              const previousNip = normalizeNip(String((current.nip as string) ?? ''));
+              const previousNip = normalizeNip(
+                String((current.nip as string) ?? ''),
+              );
               const nextNip = Object.hasOwn(normalizedValues, 'nip')
                 ? String((normalizedValues.nip as string) ?? '')
                 : previousNip;
@@ -813,18 +820,13 @@ export default defineApiRoutes(async (app: Application) => {
                     },
                   );
                 } else {
-                  await lifecycle.fire(
-                    COMPANY_VAT_LIFECYCLE,
-                    id,
-                    'clearNip',
-                    {
-                      actor: { id: actorId },
-                      manual: false,
-                      input: {},
-                      requestId: c.req.valid('header')['idempotency-key'],
-                      transaction: tx,
-                    },
-                  );
+                  await lifecycle.fire(COMPANY_VAT_LIFECYCLE, id, 'clearNip', {
+                    actor: { id: actorId },
+                    manual: false,
+                    input: {},
+                    requestId: c.req.valid('header')['idempotency-key'],
+                    transaction: tx,
+                  });
                 }
               }
               return { id };

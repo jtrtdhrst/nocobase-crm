@@ -168,6 +168,39 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
     },
     {
       type: 'composite',
+      id: 'crm.projects',
+      actions: ['view', 'create'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.projects.view' },
+        create: { key: 'crm.permissions.projects.create' },
+      },
+      scopeTitles: {
+        crmProjects: { key: 'crm.projects.title' },
+        crmOpportunities: { key: 'crm.opportunities.title' },
+        crmCompanies: { key: 'crm.companies.title' },
+        crmContacts: { key: 'crm.contacts.title' },
+      },
+      hiddenActionScopes: {
+        create: ['projects'],
+      },
+    },
+    {
+      type: 'composite',
+      id: 'crm.companyEmailMigration',
+      actions: ['view', 'resolve'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.companyEmailMigration.view' },
+        resolve: { key: 'crm.permissions.companyEmailMigration.resolve' },
+      },
+      scopeTitles: {
+        crmCompanyEmailMigrationReview: {
+          key: 'crm.companyEmailMigration.title',
+        },
+        crmContacts: { key: 'crm.contacts.title' },
+      },
+    },
+    {
+      type: 'composite',
       id: 'crm.matters',
       actions: ['view', 'create', 'edit', 'delete'],
       actionDescriptions: {

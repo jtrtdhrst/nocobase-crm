@@ -31,6 +31,12 @@ second data layer or orchestrator for client handling.
 
 ### Companies (`crmCompanies`)
 
+A company is an organization and has no email field: an email address belongs
+to a person (`crmContacts.email`). The company list, create/edit form, quick
+preview and Customer 360 never show or accept a company email, and every
+company endpoint rejects an `email` key instead of silently storing it. One
+company can have many contact persons.
+
 Optional Polish business identifiers: `nip` and `krs` (unique), `regon`
 (indexed), and free-text `legalForm`. Identifiers are stored as digits only.
 
@@ -77,7 +83,44 @@ CEIDG/KRS/REGON adapters; the profile does not duplicate the identifiers.
 ### Contacts (`crmContacts`)
 
 `companyId` is optional. A contact without a company is a private person
-client; with one, it is that organization's person.
+client; with one, it is that organization's person. The contact owns its
+`email` and `phone`; changing a company never changes a contact's email.
+The company quick preview and Customer 360 list its people (name, title,
+email, phone) with a link to each profile, an empty state with **Add contact
+person**, and an error state when the contacts read is refused.
+
+### Legacy company email migration
+
+`202612190001_remove_crm_company_email` removes `crmCompanies.email` without
+losing a value:
+
+- A company with exactly one contact whose email is empty hands its address to
+  that contact; an existing contact email is never overwritten.
+- A company with no contact, several contacts, or one contact that already has
+  an email keeps its value in `crmCompanyEmailMigrationReview` (`companyId`,
+  company-name snapshot, `legacyEmail`, `status`, `resolutionContactId`,
+  `resolvedAt`, `resolvedBy`, decision note). The queue is not part of the
+  company model and is reachable only through the administrative
+  `crm.companyEmailMigration` capability, never through regular CRM endpoints.
+- An administrator can assign the address to a chosen person (refused when
+  that person already has a different email) or mark it outdated; the decision
+  trail stays on the row.
+- `down` restores the column and the values that were not resolved by a
+  person. A manual resolution makes the rollback refuse explicitly instead of
+  overwriting contact data.
+
+### Projects (`crmProjects`)
+
+A project is delivery work started from a **won** opportunity, per PM-20.
+`sourceOpportunityId` is unique, so one opportunity has at most one project.
+`POST /api/crmOpportunities/:id/project` re-checks the opportunity's visible
+won stage on the server and returns the existing project on repeat; active or
+lost opportunities answer 400. `GET /api/crmCompanies/:id/wonOpportunities`
+lists the visible won opportunities with any project already created for
+them, so the company preview can offer selection instead of filtering in the
+browser. The company quick preview and Customer 360 share **Create lead** and
+**Create project**; without a won opportunity the project action explains the
+sequence Lead → Opportunity → Won → Project.
 
 ### Client relationships (`crmClientRelationships`)
 
@@ -150,24 +193,30 @@ or editor are left alone. The full specification is
 
 ## Permissions
 
-`crm.clientRelationships` and `crm.matters` are regular composite resources
-granted explicitly per role. Standard writes keep their idempotency keys and
+`crm.clientRelationships`, `crm.matters`, `crm.projects` and
+`crm.companyEmailMigration` are regular composite resources granted explicitly
+per role. The migration review queue is granted only through
+`crm.companyEmailMigration`, never as part of a company permission. Standard writes keep their idempotency keys and
 mutation receipts; duplicate business keys answer `ALREADY_EXISTS` (409) and
 lifecycle violations map to 400/409 as before.
 
 ## Data model summary
 
-| Collection               | Change                                                                  |
-| ------------------------ | ----------------------------------------------------------------------- |
-| `crmCompanies`           | + `nip` (unique), `krs` (indexed), `regon` (indexed), `legalForm`       |
-| `crmContacts`            | `companyId` nullable                                                    |
-| `crmOpportunities`       | `companyId` nullable; company, contact, or both required                |
-| `crmLeads`               | + `intakeSource`, `intakeSummary`, `requestedOutcome`, `prospectStatus` |
-| `crmClientRelationships` | new: lead/opportunity × contact/company with `partyRole`                |
-| `crmMatters`             | new: matter number, status, client and lead/opportunity links           |
+| Collection                       | Change                                                                       |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| `crmCompanies`                   | + `nip` (unique), `krs` (indexed), `regon` (indexed), `legalForm`; − `email` |
+| `crmContacts`                    | `companyId` nullable; keeps `email`/`phone`                                  |
+| `crmCompanyEmailMigrationReview` | new: preserved legacy company emails and their resolution trail              |
+| `crmProjects`                    | new: unique `sourceOpportunityId`, company/contact/owner/status              |
+| `crmOpportunities`               | `companyId` nullable; company, contact, or both required                     |
+| `crmLeads`                       | + `intakeSource`, `intakeSummary`, `requestedOutcome`, `prospectStatus`      |
+| `crmClientRelationships`         | new: lead/opportunity × contact/company with `partyRole`                     |
+| `crmMatters`                     | new: matter number, status, client and lead/opportunity links                |
 
-Migrations: `202612150002_crm_person_and_organization_clients` and
-`202612170001_create_crm_matters` (up/down tested with retained data).
+Migrations: `202612150002_crm_person_and_organization_clients`,
+`202612170001_create_crm_matters`,
+`202612190001_remove_crm_company_email` and
+`202612190002_create_crm_projects` (up/down tested with retained data).
 
 ## Acceptance criteria
 
@@ -181,4 +230,10 @@ Migrations: `202612150002_crm_person_and_organization_clients` and
   and Tasks.
 - The numbered menu opens each section by digit, `9` toggles More, and digits
   typed into a field stay in the field.
+- `crmCompanies.email` is absent from schema, API, types and UI; contact email
+  stays editable and visible by permission.
+- Legacy company emails are transferred or preserved for manual resolution
+  with no silent loss; the review queue is administrative and keeps its trail.
+- The company preview lists its people and starts a lead; a project is
+  possible only from a won opportunity.
 - No regressions in the existing CRM test suites.
