@@ -3,6 +3,7 @@ import {
   BriefcaseBusiness,
   Building2,
   CalendarClock,
+  CalendarDays,
   Contact,
   Home,
   ListTodo,
@@ -243,6 +244,16 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
         presentation: { kind: 'dialog', title: 'crm.tasks.timeOnTask' },
       },
     ],
+  },
+  {
+    // The Planner is a work-planning surface beside the task list: the same
+    // `crmTasks` records, scheduled into private calendar blocks.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/planner/index.js'),
+    name: 'planner',
+    navigation: { title: 'navigation.planner', icon: CalendarDays },
+    path: '/planner',
   },
   {
     // The legal deadline register. Its endpoints enforce the deadline

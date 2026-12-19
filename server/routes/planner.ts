@@ -184,10 +184,19 @@ const taskUpdateSchema = z
     dueAt: z.string().datetime().nullable().optional(),
     status: z.enum(TASK_STATUSES).optional(),
     priority: z.enum(TASK_PRIORITIES).optional(),
-    timeEstimateMinutes: z.number().int().min(1).max(43_200).nullable().optional(),
+    timeEstimateMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(43_200)
+      .nullable()
+      .optional(),
     assigneeId: z.string().min(1).max(64).nullable().optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, 'Provide a field to change.');
+  .refine(
+    (value) => Object.keys(value).length > 0,
+    'Provide a field to change.',
+  );
 
 const boardQuerySchema = z.object({
   from: z.string().datetime(),
@@ -264,6 +273,21 @@ const versionConflict = (): ApiError =>
       'This block was changed elsewhere. Reload it and try the change again.',
   });
 
+/**
+ * The lifecycle policy for planned intervals: existing blocks of a completed
+ * or cancelled task stay visible as history, but no new work is planned on it.
+ */
+const assertSchedulable = (status: unknown): void => {
+  if (status === 'done' || status === 'cancelled') {
+    throw new ApiError({
+      status: 'INVALID_ARGUMENT',
+      reason: 'CRM_TASK_NOT_SCHEDULABLE',
+      domain: 'crm',
+      message: 'Completed or cancelled tasks cannot be scheduled.',
+    });
+  }
+};
+
 export default defineApiRoutes(async (app: Application) => {
   const database: DatabaseManager = app.container.resolve(databaseManagerToken);
   const connection = database.connection();
@@ -295,6 +319,24 @@ export default defineApiRoutes(async (app: Application) => {
   const signedInId = (c: {
     get(key: 'auth'): { user: { id: string } };
   }): string => String(c.get('auth').user.id);
+
+  /** A stored identifier as text, throwing on a shape the route did not write. */
+  const recordString = (value: unknown, field: string): string => {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'bigint') {
+      return String(value);
+    }
+    throw new Error(`Expected ${field} to contain a string identifier.`);
+  };
+
+  /** A stored instant as text, whether the driver returned a Date or a string. */
+  const recordIso = (value: unknown, field: string): string => {
+    if (value instanceof Date) return value.toISOString();
+    if (typeof value === 'string' || typeof value === 'number') {
+      return new Date(value).toISOString();
+    }
+    throw new Error(`Expected ${field} to contain an instant.`);
+  };
 
   const assertAssignee = async (assigneeId: string): Promise<void> => {
     const resolved = await userScopes.resolve(
@@ -372,12 +414,75 @@ export default defineApiRoutes(async (app: Application) => {
             filter.string('userId').eq(actorId),
             filter.date('startAt').before(endAt),
             filter.date('endAt').after(startAt),
-            ...(excludeId
-              ? [filter.string('id').ne(excludeId)]
-              : []),
+            ...(excludeId ? [filter.string('id').ne(excludeId)] : []),
           ]),
         limit: 20,
       });
+
+  router.get(
+    '/planner/options',
+    info(
+      'crmPlannerOptions',
+      'List the CRM records a Planner task may link',
+      z.object({
+        companies: z.array(z.object({ id: z.string(), name: z.string() })),
+        opportunities: z.array(z.object({ id: z.string(), name: z.string() })),
+        contacts: z.array(z.object({ id: z.string(), name: z.string() })),
+      }),
+    ),
+    async (c) => {
+      // The Planner surface is gated by the schedule action, whose policy
+      // already covers the task and the company, contact and opportunity
+      // pickers the create flow links.
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.tasks',
+        'schedule',
+        ['crmTasks', 'crmCompanies', 'crmContacts', 'crmOpportunities'],
+      );
+      const [companies, opportunities, contacts] = await Promise.all([
+        connection
+          .repository('crmCompanies')
+          .withPolicy(policies.crmCompanies)
+          .findMany({
+            limit: 100,
+            select: (select) => select.fields('id', 'name'),
+          }),
+        connection
+          .repository('crmOpportunities')
+          .withPolicy(policies.crmOpportunities)
+          .findMany({
+            limit: 100,
+            select: (select) => select.fields('id', 'title'),
+          }),
+        connection
+          .repository('crmContacts')
+          .withPolicy(policies.crmContacts)
+          .findMany({
+            limit: 100,
+            select: (select) => select.fields('id', 'firstName', 'lastName'),
+          }),
+      ]);
+      return c.json({
+        data: {
+          companies: companies.map((row) => ({
+            id: recordString(row.id, 'crmCompanies.id'),
+            name: recordString(row.name, 'crmCompanies.name'),
+          })),
+          opportunities: opportunities.map((row) => ({
+            id: recordString(row.id, 'crmOpportunities.id'),
+            name: recordString(row.title, 'crmOpportunities.title'),
+          })),
+          contacts: contacts.map((row) => ({
+            id: recordString(row.id, 'crmContacts.id'),
+            name: [row.firstName, row.lastName]
+              .filter((part): part is string => typeof part === 'string')
+              .join(' '),
+          })),
+        },
+      });
+    },
+  );
 
   router.get(
     '/planner/board',
@@ -490,7 +595,9 @@ export default defineApiRoutes(async (app: Application) => {
           const visible = await connection
             .repository('crmTasks')
             .withPolicy(policies.crmTasks)
-            .findOne({ filter: { id: String(result.task.id) } });
+            .findOne({
+              filter: { id: recordString(result.task.id, 'crmTasks.id') },
+            });
           if (!visible) throw denied({ effect: 'deny' });
         },
         execute: async (tx) => {
@@ -509,7 +616,9 @@ export default defineApiRoutes(async (app: Application) => {
               values: {
                 id: randomUUID(),
                 subject: input.subject,
-                ...(input.description ? { description: input.description } : {}),
+                ...(input.description
+                  ? { description: input.description }
+                  : {}),
                 ...(input.dueAt ? { dueAt: new Date(input.dueAt) } : {}),
                 ...(input.companyId ? { companyId: input.companyId } : {}),
                 ...(input.opportunityId
@@ -540,7 +649,7 @@ export default defineApiRoutes(async (app: Application) => {
             .createOne({
               values: {
                 id: randomUUID(),
-                taskId: String(task.record.id),
+                taskId: recordString(task.record.id, 'crmTasks.id'),
                 userId: actorId,
                 startAt: new Date(input.block.startAt),
                 endAt: new Date(input.block.endAt),
@@ -570,9 +679,32 @@ export default defineApiRoutes(async (app: Application) => {
     async (c) => {
       const { id } = c.req.valid('param');
       const input = c.req.valid('json');
-      const { policies } = await requirePolicies(c.get('authz'), 'crm.tasks', 'edit', [
-        'crmTasks',
-      ]);
+      // Planning properties are written under the schedule grant; the rest
+      // of the fields stay a task edit. A request touching both needs both,
+      // and the schedule policy (a superset) performs the write.
+      const plans =
+        input.priority !== undefined ||
+        input.timeEstimateMinutes !== undefined ||
+        input.assigneeId !== undefined;
+      const edits =
+        input.subject !== undefined ||
+        input.description !== undefined ||
+        input.dueAt !== undefined ||
+        input.status !== undefined;
+      const edit = edits
+        ? await requirePolicies(c.get('authz'), 'crm.tasks', 'edit', [
+            'crmTasks',
+          ])
+        : null;
+      const schedule = plans
+        ? await requirePolicies(c.get('authz'), 'crm.tasks', 'schedule', [
+            'crmTasks',
+          ])
+        : null;
+      const policies = schedule?.policies ?? edit?.policies;
+      if (!policies) {
+        throw new Error('A validated update must change at least one field.');
+      }
       if (input.assigneeId) await assertAssignee(input.assigneeId);
       const repository = connection
         .repository('crmTasks')
@@ -637,7 +769,11 @@ export default defineApiRoutes(async (app: Application) => {
           const visible = await connection
             .repository('crmTasks')
             .withPolicy(policies.crmTasks)
-            .findOne({ filter: { id: String(result.taskId) } });
+            .findOne({
+              filter: {
+                id: recordString(result.taskId, 'crmTaskScheduleBlocks.taskId'),
+              },
+            });
           if (!visible) throw denied({ effect: 'deny' });
         },
         execute: async (tx) => {
@@ -652,6 +788,7 @@ export default defineApiRoutes(async (app: Application) => {
             .withPolicy(policies.crmTasks)
             .findOne({ filter: { id: input.taskId } });
           if (!task) throw denied(decision);
+          assertSchedulable(task.status);
           const now = new Date();
           const created = await tx
             .repository('crmTaskScheduleBlocks')
@@ -683,7 +820,7 @@ export default defineApiRoutes(async (app: Application) => {
         policies.crmTaskScheduleBlocks,
         input.startAt,
         input.endAt,
-        String(run.data.id),
+        recordString(run.data.id, 'crmTaskScheduleBlocks.id'),
       );
       c.header('Idempotency-Replayed', String(run.replayed));
       return c.json({ data: { block: run.data, overlaps } });
@@ -715,17 +852,26 @@ export default defineApiRoutes(async (app: Application) => {
       const blocks = connection
         .repository('crmTaskScheduleBlocks')
         .withPolicy(policies.crmTaskScheduleBlocks);
-      const existing = await blocks.findOne({ filter: { id, userId: actorId } });
+      const existing = await blocks.findOne({
+        filter: { id, userId: actorId },
+      });
       if (!existing) throw blockNotFound();
       const visibleTask = await connection
         .repository('crmTasks')
         .withPolicy(policies.crmTasks)
-        .findOne({ filter: { id: String(existing.taskId) } });
+        .findOne({
+          filter: {
+            id: recordString(existing.taskId, 'crmTaskScheduleBlocks.taskId'),
+          },
+        });
       if (!visibleTask) throw blockNotFound();
       if (Number(existing.version) !== input.version) throw versionConflict();
 
-      const startAt = input.startAt ?? String(existing.startAt);
-      const endAt = input.endAt ?? String(existing.endAt);
+      const startAt =
+        input.startAt ??
+        recordIso(existing.startAt, 'crmTaskScheduleBlocks.startAt');
+      const endAt =
+        input.endAt ?? recordIso(existing.endAt, 'crmTaskScheduleBlocks.endAt');
       invalidTimeRange(startAt, endAt);
 
       const updatedAt = new Date();
@@ -734,7 +880,9 @@ export default defineApiRoutes(async (app: Application) => {
         values: {
           startAt: new Date(startAt),
           endAt: new Date(endAt),
-          timezone: input.timezone ?? String(existing.timezone),
+          timezone:
+            input.timezone ??
+            recordString(existing.timezone, 'crmTaskScheduleBlocks.timezone'),
           version: input.version + 1,
           updatedAt,
         },
@@ -773,7 +921,9 @@ export default defineApiRoutes(async (app: Application) => {
       const blocks = connection
         .repository('crmTaskScheduleBlocks')
         .withPolicy(policies.crmTaskScheduleBlocks);
-      const existing = await blocks.findOne({ filter: { id, userId: actorId } });
+      const existing = await blocks.findOne({
+        filter: { id, userId: actorId },
+      });
       if (!existing) throw blockNotFound();
       try {
         await blocks.deleteOne({ filter: { id, userId: actorId } });

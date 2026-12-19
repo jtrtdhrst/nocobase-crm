@@ -768,7 +768,10 @@ export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
       action
         .title('Plan schedule')
         .grant('tasks', plannerTaskData)
-        .grant('scheduleBlocks', scheduleBlockData),
+        .grant('scheduleBlocks', scheduleBlockData)
+        .grant('companies', companyPickerData)
+        .grant('opportunities', opportunityPickerData)
+        .grant('contacts', contactPickerData),
     )
     .action('trackTime', (action) =>
       action
