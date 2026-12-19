@@ -19,6 +19,8 @@ export interface FakeGoogleServer {
   readonly patched: Array<{ eventId: string; etag?: string }>;
   readonly deleted: string[];
   readonly stopped: string[];
+  tokenRequests: number;
+  setCalendarItems(items: ReadonlyArray<Record<string, unknown>>): void;
   script(...responses: ScriptedResponse[]): void;
   close(): Promise<void>;
 }
@@ -35,6 +37,8 @@ export async function startFakeGoogleServer(): Promise<FakeGoogleServer> {
   const patched: FakeGoogleServer['patched'] = [];
   const deleted: string[] = [];
   const stopped: string[] = [];
+  let calendarItems: ReadonlyArray<Record<string, unknown>> = [];
+  let tokenRequests = 0;
 
   const server: Server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
@@ -49,6 +53,7 @@ export async function startFakeGoogleServer(): Promise<FakeGoogleServer> {
       response.end(JSON.stringify(value));
     };
     if (url.pathname === '/token') {
+      tokenRequests += 1;
       return json({
         access_token: 'access-token',
         expires_in: 3600,
@@ -60,27 +65,19 @@ export async function startFakeGoogleServer(): Promise<FakeGoogleServer> {
     }
     if (url.pathname === '/revoke') return json({});
     if (url.pathname.endsWith('/users/me/calendarList')) {
-      return json({
-        items: [
-          {
-            id: 'primary@example.test',
-            summary: 'Primary',
-            timeZone: 'Europe/Warsaw',
-            accessRole: 'owner',
-            primary: true,
-          },
-          {
-            id: 'holidays@example.test',
-            summary: 'Holidays',
-            timeZone: 'Europe/Warsaw',
-            accessRole: 'reader',
-          },
-        ],
-      });
+      return json({ items: calendarItems });
     }
     if (url.pathname.endsWith('/events/watch')) {
-      const body = JSON.parse(text) as FakeGoogleServer['watchRequests'][number]['body'];
-      watchRequests.push({ calendarId: 'primary@example.test', body });
+      const body = JSON.parse(
+        text,
+      ) as FakeGoogleServer['watchRequests'][number]['body'];
+      const calendarId = /\/calendars\/([^/]+)\/events\/watch$/u.exec(
+        url.pathname,
+      )?.[1];
+      watchRequests.push({
+        calendarId: decodeURIComponent(calendarId ?? ''),
+        body,
+      });
       return json({
         id: body.id,
         resourceId: 'resource-1',
@@ -144,7 +141,15 @@ export async function startFakeGoogleServer(): Promise<FakeGoogleServer> {
         return response.end();
       }
     }
-    json({ error: { code: 404, message: `No fake route ${request.method} ${url.pathname}` } }, 404);
+    json(
+      {
+        error: {
+          code: 404,
+          message: `No fake route ${request.method} ${url.pathname}`,
+        },
+      },
+      404,
+    );
   });
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -152,8 +157,32 @@ export async function startFakeGoogleServer(): Promise<FakeGoogleServer> {
   if (!address || typeof address === 'string') {
     throw new Error('The fake Google server did not bind a port.');
   }
+  calendarItems = [
+    {
+      id: 'primary@example.test',
+      summary: 'Primary',
+      timeZone: 'Europe/Warsaw',
+      accessRole: 'owner',
+      primary: true,
+    },
+    {
+      id: 'holidays@example.test',
+      summary: 'Holidays',
+      timeZone: 'Europe/Warsaw',
+      accessRole: 'reader',
+    },
+  ];
   return {
     baseUrl: `http://127.0.0.1:${address.port}`,
+    get tokenRequests() {
+      return tokenRequests;
+    },
+    set tokenRequests(value: number) {
+      tokenRequests = value;
+    },
+    setCalendarItems: (items) => {
+      calendarItems = items;
+    },
     watchRequests,
     inserted,
     patched,
