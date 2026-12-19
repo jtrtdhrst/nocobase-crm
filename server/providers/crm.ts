@@ -49,6 +49,7 @@ const COLLECTIONS = [
   { name: 'crmMatters', title: 'Legal matters' },
   { name: 'crmTasks', title: 'Tasks' },
   { name: 'crmTaskTimeEntries', title: 'Task time entries' },
+  { name: 'crmTaskScheduleBlocks', title: 'Task schedule blocks' },
   { name: 'crmNotes', title: 'Customer notes' },
   { name: 'crmMatters', title: 'Legal matters' },
   { name: 'crmAttachments', title: 'Customer attachments' },

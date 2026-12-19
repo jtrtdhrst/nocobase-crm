@@ -333,23 +333,28 @@ const projectOpportunitySourceData = defineDatabasePermission((p) =>
     ]),
 );
 
+const taskFields = [
+  'id',
+  'subject',
+  'description',
+  'dueAt',
+  'status',
+  'statusChangedAt',
+  'ownerId',
+  'companyId',
+  'opportunityId',
+  'contactId',
+  'leadId',
+  'projectId',
+  'priority',
+  'timeEstimateMinutes',
+  'assigneeId',
+] as const;
+
 const taskData = defineDatabasePermission((p) =>
   p
     .collection('crmTasks')
-    .read([
-      'id',
-      'subject',
-      'description',
-      'dueAt',
-      'status',
-      'statusChangedAt',
-      'ownerId',
-      'companyId',
-      'opportunityId',
-      'contactId',
-      'leadId',
-      'projectId',
-    ])
+    .read(taskFields)
     .create([
       // The application-owned activity route derives these internal values;
       // its strict request schema controls what the caller may supply.
@@ -365,9 +370,70 @@ const taskData = defineDatabasePermission((p) =>
       'contactId',
       'leadId',
       'projectId',
+      'priority',
+      'timeEstimateMinutes',
+      'assigneeId',
     ])
     .update(['subject', 'description', 'dueAt', 'status'])
     .delete(),
+);
+
+/**
+ * The Planner schedules existing tasks and creates new ones with a planned
+ * interval. Blocks are private: the server always scopes reads and writes to
+ * the signed-in user, whatever record scope the role grants.
+ */
+const scheduleBlockFields = [
+  'id',
+  'taskId',
+  'userId',
+  'startAt',
+  'endAt',
+  'timezone',
+  'version',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const scheduleBlockData = defineDatabasePermission((p) =>
+  p
+    .collection('crmTaskScheduleBlocks')
+    .read(scheduleBlockFields)
+    .create(scheduleBlockFields)
+    .update(['startAt', 'endAt', 'timezone', 'version', 'updatedAt'])
+    .delete(),
+);
+
+const plannerTaskData = defineDatabasePermission((p) =>
+  p
+    .collection('crmTasks')
+    .read(taskFields)
+    .create([
+      'id',
+      'subject',
+      'description',
+      'dueAt',
+      'status',
+      'statusChangedAt',
+      'ownerId',
+      'companyId',
+      'opportunityId',
+      'contactId',
+      'leadId',
+      'priority',
+      'timeEstimateMinutes',
+      'assigneeId',
+    ])
+    .update([
+      'subject',
+      'description',
+      'dueAt',
+      'status',
+      'statusChangedAt',
+      'priority',
+      'timeEstimateMinutes',
+      'assigneeId',
+    ]),
 );
 
 const taskTimeLookupData = defineDatabasePermission((p) =>
@@ -455,21 +521,7 @@ const customerLeadViewData = defineDatabasePermission((p) =>
 );
 
 const customerTaskViewData = defineDatabasePermission((p) =>
-  p
-    .collection('crmTasks')
-    .read([
-      'id',
-      'subject',
-      'description',
-      'dueAt',
-      'status',
-      'statusChangedAt',
-      'ownerId',
-      'companyId',
-      'opportunityId',
-      'contactId',
-      'leadId',
-    ]),
+  p.collection('crmTasks').read(taskFields),
 );
 
 const customerTimeEntryViewData = defineDatabasePermission((p) =>
@@ -712,6 +764,12 @@ export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
         .grant('projects', projectPickerData),
     )
     .action('edit', (action) => action.title('Edit').grant('tasks', taskData))
+    .action('schedule', (action) =>
+      action
+        .title('Plan schedule')
+        .grant('tasks', plannerTaskData)
+        .grant('scheduleBlocks', scheduleBlockData),
+    )
     .action('trackTime', (action) =>
       action
         .title('Track time')
