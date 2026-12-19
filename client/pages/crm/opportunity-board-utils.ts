@@ -165,6 +165,32 @@ export function activityDueInstant(
 }
 
 /**
+ * The `crmTasks` filter for the opportunities on screen. The HTTP filter
+ * grammar has no `$in` operator for a Field: several ids are one Filter AST
+ * whose root is a union of equality conditions, while a single id stays the
+ * plain shorthand.
+ */
+export function opportunityIdsFilter(
+  ids: readonly string[],
+): Record<string, unknown> {
+  if (ids.length === 1) return { opportunityId: ids[0] };
+  return {
+    kind: 'filter',
+    version: 1,
+    root: {
+      kind: 'group',
+      logic: 'or',
+      items: ids.map((id) => ({
+        kind: 'condition',
+        path: ['opportunityId'],
+        operator: '$eq',
+        value: id,
+      })),
+    },
+  };
+}
+
+/**
  * The one next-activity calculation shared by the Kanban card, the list row
  * and the opportunity drawer. It compares due instants, so a day change, a
  * time zone or DST never changes which activity is nearest. A due instant

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   closeDateState,
   formatDateOnly,
+  opportunityIdsFilter,
   opportunitySummary,
   sortOpportunitiesByActivity,
   sortOpportunitiesByCloseDate,
@@ -158,5 +159,33 @@ describe('Pipedrive-style opportunity pipeline', () => {
     expect(
       sortOpportunitiesByActivity(rows, tasks, now).map((row) => row.id),
     ).toEqual(['overdue', 'today', 'upcoming', 'no-activity']);
+  });
+
+  it('filters task ids with one equality shorthand or a union AST, never $in', () => {
+    expect(opportunityIdsFilter(['one'])).toEqual({ opportunityId: 'one' });
+    const many = opportunityIdsFilter(['one', 'two']);
+    expect(many).toEqual({
+      kind: 'filter',
+      version: 1,
+      root: {
+        kind: 'group',
+        logic: 'or',
+        items: [
+          {
+            kind: 'condition',
+            path: ['opportunityId'],
+            operator: '$eq',
+            value: 'one',
+          },
+          {
+            kind: 'condition',
+            path: ['opportunityId'],
+            operator: '$eq',
+            value: 'two',
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(many)).not.toContain('$in');
   });
 });

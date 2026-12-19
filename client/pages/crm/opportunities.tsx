@@ -2,14 +2,7 @@ import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
-import {
-  CalendarClock,
-  Handshake,
-  Search,
-  Target,
-  TrendingUp,
-  X,
-} from 'lucide-react';
+import { CalendarClock, Handshake, Target, TrendingUp, X } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -87,6 +80,7 @@ import {
   closeDateState,
   formatDateOnly,
   formatMoney,
+  opportunityIdsFilter,
   opportunitySummary,
 } from './opportunity-board-utils.js';
 import { opportunityStageVisual } from './opportunity-stage.js';
@@ -325,7 +319,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          filter: { opportunityId: { $in: ids } },
+          filter: opportunityIdsFilter(ids),
           limit: 100,
         }),
         signal: controller.signal,

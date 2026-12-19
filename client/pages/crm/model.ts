@@ -133,7 +133,8 @@ export type CrmTaskActivityType = (typeof CRM_TASK_ACTIVITY_TYPES)[number];
 export interface CrmTask {
   readonly id: string;
   readonly subject: string;
-  readonly activityType?: CrmTaskActivityType | string;
+  /** A known activity type, or any legacy value the API still returns. */
+  readonly activityType?: string;
   readonly description?: string | null;
   readonly dueAt?: string | null;
   readonly status: string;
@@ -853,8 +854,7 @@ export const OPPORTUNITY_STAGES = [
 export const OPPORTUNITY_OUTCOMES = ['won', 'lost'] as const;
 
 export type OpportunityStage =
-  | (typeof OPPORTUNITY_STAGES)[number]
-  | (typeof OPPORTUNITY_OUTCOMES)[number];
+  (typeof OPPORTUNITY_STAGES)[number] | (typeof OPPORTUNITY_OUTCOMES)[number];
 
 const PIPELINE_STAGES: readonly OpportunityStage[] = OPPORTUNITY_STAGES;
 
