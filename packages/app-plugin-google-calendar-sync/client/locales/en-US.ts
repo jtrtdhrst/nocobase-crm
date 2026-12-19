@@ -72,6 +72,8 @@ const enUS = {
     noWritableCalendar:
       'Choose a writable calendar in Google Calendar settings first.',
     conflict: 'This event has an unresolved conflict.',
+    acceptGoogle: 'Accept Google version',
+    keepMine: 'Keep mine',
     providerDeleted: 'This Google event was deleted; its CRM task was kept.',
   },
 };

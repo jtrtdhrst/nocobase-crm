@@ -17,6 +17,7 @@ export const MappingViewSchema: z.ZodType<GoogleCalendarMappingView> = z
     targetLabel: z.string().nullable(),
     syncDirection: z.string(),
     conflictState: z.string(),
+    conflictPayload: z.record(z.string(), z.unknown()).nullable(),
     localVersion: z.string(),
     providerEtag: z.string().nullable(),
   })
@@ -174,6 +175,14 @@ export const CreateMappingBody: z.ZodType<
   z.output<typeof createMappingBody>,
   z.input<typeof createMappingBody>
 > = createMappingBody;
+
+const resolveMappingConflictBody = z.strictObject({
+  resolution: z.enum(['acceptProvider', 'dismiss']),
+});
+export const ResolveMappingConflictBody: z.ZodType<
+  z.output<typeof resolveMappingConflictBody>,
+  z.input<typeof resolveMappingConflictBody>
+> = resolveMappingConflictBody;
 
 const idParam = z.object({ id: z.string().min(1).max(64) });
 export const IdParam: z.ZodType<

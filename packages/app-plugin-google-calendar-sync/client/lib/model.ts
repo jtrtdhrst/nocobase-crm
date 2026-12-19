@@ -38,6 +38,7 @@ export interface MappingView {
   readonly targetLabel: string | null;
   readonly syncDirection: string;
   readonly conflictState: string;
+  readonly conflictPayload: Record<string, unknown> | null;
   readonly localVersion: string;
   readonly providerEtag: string | null;
 }
@@ -249,6 +250,20 @@ export async function deleteMapping(
     path: `/googleCalendarSync/mappings/${encodeURIComponent(mappingId)}`,
     method: 'DELETE',
   });
+}
+
+export async function resolveMappingConflict(
+  api: RequestApi,
+  mappingId: string,
+  resolution: 'acceptProvider' | 'dismiss',
+): Promise<MappingView> {
+  const body = await api.request<Envelope<MappingView>>({
+    path: `/googleCalendarSync/mappings/${encodeURIComponent(mappingId)}/resolve`,
+    method: 'POST',
+    json: { resolution },
+  });
+  if (!body.data) throw new Error('The mapping response was incomplete.');
+  return body.data;
 }
 
 export async function pushTask(api: RequestApi, taskId: string): Promise<void> {

@@ -66,6 +66,8 @@ export class FakeGoogleClient implements GoogleCalendarClient {
   public deleted: string[] = [];
   public revoked: string[] = [];
   public conflictOnPatch = false;
+  /** Answer a PATCH with only the changed fields, as a defensive provider case. */
+  public partialPatchResponse = false;
   public failWatch: GoogleApiError | null = null;
 
   public buildAuthorizationUrl(input: {
@@ -136,6 +138,12 @@ export class FakeGoogleClient implements GoogleCalendarClient {
       throw new GoogleApiError(412, 'conditionNotMet', 'Precondition failed.');
     }
     this.patched.push({ eventId, event, etag });
+    if (this.partialPatchResponse) {
+      return {
+        ...(event.summary !== undefined ? { summary: event.summary } : {}),
+        etag: `etag-partial-${this.patched.length}`,
+      };
+    }
     const stored = this.inserted.find((item) => item.id === eventId);
     const updated: GoogleEvent = {
       ...stored,

@@ -13,6 +13,7 @@ import {
   type GoogleCalendarSyncService,
   type GoogleCalendarView,
   type ListEventsInput,
+  type MappingConflictResolution,
   type UpdateCalendarInput,
   type UpdateEventInput,
   type WebhookHeaders,
@@ -376,6 +377,14 @@ export class DefaultGoogleCalendarSyncService implements GoogleCalendarSyncServi
 
   public deleteMapping(userId: string, mappingId: string): Promise<void> {
     return this.mapping.deleteMapping(userId, mappingId);
+  }
+
+  public resolveMappingConflict(
+    userId: string,
+    mappingId: string,
+    resolution: MappingConflictResolution,
+  ): Promise<GoogleCalendarMappingView> {
+    return this.mapping.resolveMappingConflict(userId, mappingId, resolution);
   }
 
   public pushMapping(

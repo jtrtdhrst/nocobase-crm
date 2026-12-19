@@ -9,11 +9,17 @@ import {
   type CreateEventInput,
   type CreateMappingInput,
   type GoogleCalendarMappingView,
+  type MappingConflictResolution,
   type UpdateEventInput,
 } from '../tokens.js';
 import type { GoogleCalendarClient, GoogleEvent } from './google-client.js';
 import { GoogleApiError } from './google-client.js';
-import { normalizeGoogleEvent, toGoogleEvent } from './event-normalizer.js';
+import {
+  mergeGoogleEventPatch,
+  mirrorToGoogleEvent,
+  normalizeGoogleEvent,
+  toGoogleEvent,
+} from './event-normalizer.js';
 import type { GoogleOAuthService } from './oauth.js';
 import {
   asDate,
@@ -227,6 +233,68 @@ export class GoogleCalendarMappingService {
       );
     }
     await this.mappings.deleteOne({ filter: { id: dbId(mapping.id) } });
+  }
+
+  /**
+   * Settles a pending conflict: `acceptProvider` applies Google's version to
+   * the mapped task, `dismiss` keeps the local one. Both clear the conflict so
+   * the next sync starts from a fresh version.
+   */
+  public async resolveMappingConflict(
+    userId: string,
+    mappingId: string,
+    resolution: MappingConflictResolution,
+  ): Promise<GoogleCalendarMappingView> {
+    const mapping = await this.mappings.findOne({
+      filter: { id: dbId(mappingId) },
+    });
+    if (!mapping || mapping.userId !== userId) {
+      throw new GoogleCalendarSyncError(
+        'MAPPING_NOT_FOUND',
+        'Mapping not found.',
+      );
+    }
+    if (mapping.conflictState !== 'pending') {
+      throw new GoogleCalendarSyncError(
+        'CONFLICT',
+        'This mapping has no pending conflict.',
+      );
+    }
+    const adapter = this.adapters.get(mapping.targetType);
+    if (!adapter || !(await adapter.exists(mapping.targetId))) {
+      throw new GoogleCalendarSyncError(
+        'TARGET_NOT_FOUND',
+        'The mapped record no longer exists.',
+      );
+    }
+    const event = await this.events.findOne({
+      filter: { id: dbId(mapping.eventId) },
+    });
+    if (!event) {
+      throw new GoogleCalendarSyncError('EVENT_NOT_FOUND', 'Event not found.');
+    }
+    const now = this.deps.clock();
+    if (resolution === 'acceptProvider') {
+      await adapter.applyProviderEvent(mapping.targetId, {
+        summary: event.summary,
+        description: event.description,
+        startAt: asDate(event.startAt),
+        endAt: asDate(event.endAt),
+      });
+    }
+    const updated = await this.mappings.updateOne({
+      filter: { id: dbId(mapping.id) },
+      values: {
+        conflictState: 'none',
+        conflictPayload: null,
+        localVersion: await adapter.version(mapping.targetId),
+        ...(resolution === 'acceptProvider'
+          ? { syncDirection: 'pull', providerEtag: event.providerEtag }
+          : {}),
+        updatedAt: now,
+      },
+    });
+    return toMappingView(updated.record, await adapter.label(mapping.targetId));
   }
 
   /** Creates the Google event for a task, or pushes the task into its mapped event. */
@@ -600,12 +668,13 @@ export class GoogleCalendarMappingService {
       }
       throw error;
     }
-    if (!provider.id) provider = { ...patch, id: event.providerEventId };
-    const stored = await this.storeProviderEvent(
-      calendar,
-      provider as GoogleEvent & { id: string },
-      'push',
-    );
+    // A PATCH answer is normally the whole event, but when Google returns only
+    // the changed fields, merge them into the mirror instead of nulling out
+    // everything the patch does not mention.
+    const response = provider.id
+      ? (provider as GoogleEvent & { id: string })
+      : mergeGoogleEventPatch(mirrorToGoogleEvent(event), provider);
+    const stored = await this.storeProviderEvent(calendar, response, 'push');
     const now = this.deps.clock();
     for (const mapping of mappings) {
       await this.mappings.updateOne({

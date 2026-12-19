@@ -21,6 +21,9 @@ export interface GoogleCalendarSyncConfig {
   retryMaxMs: number;
   /** Debounce for duplicate webhook notifications of one calendar. */
   webhookDebounceMs: number;
+  /** Requests one client may make to the public webhook in the window. */
+  webhookRateLimitMax: number;
+  webhookRateLimitWindowMs: number;
 }
 
 export const GOOGLE_CALENDAR_SCOPES = [
@@ -73,6 +76,14 @@ export function loadGoogleCalendarSyncConfig(
     retryBaseMs: int(source.GOOGLE_CALENDAR_RETRY_BASE_MS, 30_000),
     retryMaxMs: int(source.GOOGLE_CALENDAR_RETRY_MAX_MS, 30 * 60_000),
     webhookDebounceMs: int(source.GOOGLE_CALENDAR_WEBHOOK_DEBOUNCE_MS, 5_000),
+    webhookRateLimitMax: int(
+      source.GOOGLE_CALENDAR_WEBHOOK_RATE_LIMIT_MAX,
+      120,
+    ),
+    webhookRateLimitWindowMs: int(
+      source.GOOGLE_CALENDAR_WEBHOOK_RATE_LIMIT_WINDOW_MS,
+      60_000,
+    ),
   };
 }
 

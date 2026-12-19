@@ -279,6 +279,36 @@ test(
     expect(google.patched).toHaveLength(1);
     expect(google.patched[0]?.eventId).toBe(kickoff!.providerEventId);
 
+    // Deleting the Google side of a mapped event keeps the CRM task.
+    const temporary = await json<{ data: EventBody }>(
+      await admin.fetch('/googleCalendarSync/events', {
+        method: 'POST',
+        headers: {
+          ...origin,
+          'content-type': 'application/json',
+          'Idempotency-Key': `delete-flow.${Date.now()}`,
+        },
+        body: JSON.stringify({
+          calendarId: primary!.id,
+          summary: 'Temporary event',
+          start: '2026-12-22T09:00:00.000Z',
+          end: '2026-12-22T10:00:00.000Z',
+          taskId: String(task.record.id),
+        }),
+      }),
+    );
+    const removed = await admin.fetch(
+      `/googleCalendarSync/events/${temporary.data.id}`,
+      { method: 'DELETE', headers: origin },
+    );
+    expect(removed.status).toBe(204);
+    expect(google.deleted).toContain(temporary.data.providerEventId);
+    expect(
+      await database
+        .repository('crmTasks')
+        .findOne({ filter: { id: String(task.record.id) } }),
+    ).toBeTruthy();
+
     // The scheduled pass creates the watch channel; the webhook is only a signal.
     const service = app.container.resolve(googleCalendarSyncServiceToken);
     await service.tick();

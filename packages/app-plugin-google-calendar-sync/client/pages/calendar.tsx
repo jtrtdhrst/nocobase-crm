@@ -20,8 +20,10 @@ import {
   loadEvents,
   loadTaskOptions,
   pushTask,
+  resolveMappingConflict,
   type CalendarView,
   type EventView,
+  type MappingView,
   type TaskOption,
 } from '../lib/model.js';
 
@@ -46,6 +48,14 @@ const dayKey = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 const toIso = (value: string): string => new Date(value).toISOString();
+
+/** The Google-side title recorded with a pending conflict, when there is one. */
+const conflictProviderSummary = (mapping: MappingView): string | null => {
+  const provider = mapping.conflictPayload?.provider;
+  if (!provider || typeof provider !== 'object') return null;
+  const summary = (provider as { summary?: unknown }).summary;
+  return typeof summary === 'string' && summary ? summary : null;
+};
 
 /** `datetime-local` wants local wall time without a zone suffix. */
 const localInput = (value: Date): string =>
@@ -381,9 +391,54 @@ export default function CalendarPage(): ReactElement {
                             </strong>
                           </span>
                           {mapping.conflictState === 'pending' ? (
-                            <span className='text-destructive'>
-                              {t('googleCalendar.conflict')}
-                            </span>
+                            <>
+                              <span className='text-destructive'>
+                                {t('googleCalendar.conflict')}
+                                {conflictProviderSummary(mapping)
+                                  ? ` Google: ${conflictProviderSummary(mapping)}`
+                                  : ''}
+                              </span>
+                              <Button
+                                variant='outline'
+                                size='sm'
+                                disabled={busy !== null}
+                                onClick={() => {
+                                  void run(
+                                    `resolve-provider:${mapping.id}`,
+                                    async () => {
+                                      await resolveMappingConflict(
+                                        api,
+                                        mapping.id,
+                                        'acceptProvider',
+                                      );
+                                      await refresh();
+                                    },
+                                  );
+                                }}
+                              >
+                                {t('googleCalendar.acceptGoogle')}
+                              </Button>
+                              <Button
+                                variant='ghost'
+                                size='sm'
+                                disabled={busy !== null}
+                                onClick={() => {
+                                  void run(
+                                    `resolve-local:${mapping.id}`,
+                                    async () => {
+                                      await resolveMappingConflict(
+                                        api,
+                                        mapping.id,
+                                        'dismiss',
+                                      );
+                                      await refresh();
+                                    },
+                                  );
+                                }}
+                              >
+                                {t('googleCalendar.keepMine')}
+                              </Button>
+                            </>
                           ) : null}
                           {mapping.conflictState === 'providerDeleted' ? (
                             <span className='text-muted-foreground'>

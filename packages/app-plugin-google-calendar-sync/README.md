@@ -33,18 +33,19 @@ connects their own Google accounts; tokens never leave the server.
 
 ## Configuration
 
-| Variable | Meaning |
-| --- | --- |
-| `GOOGLE_CALENDAR_CLIENT_ID` | OAuth client id. |
-| `GOOGLE_CALENDAR_CLIENT_SECRET` | OAuth client secret. Keep it server-side. |
-| `GOOGLE_CALENDAR_REDIRECT_URI` | Must match the authorized redirect URI exactly. |
-| `GOOGLE_CALENDAR_WEBHOOK_BASE_URL` | Public HTTPS base URL Google calls. |
-| `GOOGLE_CALENDAR_SETTINGS_PATH` | Optional; defaults to `/me/google-calendar`. |
-| `GOOGLE_CALENDAR_SYNC_INTERVAL_MS` | Optional reconciliation interval; default 5 minutes. |
-| `GOOGLE_CALENDAR_WATCH_RENEW_BEFORE_MS` | Optional renewal window; default 6 hours. |
-| `GOOGLE_CALENDAR_MAX_RETRIES`, `…RETRY_BASE_MS`, `…RETRY_MAX_MS` | Optional retry policy. |
-| `GOOGLE_CALENDAR_WEBHOOK_DEBOUNCE_MS` | Optional duplicate-notification window; default 5 seconds. |
-| `GOOGLE_CALENDAR_API_BASE_URL`, `…TOKEN_URL`, `…REVOKE_URL` | Test-only overrides for deterministic doubles. |
+| Variable                                                         | Meaning                                                    |
+| ---------------------------------------------------------------- | ---------------------------------------------------------- |
+| `GOOGLE_CALENDAR_CLIENT_ID`                                      | OAuth client id.                                           |
+| `GOOGLE_CALENDAR_CLIENT_SECRET`                                  | OAuth client secret. Keep it server-side.                  |
+| `GOOGLE_CALENDAR_REDIRECT_URI`                                   | Must match the authorized redirect URI exactly.            |
+| `GOOGLE_CALENDAR_WEBHOOK_BASE_URL`                               | Public HTTPS base URL Google calls.                        |
+| `GOOGLE_CALENDAR_SETTINGS_PATH`                                  | Optional; defaults to `/me/google-calendar`.               |
+| `GOOGLE_CALENDAR_SYNC_INTERVAL_MS`                               | Optional reconciliation interval; default 5 minutes.       |
+| `GOOGLE_CALENDAR_WATCH_RENEW_BEFORE_MS`                          | Optional renewal window; default 6 hours.                  |
+| `GOOGLE_CALENDAR_MAX_RETRIES`, `…RETRY_BASE_MS`, `…RETRY_MAX_MS` | Optional retry policy.                                     |
+| `GOOGLE_CALENDAR_WEBHOOK_DEBOUNCE_MS`                            | Optional duplicate-notification window; default 5 seconds. |
+| `GOOGLE_CALENDAR_WEBHOOK_RATE_LIMIT_MAX`, `…WINDOW_MS`           | Optional per-client webhook bound; default 120 per minute. |
+| `GOOGLE_CALENDAR_API_BASE_URL`, `…TOKEN_URL`, `…REVOKE_URL`      | Test-only overrides for deterministic doubles.             |
 
 Credentials are sealed with the application's `secrets` configuration
 (`SECRETS_KEYS` or the `secrets` section of `config.yml`). Without configured
@@ -56,16 +57,17 @@ connection is possible.
 A mapping connects one mirrored Google event to one local domain object. This
 branch implements `crmTask`:
 
-| Google field | CRM task field |
-| --- | --- |
-| `summary` | `subject` |
-| `description` | `description` |
-| `start.dateTime` | `dueAt` |
+| Google field     | CRM task field |
+| ---------------- | -------------- |
+| `summary`        | `subject`      |
+| `description`    | `description`  |
+| `start.dateTime` | `dueAt`        |
 
 Task status, relations and ownership are never written from Google. Deleting a
-Google event tombstones the event and leaves the task. A `scheduleBlock` target
-is accepted by the adapter contract but not registered until the Planner
-schedule-block model exists on the branch.
+Google event tombstones the event and leaves the task. A pending conflict is
+settled from the calendar page by accepting Google's version or keeping the
+local one. A `scheduleBlock` target is accepted by the adapter contract but not
+registered until the Planner schedule-block model exists on the branch.
 
 ## Operations
 

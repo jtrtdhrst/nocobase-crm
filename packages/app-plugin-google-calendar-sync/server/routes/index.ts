@@ -22,6 +22,7 @@ import {
   googleCalendarConfigToken,
   googleCalendarSyncServiceToken,
 } from '../tokens.js';
+import { webhookRateLimit } from './webhook-rate-limit.js';
 import {
   AccountIdParam,
   AccountViewSchema,
@@ -35,6 +36,7 @@ import {
   MappingViewSchema,
   OAuthCallbackQuery,
   OAuthStartQuery,
+  ResolveMappingConflictBody,
   StatusViewSchema,
   SyncResultSchema,
   UpdateCalendarBody,
@@ -178,6 +180,7 @@ export const apiRoutes: AppApiRouteContribution<AppPluginApplication> =
           '500': apiErrorResponse(500),
         },
       }),
+      webhookRateLimit(config()),
       apiValidator('header', WebhookHeadersInput),
       async (c) => {
         const headers = c.req.valid('header');
@@ -525,6 +528,35 @@ export const apiRoutes: AppApiRouteContribution<AppPluginApplication> =
             c.req.valid('param').id,
           ),
         }),
+    );
+
+    router.post(
+      '/googleCalendarSync/mappings/:id/resolve',
+      authentication.required(),
+      describeRoute({
+        tags: ['GoogleCalendarSync'],
+        summary: 'Resolve a mapping conflict',
+        operationId: 'googleCalendarSyncResolveMappingConflict',
+        responses: {
+          '200': dataResponse(MappingViewSchema),
+          '400': apiErrorResponse(400),
+          '404': apiErrorResponse(404),
+          '409': apiErrorResponse(409),
+          ...authedErrors,
+        },
+      }),
+      apiValidator('param', IdParam),
+      apiValidator('json', ResolveMappingConflictBody),
+      async (c) => {
+        const { id } = c.req.valid('param');
+        return c.json({
+          data: await service().resolveMappingConflict(
+            signedInId(c),
+            id,
+            c.req.valid('json').resolution,
+          ),
+        });
+      },
     );
 
     return new Hono().route('/', router);

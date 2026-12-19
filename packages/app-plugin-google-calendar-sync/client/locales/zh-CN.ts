@@ -69,6 +69,8 @@ const resource: GoogleCalendarSyncClientResource = {
     loadEventsFailed: '无法加载日历事件。',
     noWritableCalendar: '请先在 Google 日历设置中选择可写日历。',
     conflict: '此事件存在未解决的冲突。',
+    acceptGoogle: '采用 Google 版本',
+    keepMine: '保留我的版本',
     providerDeleted: '此 Google 事件已删除；其 CRM 任务已保留。',
   },
 };

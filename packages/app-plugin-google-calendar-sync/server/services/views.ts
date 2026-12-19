@@ -7,6 +7,7 @@ import type {
 import {
   asDate,
   asNumber,
+  asRecord,
   iso,
   parseScopes,
   type AccountRow,
@@ -79,6 +80,7 @@ export function toMappingView(
     targetLabel,
     syncDirection: mapping.syncDirection,
     conflictState: mapping.conflictState,
+    conflictPayload: asRecord(mapping.conflictPayload),
     localVersion: mapping.localVersion,
     providerEtag: mapping.providerEtag,
   };

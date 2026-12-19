@@ -64,9 +64,13 @@ export interface GoogleCalendarMappingView {
   readonly targetLabel: string | null;
   readonly syncDirection: string;
   readonly conflictState: string;
+  readonly conflictPayload: Record<string, unknown> | null;
   readonly localVersion: string;
   readonly providerEtag: string | null;
 }
+
+/** How a person settles a mapping whose two sides changed. */
+export type MappingConflictResolution = 'acceptProvider' | 'dismiss';
 
 export interface GoogleCalendarStatusView {
   readonly configured: boolean;
@@ -199,6 +203,12 @@ export interface GoogleCalendarSyncService {
     input: CreateMappingInput,
   ): Promise<GoogleCalendarMappingView>;
   deleteMapping(userId: string, mappingId: string): Promise<void>;
+  /** Settles a pending conflict by taking Google's version or keeping the local one. */
+  resolveMappingConflict(
+    userId: string,
+    mappingId: string,
+    resolution: MappingConflictResolution,
+  ): Promise<GoogleCalendarMappingView>;
   /** Pushes the mapped CRM task into its Google event. */
   pushMapping(
     userId: string,
