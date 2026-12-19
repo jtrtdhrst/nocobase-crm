@@ -402,7 +402,10 @@ function NavigationItem({
           label={label}
           name={counted ?? label}
           selectedKey={selectedKey}
-          tooltip={tooltip && counted ? { ...tooltip, children: counted } : tooltip}
+          digit={digit}
+          tooltip={
+            tooltip && counted ? { ...tooltip, children: counted } : tooltip
+          }
           onNavigate={navigate}
         />
         {badge.count > 0 && (
@@ -529,6 +532,7 @@ function OpportunityNavigationPopover({
   label,
   name,
   selectedKey,
+  digit,
   tooltip,
   onNavigate,
 }: {
@@ -536,6 +540,8 @@ function OpportunityNavigationPopover({
   readonly label: string;
   readonly name: string;
   readonly selectedKey: string | undefined;
+  /** The numeric shortcut of the entry, shown at the row's end like every other menu entry. */
+  readonly digit: number | undefined;
   readonly tooltip?: { children: ReactNode; role: string; sideOffset: number };
   readonly onNavigate: () => void;
 }): ReactElement {
@@ -589,7 +595,15 @@ function OpportunityNavigationPopover({
       {isMobile ? (
         <>
           <SidebarMenuButton
-            render={<Link to={pageTo} onClick={onNavigate} />}
+            render={
+              <Link
+                to={pageTo}
+                onClick={onNavigate}
+                aria-keyshortcuts={
+                  digit === undefined ? undefined : String(digit)
+                }
+              />
+            }
             isActive={routeKey(item.route) === selectedKey}
             aria-label={name}
             tooltip={tooltip}
@@ -597,6 +611,7 @@ function OpportunityNavigationPopover({
           >
             {Icon ? <Icon /> : null}
             <span>{label}</span>
+            <ShortcutKbd digit={digit} className='ml-auto' />
           </SidebarMenuButton>
           <SidebarMenuAction
             render={<PopoverTrigger delay={0} closeDelay={0} />}
@@ -635,6 +650,9 @@ function OpportunityNavigationPopover({
                   to={pageTo}
                   onClick={onNavigate}
                   aria-current={routeKey(item.route) === selectedKey ? 'page' : undefined}
+                  aria-keyshortcuts={
+                    digit === undefined ? undefined : String(digit)
+                  }
                 />
               }
             />
@@ -642,6 +660,7 @@ function OpportunityNavigationPopover({
         >
           {Icon ? <Icon /> : null}
           <span>{label}</span>
+          <ShortcutKbd digit={digit} className='ml-auto' />
         </SidebarMenuButton>
       )}
       <PopoverContent
