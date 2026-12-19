@@ -13,7 +13,7 @@ import {
   renderWithApp,
   type ApiCall,
 } from '@nocobase/app-testing/client';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -31,8 +31,22 @@ const permissions: AuthorizationSnapshot = {
       resource: { type: 'composite', id: 'crm.customers' },
       actions: ['view', 'create', 'edit', 'delete'],
     },
+    {
+      resource: { type: 'composite', id: 'crm.contacts' },
+      actions: ['create'],
+    },
+    {
+      resource: { type: 'composite', id: 'crm.leads' },
+      actions: ['create'],
+    },
+    {
+      resource: { type: 'composite', id: 'crm.projects' },
+      actions: ['create'],
+    },
   ],
 };
+
+let wonOpportunities: Array<Record<string, unknown>> = [];
 
 const profile = {
   customer: {
@@ -42,6 +56,7 @@ const profile = {
     company: {
       id: 'company-1',
       name: 'Acme Sp. z o.o.',
+      // A stale server value must never reach the company identity.
       email: 'office@acme.test',
       phone: '123',
     },
@@ -190,6 +205,9 @@ const api = vi.fn((call: ApiCall) => {
   ) {
     return { data: profile };
   }
+  if (call.method === 'GET' && call.path.endsWith('/wonOpportunities')) {
+    return { data: wonOpportunities };
+  }
   return new Response(null, { status: 404 });
 });
 
@@ -226,6 +244,7 @@ async function renderProfile(): Promise<void> {
 describe('Customer 360 profile', () => {
   beforeEach(() => {
     api.mockClear();
+    wonOpportunities = [];
   });
 
   it('shows the identity, every relationship section and a linked timeline', async () => {
@@ -272,5 +291,40 @@ describe('Customer 360 profile', () => {
     ]) {
       expect(screen.getAllByText(copy)[0]).toBeVisible();
     }
+
+    // The company identity carries people, never an organization email field.
+    expect(screen.queryByText('office@acme.test')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Jan Kowalski' })).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: 'Create lead' }),
+    ).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: 'Create project' }),
+    ).toBeDisabled();
+    expect(
+      await screen.findByText(/Lead → Opportunity → Won → Project/),
+    ).toBeVisible();
+  });
+
+  it('offers a won opportunity when creating a project', async () => {
+    wonOpportunities = [
+      {
+        id: 'opportunity-1',
+        title: 'Acme renewal',
+        amountCents: 1250000,
+        currency: 'PLN',
+        projectId: null,
+      },
+    ];
+    await renderProfile();
+    const button = await screen.findByRole('button', {
+      name: 'Create project',
+    });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(
+      await screen.findByRole('dialog', { name: 'Create project' }),
+    ).toBeVisible();
+    expect(await screen.findByText('Acme renewal')).toBeVisible();
   });
 });

@@ -16,7 +16,6 @@ const companyData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'ownerId',
       'nip',
@@ -46,7 +45,6 @@ const companyData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'nip',
       'regon',
@@ -73,7 +71,6 @@ const companyData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'nip',
       'regon',
@@ -329,6 +326,7 @@ const projectOpportunitySourceData = defineDatabasePermission((p) =>
       'amountCents',
       'currency',
       'stage',
+      'statusChangedAt',
       'ownerId',
     ]),
 );
@@ -471,7 +469,6 @@ const customerCompanyViewData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'ownerId',
       'nip',
@@ -648,6 +645,66 @@ const attachmentCreateData = defineDatabasePermission((p) =>
 
 const attachmentDeleteData = defineDatabasePermission((p) =>
   p.collection('crmAttachments').read(attachmentFields).delete(),
+);
+
+const reviewFields = [
+  'id',
+  'companyId',
+  'companyName',
+  'legacyEmail',
+  'status',
+  'resolutionContactId',
+  'resolvedAt',
+  'resolvedBy',
+  'decisionNote',
+  'createdAt',
+] as const;
+
+const reviewViewData = defineDatabasePermission((p) =>
+  p.collection('crmCompanyEmailMigrationReview').read(reviewFields),
+);
+
+const reviewResolveData = defineDatabasePermission((p) =>
+  p
+    .collection('crmCompanyEmailMigrationReview')
+    .read(reviewFields)
+    .update([
+      'status',
+      'resolutionContactId',
+      'resolvedAt',
+      'resolvedBy',
+      'decisionNote',
+    ]),
+);
+
+// Resolving a legacy address may write it to the chosen person, but never
+// replaces an email that person already has.
+const reviewContactData = defineDatabasePermission((p) =>
+  p
+    .collection('crmContacts')
+    .read(['id', 'companyId', 'email'])
+    .update(['email']),
+);
+
+/**
+ * The technical queue left by the company-email migration. It is a separate
+ * capability from the CRM company model: a role gets it only by explicit
+ * grant, and the regular company endpoints never read or write it.
+ */
+export const companyEmailMigrationResource = defineCompositeResource(
+  'crm.companyEmailMigration',
+  (resource) =>
+    resource
+      .title('Company email migration')
+      .action('view', (action) =>
+        action.title('View').grant('reviews', reviewViewData),
+      )
+      .action('resolve', (action) =>
+        action
+          .title('Resolve')
+          .grant('reviews', reviewResolveData)
+          .grant('contacts', reviewContactData),
+      ),
 );
 
 export const companyResource = defineCompositeResource(

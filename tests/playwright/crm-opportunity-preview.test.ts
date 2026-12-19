@@ -86,7 +86,6 @@ async function createOpportunity(
       data: {
         name: companyName,
         industry: 'Manufacturing',
-        email: 'sales@northwind.example',
         phone: '+1 206 555 0123',
       },
     });

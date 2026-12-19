@@ -189,6 +189,21 @@ export const permissionWorkspaceSelection: PermissionWorkspaceSelection = {
     },
     {
       type: 'composite',
+      id: 'crm.companyEmailMigration',
+      actions: ['view', 'resolve'],
+      actionDescriptions: {
+        view: { key: 'crm.permissions.companyEmailMigration.view' },
+        resolve: { key: 'crm.permissions.companyEmailMigration.resolve' },
+      },
+      scopeTitles: {
+        crmCompanyEmailMigrationReview: {
+          key: 'crm.companyEmailMigration.title',
+        },
+        crmContacts: { key: 'crm.contacts.title' },
+      },
+    },
+    {
+      type: 'composite',
       id: 'crm.matters',
       actions: ['view', 'create', 'edit', 'delete'],
       actionDescriptions: {

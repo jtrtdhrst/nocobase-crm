@@ -608,10 +608,6 @@ export default function CrmOpportunityPreview(): ReactElement {
                       value: company.industry,
                     },
                     {
-                      label: t('crm.companies.email'),
-                      value: company.email,
-                    },
-                    {
                       label: t('crm.companies.phone'),
                       value: company.phone,
                     },

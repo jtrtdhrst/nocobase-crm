@@ -42,10 +42,14 @@ jobs:
         run: pnpm typecheck
       - name: Unit and integration tests
         run: pnpm test
-      - name: Install Chromium for the Opportunity activity E2E
+      # The required PR check includes the company/contact browser flow and
+      # the Opportunity activity indicator. Each starts its own disposable
+      # application on a fresh SQLite database, so neither depends on a shared
+      # environment or a previous run's data.
+      - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
-      # The script starts a disposable application on a fresh SQLite database,
-      # so the required Opportunity activity E2E never depends on another App.
+      - name: CRM company and contact E2E
+        run: pnpm test:e2e:app tests/playwright/crm-company-contact-model.test.ts
       - name: Opportunity activity E2E
         run: pnpm test:e2e:app tests/playwright/crm-opportunity-activity-indicator.test.ts
       - name: Build deployment archive

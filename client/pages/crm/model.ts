@@ -7,7 +7,6 @@ export interface CrmCompany {
   readonly industry?: string | null;
   readonly website?: string | null;
   readonly phone?: string | null;
-  readonly email?: string | null;
   readonly address?: string | null;
   readonly nip?: string | null;
   readonly regon?: string | null;
@@ -691,6 +690,26 @@ export async function updateCrmRecord(
       'Idempotency-Key': `${Date.now()}.${createUuid()}`,
     },
     body: JSON.stringify({ filter: { id }, values: data }),
+  });
+}
+
+/**
+ * Creates one company through its own route. The route is a standard
+ * mutation, so it requires an operation key even though the form has no
+ * submission wrapper of its own.
+ */
+export async function createCrmCompany(
+  api: ApiClient,
+  values: Record<string, unknown>,
+): Promise<void> {
+  await api.request({
+    path: '/crmCompanies/create',
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `${Date.now()}.${createUuid()}`,
+    },
+    body: JSON.stringify(values),
   });
 }
 
