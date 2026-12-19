@@ -67,6 +67,12 @@ async function createContact(
   expect(response.ok()).toBe(true);
 }
 
+/** A matter that is not linked to the lead under test, so "Link a matter" has an option. */
+async function createMatter(page: Page, title: string): Promise<void> {
+  const response = await postApi(page, 'crmMatters/create', { title });
+  expect(response.ok()).toBe(true);
+}
+
 test('creates and filters leads, links tasks, and converts in Opportunities', async ({
   page,
 }) => {
@@ -83,6 +89,9 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   const firstName = 'Ada';
   const lastName = `Prospect ${suffix}`;
   await createContact(page, companyId, firstName, lastName);
+  // Created before the lead drawer loads its matter list, so "Link a matter"
+  // always has an option, even on a database no other test has touched.
+  await createMatter(page, `Linkable matter ${suffix}`);
 
   await page.goto(new URL('crm/leads', appRoot).toString());
   await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
@@ -136,6 +145,8 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await page.getByRole('option', { name: companyName }).click();
   await editEmptyLeadDialog.getByLabel('Contact person').click();
   await page.getByRole('option', { name: contactName }).click();
+  await editEmptyLeadDialog.getByLabel('Prospect status').click();
+  await page.getByRole('option', { name: 'Qualified' }).click();
   await editEmptyLeadDialog.getByRole('button', { name: 'Save' }).click();
   await expect(emptyLeadDrawer.getByText(contactName)).toBeVisible();
   await expect(emptyLeadDrawer.getByText(companyName)).toBeVisible();
