@@ -297,6 +297,7 @@ test(
     });
     const reviewId = randomUUID();
     const conflictReviewId = randomUUID();
+    const outdatedReviewId = randomUUID();
     await connection.query
       .insertInto('crmCompanyEmailMigrationReview')
       .values([
@@ -313,6 +314,14 @@ test(
           companyId,
           companyName: 'Scoped company',
           legacyEmail: 'other-legacy@example.test',
+          status: 'pending',
+          createdAt: new Date(),
+        },
+        {
+          id: outdatedReviewId,
+          companyId,
+          companyName: 'Scoped company',
+          legacyEmail: 'outdated@example.test',
           status: 'pending',
           createdAt: new Date(),
         },
@@ -351,6 +360,24 @@ test(
       json({ action: 'assign', contactId: contactWithEmail }),
     );
     expect(conflict.status).toBe(409);
+    // An address that no longer belongs to anyone is marked outdated, and the
+    // decision stays in the row.
+    const outdated = await admin.fetch(
+      `/crmCompanyEmailMigrationReview/${outdatedReviewId}/resolve`,
+      json({ action: 'outdated', note: 'The mailbox no longer exists.' }),
+    );
+    expect(outdated.status).toBe(200);
+    const outdatedRow = await connection.query
+      .selectFrom('crmCompanyEmailMigrationReview')
+      .select(['status', 'resolutionContactId', 'resolvedBy', 'decisionNote'])
+      .where('id', '=', outdatedReviewId)
+      .executeTakeFirstOrThrow();
+    expect(outdatedRow).toMatchObject({
+      status: 'outdated',
+      resolutionContactId: null,
+      decisionNote: 'The mailbox no longer exists.',
+    });
+    expect(outdatedRow.resolvedBy).toBeTruthy();
     // Resolving twice is refused.
     const twice = await admin.fetch(
       `/crmCompanyEmailMigrationReview/${reviewId}/resolve`,

@@ -654,6 +654,26 @@ export async function updateCrmRecord(
 }
 
 /**
+ * Creates one company through its own route. The route is a standard
+ * mutation, so it requires an operation key even though the form has no
+ * submission wrapper of its own.
+ */
+export async function createCrmCompany(
+  api: ApiClient,
+  values: Record<string, unknown>,
+): Promise<void> {
+  await api.request({
+    path: '/crmCompanies/create',
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `${Date.now()}.${createUuid()}`,
+    },
+    body: JSON.stringify(values),
+  });
+}
+
+/**
  * Updates one company through its own PATCH route, which validates the NIP,
  * clears lookup-derived data on a NIP change and starts the registry lookup.
  * The generic `/crmCompanies/updateOne` repository action is not registered.

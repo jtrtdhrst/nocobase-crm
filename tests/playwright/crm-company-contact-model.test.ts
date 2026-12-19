@@ -47,6 +47,9 @@ test('company and contact persons: one email per person, previews, lead and proj
   page,
   browser,
 }) => {
+  // The dev server compiles each page on first visit, and this flow crosses
+  // many pages; keep the test timeout above the per-action timeouts.
+  test.setTimeout(300_000);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signIn(page);
   await page.goto(new URL('crm/companies', appRoot).toString());
@@ -62,6 +65,10 @@ test('company and contact persons: one email per person, previews, lead and proj
     .click();
   const companyRow = page.getByRole('row').filter({ hasText: companyName });
   await expect(companyRow).toBeVisible();
+  const companyId = companyIdOf(
+    await apiRows(page, 'crmCompanies'),
+    companyName,
+  );
 
   // 2. The list and the quick preview show no company email.
   await expect(page.getByRole('columnheader', { name: 'Email' })).toHaveCount(
@@ -115,6 +122,8 @@ test('company and contact persons: one email per person, previews, lead and proj
   }
 
   // 4. The company profile shows both people, their addresses and links.
+  await preview.getByRole('button', { name: 'Cancel' }).click();
+  await expect(preview).toBeHidden();
   await companyRow
     .getByRole('button', { name: `Actions for ${companyName}` })
     .click();
@@ -160,8 +169,19 @@ test('company and contact persons: one email per person, previews, lead and proj
   // 6. Create lead from the profile: company preselected, its people offered.
   await page.getByRole('button', { name: 'Create lead' }).click();
   const leadDialog = page.getByRole('dialog', { name: 'New lead' });
-  await expect(leadDialog).toBeVisible();
-  await expect(leadDialog.getByText(companyName)).toBeVisible();
+  // The leads workspace fetches its data before the nested dialog renders.
+  await expect(leadDialog).toBeVisible({ timeout: 60_000 });
+  const organization = leadDialog.getByLabel('Organization');
+  // The trigger shows the selected value; its label resolves once the options
+  // are open, so accept either the id or the name here.
+  const organizationText = (await organization.textContent()) ?? '';
+  expect(
+    organizationText.includes(companyId) ||
+      organizationText.includes(companyName),
+  ).toBe(true);
+  await organization.click();
+  await expect(page.getByRole('option', { name: companyName })).toBeVisible();
+  await page.keyboard.press('Escape');
   await leadDialog.getByLabel('Contact person').click();
   await expect(
     page.getByRole('option', {
@@ -173,10 +193,6 @@ test('company and contact persons: one email per person, previews, lead and proj
       name: `${people[1].firstName} ${people[1].lastName}`,
     }),
   ).toBeVisible();
-  const companyId = companyIdOf(
-    await apiRows(page, 'crmCompanies'),
-    companyName,
-  );
 
   // 7. Without a won opportunity the project action explains the sequence.
   await page.goto(
@@ -243,6 +259,7 @@ test('company and contact persons: one email per person, previews, lead and proj
 
   // Repeating the action opens the existing project instead of duplicating it.
   await page.goBack();
+  await page.reload();
   await projectButton.click();
   await projectDialog.getByLabel('Won opportunity').click();
   await page

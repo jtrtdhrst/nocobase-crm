@@ -3193,16 +3193,33 @@ export default defineApiRoutes(async (app: Application) => {
           }
           resolutionContactId = databaseString(contact.id, 'crmContacts.id');
         }
-        await reviews.updateOne({
-          filter: { id },
-          values: {
-            status: input.action === 'assign' ? 'assigned' : 'outdated',
-            resolutionContactId,
-            resolvedAt: new Date(),
-            resolvedBy: actor.id,
-            decisionNote: input.note ?? null,
-          },
-        });
+        // Conditional on the state read above: a concurrent administrator
+        // resolve must lose instead of overwriting the first decision.
+        await reviews
+          .updateOne({
+            filter: { id, status: 'pending' },
+            values: {
+              status: input.action === 'assign' ? 'assigned' : 'outdated',
+              resolutionContactId,
+              resolvedAt: new Date(),
+              resolvedBy: actor.id,
+              decisionNote: input.note ?? null,
+            },
+          })
+          .catch((error: unknown) => {
+            if (
+              error instanceof RepositoryError &&
+              error.code === 'RECORD_NOT_FOUND'
+            ) {
+              throw new ApiError({
+                status: 'FAILED_PRECONDITION',
+                reason: 'CRM_COMPANY_EMAIL_REVIEW_ALREADY_RESOLVED',
+                domain: 'crm',
+                message: 'This legacy address has already been resolved.',
+              });
+            }
+            throw error;
+          });
         return {
           id,
           status: input.action === 'assign' ? 'assigned' : 'outdated',

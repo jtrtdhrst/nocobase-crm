@@ -83,6 +83,29 @@ async function hasColumn(
   return rows.length > 0;
 }
 
+/**
+ * The physical table exists. A rerun after a failure between creating the
+ * review table and dropping the company column must continue, not create it
+ * twice.
+ */
+async function hasTable(
+  connection: MigrationConnection,
+  table: string,
+): Promise<boolean> {
+  const dialect = String(connection.dialect).toLowerCase();
+  const client = await connection.client<RawClient>();
+  if (dialect.includes('sqlite')) {
+    const rows = await client.raw<Array<{ name: string }>>(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${table}'`,
+    );
+    return rows.length > 0;
+  }
+  const rows = await client.raw<Array<{ table_name: string }>>(
+    `SELECT table_name FROM information_schema.tables WHERE table_name = '${table}'`,
+  );
+  return rows.length > 0;
+}
+
 interface ReviewRow {
   readonly id: string;
   readonly companyId: string | null;
@@ -132,23 +155,46 @@ const migration: MigrationDefinition = defineMigration({
   name: '202612190001_remove_crm_company_email',
   transaction: false,
   async up(ctx) {
-    const { builder, query } = ctx;
+    const { builder, query, connection } = ctx;
+    // A previous attempt may have finished the data move but not recorded
+    // itself. The column is the marker: once it is gone, there is nothing left
+    // to preserve and a rerun must not duplicate the review rows.
+    if (!(await hasColumn(connection, 'crm_companies', 'email'))) return;
     const now = new Date();
-    await builder.createCollection(REVIEW_COLLECTION, (c) => {
-      c.string('id', { length: 64 }).primary().notNull();
-      c.string('companyId', { length: 64 }).nullable();
-      c.string('companyName', { length: 255 }).nullable();
-      c.string('legacyEmail', { length: 255 }).notNull();
-      // pending | transferred | assigned | outdated
-      c.string('status', { length: 32 }).notNull().defaultTo('pending');
-      c.string('resolutionContactId', { length: 64 }).nullable();
-      c.datetimeTz('resolvedAt').nullable();
-      c.string('resolvedBy', { length: 64 }).nullable();
-      c.text('decisionNote').nullable();
-      c.datetimeTz('createdAt').notNull();
-      c.index('companyId', { name: 'ix_crm_company_email_review_company' });
-      c.index('status', { name: 'ix_crm_company_email_review_status' });
-    });
+    const reviewExists = await hasTable(
+      connection,
+      'crm_company_email_migration_review',
+    );
+    if (!reviewExists) {
+      await builder.createCollection(REVIEW_COLLECTION, (c) => {
+        c.string('id', { length: 64 }).primary().notNull();
+        c.string('companyId', { length: 64 }).nullable();
+        c.string('companyName', { length: 255 }).nullable();
+        c.string('legacyEmail', { length: 255 }).notNull();
+        // pending | transferred | assigned | outdated
+        c.string('status', { length: 32 }).notNull().defaultTo('pending');
+        c.string('resolutionContactId', { length: 64 }).nullable();
+        c.datetimeTz('resolvedAt').nullable();
+        c.string('resolvedBy', { length: 64 }).nullable();
+        c.text('decisionNote').nullable();
+        c.datetimeTz('createdAt').notNull();
+        c.index('companyId', { name: 'ix_crm_company_email_review_company' });
+        c.index('status', { name: 'ix_crm_company_email_review_status' });
+      });
+    }
+    // A partial rerun keeps what the earlier attempt already decided.
+    const handled = new Set(
+      (
+        reviewExists
+          ? await query
+              .selectFrom(REVIEW_COLLECTION)
+              .select(['companyId', 'legacyEmail'])
+              .execute()
+          : []
+      ).map(
+        (row) => `${String(row.companyId)}\u0000${String(row.legacyEmail)}`,
+      ),
+    );
 
     const companies = await query
       .selectFrom('crmCompanies')
@@ -199,15 +245,21 @@ const migration: MigrationDefinition = defineMigration({
 
     const reviews: ReviewRow[] = [];
     for (const company of legacy) {
+      if (handled.has(`${company.id}\u0000${company.email}`)) continue;
       const companyContacts = contactsByCompany.get(company.id) ?? [];
       const soleContact =
         companyContacts.length === 1 ? companyContacts[0] : null;
-      if (soleContact && soleContact.email.length === 0) {
-        await query
-          .updateTable('crmContacts')
-          .set({ email: company.email })
-          .where('id', '=', soleContact.id)
-          .execute();
+      if (
+        soleContact &&
+        (soleContact.email.length === 0 || soleContact.email === company.email)
+      ) {
+        if (soleContact.email.length === 0) {
+          await query
+            .updateTable('crmContacts')
+            .set({ email: company.email })
+            .where('id', '=', soleContact.id)
+            .execute();
+        }
         reviews.push({
           id: randomUUID(),
           companyId: company.id,

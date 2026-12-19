@@ -18,7 +18,7 @@ import {
   type CompanyForm,
 } from './company-form.js';
 import {
-  createCrmRecord,
+  createCrmCompany,
   updateCrmCompany,
   useCrmRows,
   type CrmCompany,
@@ -241,9 +241,8 @@ export default function CrmCompaniesPage(): ReactElement {
     setCreateNipError(null);
     setCreateError(null);
     try {
-      await createCrmRecord(
+      await createCrmCompany(
         api,
-        'crmCompanies',
         companyCreatePayload(form, createEdited.current),
       );
       setOpen(false);
