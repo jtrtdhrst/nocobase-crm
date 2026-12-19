@@ -33,6 +33,9 @@ Publiczny formularz WWW z gałęzi `feat/public-legal-intake-to-opportunity` jes
 - [ ] Jednoznaczne zapytanie o usługę prawną tworzy jeden Lead ze źródłem `email` i linkiem do wiadomości.
 - [ ] Niejednoznaczny e-mail trafia do „Wymaga kwalifikacji” i nie tworzy Opportunity automatycznie.
 - [ ] Klasyfikacja AI działa jako background structured call NocoBase 3 Chat Agent / Model service z JSON Schema; nie używa starego węzła Workflow AI z NocoBase 2.
+- [ ] Klasyfikator korzysta z serwerowego Background Structured Call, nie tworzy konwersacji przez `/api/agents/conversations` i nie używa Coding Agent/Runner.
+- [ ] Model Service typu `chat` jest skonfigurowany w runtime; brak konfiguracji prowadzi do `needs_review`.
+- [ ] Implementacja używa wyłącznie publicznego API/typów zainstalowanej wersji Agents pluginu; bez zgadywania sygnatur i bez prywatnych importów.
 - [ ] Niepoprawny wynik, timeout, niski confidence lub brak modelu kończy się `needs_review`, nigdy auto-Lead.
 - [ ] AI classifier nie ma narzędzi zapisu CRM ani bezpośredniego dostępu do SQL/Repository.
 - [ ] Surowa treść maila, załączniki, adresy e-mail i szczegóły spraw prawnych nie trafiają do modelu; jeżeli nie można przygotować bezpiecznego inputu, następuje ręczna kwalifikacja.
@@ -64,6 +67,68 @@ Referencje NocoBase 3:
 - Online Agents, w tym background structured calls: https://docs.nocobase.com/manual/agent/online-agent/
 - Agents plugin / API modelu i narzędzi: https://docs.nocobase.com/core/using-plugins/agents-and-knowledge/agents/
 - Background jobs: https://docs.nocobase.com/core/developing-apps/background-tasks/
+
+### Konkretna integracja Chat Agent — background call, nie interaktywny chat
+
+To ma być wywołanie modelu wykonywane po stronie serwera bez udziału użytkownika. Nie implementować klasyfikacji przez otwarcie lub tworzenie zwykłej konwersacji czatu.
+
+**Konfiguracja runtime**
+- W NocoBase skonfigurować w `System settings → AI → Model services` aktywny Model Service oraz model typu `chat`. Klucz API i ustawienia dostawcy są konfiguracją środowiska, nie kodem ani sekretem w repo.
+- Zależność `@nocobase/app-plugin-agents` jest już rejestrowana po stronie serwera i klienta. To nie oznacza jeszcze, że w danym środowisku istnieje skonfigurowany Model Service.
+- Przy starcie/wywołaniu sprawdzić dostępność modelu. Brak lub błąd konfiguracji ma dawać `needs_review`, a nie blokować synchronizację Mail.
+
+**Właściwy kanał wykonania**
+- Uruchamiać Background Structured Call przez serwerowy Chat Agent / Model Service, a zadanie zlecać przez JobExecutor. Wykonanie jest ciche: nie wymaga sesji użytkownika ani interaktywnego panelu chat.
+- Nie używać `POST /api/agents/conversations` jako mechanizmu klasyfikacji. Ten endpoint jest częścią przepływu tworzenia konwersacji Online Agent; nie jest zamiennikiem background structured call.
+- Nie używać Coding Agent, Runner, Machine Agent ani CLI do klasyfikacji semantycznej poczty. Te mechanizmy służą do zadań wykonywanych przez narzędzie na podłączonym runtime.
+- Nie wykonywać wywołania modelu wewnątrz transakcji zapisu/synchronizacji wiadomości. Najpierw trwały receipt i enqueue job, potem wywołanie modelu, walidacja wyniku i dopiero deterministyczna decyzja domenowa.
+
+**Kontrakt wyniku**
+Model ma zwrócić dokładnie obiekt zgodny ze schematem (bez dodatkowych pól i bez tekstowego uzasadnienia):
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["classification", "confidence", "reasonCode"],
+  "properties": {
+    "classification": {
+      "type": "string",
+      "enum": ["offer_request", "general_message", "needs_review"]
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "reasonCode": {
+      "type": "string",
+      "enum": [
+        "new_legal_service",
+        "existing_matter",
+        "billing_or_admin",
+        "newsletter_or_notification",
+        "unclear"
+      ]
+    }
+  }
+}
+```
+
+Serwer musi ponownie zwalidować obiekt (Zod lub równoważny walidator), niezależnie od deklarowanego JSON Schema modelu. Próg confidence ma być konfigurowalny po stronie serwera; poniżej progu wynik jest `needs_review`. Nie przechowywać ani nie wyświetlać swobodnego uzasadnienia AI.
+
+**Nie zgadywać API**
+Dokumentacja NocoBase 3 opisuje możliwość Background Structured Calls, ale nie publikuje w tej sekcji stabilnej sygnatury wywołania dla aplikacji. Implementujący ma przed użyciem sprawdzić dokładnie zainstalowaną wersję `@nocobase/app-plugin-agents` (`2.0.0-beta.29` w obecnym `package.json`), skill pluginu, publiczne eksporty i typy `.d.ts`. Zbudować jeden wąski adapter serwerowy dla klasyfikatora. Nie wymyślać nazw metod, nie importować prywatnych ścieżek pluginu i nie opierać wdrożenia na wewnętrznych endpointach. Jeżeli bieżąca wersja pluginu nie udostępnia publicznego kontraktu Background Structured Call, zatrzymać implementację tego adaptera i zgłosić brak kompatybilnego API zamiast obchodzić go bezpośrednim SDK lub endpointem czatu.
+
+**Minimalne uprawnienia**
+Chat Agent w tym zadaniu nie otrzymuje CRM business tools. Nie rejestrować mu narzędzi odczytu ani zapisu Lead/Opportunity, nie przyznawać dostępu do SQL/Repository. Wynik modelu jest tylko sugestią klasyfikacji; tylko kod backendu i wspólny CRM domain service mogą utworzyć Lead. Opportunity nadal wymaga kwalifikacji pracownika.
+
+**Testy mechanizmu**
+- test kontraktowy adaptera potwierdza użycie Background Structured Call i właściwego Model Service, a nie endpointu konwersacji;
+- test potwierdza brak CRM tools w scope klasyfikatora;
+- testy pokrywają brak Model Service, niedostępny model, timeout, invalid JSON, dodatkowe pole, confidence poniżej progu i ponowne dostarczenie joba;
+- test integracyjny potwierdza, że błąd AI nie tworzy Lead/Opportunity, a wiadomość trafia do `needs_review`;
+- test sprawdza, że do adaptera nie trafiają surowe body, załączniki, dane kontaktowe ani szczegóły sprawy.
 
 ### Docelowy przebieg AI triage
 
