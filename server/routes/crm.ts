@@ -176,6 +176,7 @@ const taskFields = [
   'opportunityId',
   'contactId',
   'leadId',
+  'projectId',
 ];
 const taskEditFields = ['subject', 'description', 'dueAt', 'status'];
 const leadFields = [
@@ -244,7 +245,15 @@ const taskPickerFields = [
   'companyId',
   'opportunityId',
   'leadId',
+  'projectId',
 ];
+const PROJECT_STATUSES = [
+  'planned',
+  'in_progress',
+  'on_hold',
+  'completed',
+  'cancelled',
+] as const;
 const idempotencyHeaderSchema = z.object({
   'idempotency-key': z.string().regex(/^\d{13}\.[0-9a-f-]{36}$/i),
 });
@@ -484,6 +493,8 @@ const taskCreateSchema = z.strictObject({
   companyId: z.string().min(1).max(64).optional(),
   opportunityId: z.string().min(1).max(64).optional(),
   contactId: z.string().min(1).max(64).optional(),
+  /** A delivery task belongs to a project; sales tasks stay on the opportunity. */
+  projectId: z.string().min(1).max(64).optional(),
 });
 const LEGAL_DEADLINE_TYPES = [
   'court_procedural',
@@ -1052,6 +1063,7 @@ export default defineApiRoutes(async (app: Application) => {
     '/crmCompanies/*',
     '/crmContacts/*',
     '/crmOpportunities/*',
+    '/crmProjects/*',
     '/crmLeads/*',
     '/crmTasks/*',
     '/crmCustomers/*',
@@ -2313,6 +2325,14 @@ export default defineApiRoutes(async (app: Application) => {
               message: 'This lead has been rejected.',
             });
           }
+          if (lead.prospectStatus !== 'qualified') {
+            throw new ApiError({
+              status: 'INVALID_ARGUMENT',
+              reason: 'CRM_LEAD_NOT_QUALIFIED',
+              domain: 'crm',
+              message: 'Qualify the lead before converting it.',
+            });
+          }
           const contactId = lead.contactId as string | null;
           let companyId = lead.companyId as string | null;
           if (contactId) {
@@ -3204,9 +3224,22 @@ export default defineApiRoutes(async (app: Application) => {
         c.get('authz'),
         'crm.tasks',
         'create',
-        ['crmTasks', 'crmCompanies', 'crmContacts', 'crmOpportunities'],
+        [
+          'crmTasks',
+          'crmCompanies',
+          'crmContacts',
+          'crmOpportunities',
+          'crmProjects',
+        ],
       );
       const record = await database.transaction(async (tx) => {
+        if (input.projectId) {
+          const project = await tx
+            .repository('crmProjects')
+            .withPolicy(policies.crmProjects)
+            .findOne({ filter: { id: input.projectId } });
+          if (!project) throw denied(decision);
+        }
         if (input.companyId) {
           const company = await tx
             .repository('crmCompanies')
@@ -4165,6 +4198,67 @@ export default defineApiRoutes(async (app: Application) => {
     },
   );
 
+  /**
+   * Opens the one delivery project of a won opportunity inside the caller's
+   * transaction. `sourceOpportunityId` is unique, so a repeat returns the row
+   * that already exists instead of a second project. The project keeps the
+   * opportunity's client links and owner; nothing is invented when the
+   * opportunity has no company or contact.
+   */
+  async function openProjectForOpportunity(
+    tx: DatabaseConnection,
+    policies: Record<string, unknown>,
+    opportunityId: string,
+    opportunity: Record<string, unknown>,
+  ): Promise<{ projectId: string; created: boolean }> {
+    const projectRepository = tx
+      .repository('crmProjects')
+      .withPolicy(policies.crmProjects as never);
+    const existing = await projectRepository.findOne({
+      filter: { sourceOpportunityId: opportunityId },
+    });
+    if (existing) {
+      return {
+        projectId: databaseString(existing.id, 'crmProjects.id'),
+        created: false,
+      };
+    }
+    const companyId = relationId(opportunity.companyId);
+    const contactId = relationId(opportunity.contactId);
+    const ownerId = relationId(opportunity.ownerId);
+    if (!ownerId) {
+      throw new Error('The source opportunity has no owner to inherit.');
+    }
+    const id = randomUUID();
+    const now = new Date();
+    await tx
+      .repository('crmProjects')
+      .withPolicy(
+        allowServerGeneratedCreateFields(policies.crmProjects, [
+          'id',
+          'ownerId',
+          'status',
+          'createdAt',
+          'updatedAt',
+        ]) as never,
+      )
+      .createOne({
+        values: {
+          id,
+          title: databaseString(opportunity.title, 'crmOpportunities.title'),
+          sourceOpportunityId: opportunityId,
+          ...(companyId ? { companyId } : {}),
+          ...(contactId ? { contactId } : {}),
+          ownerId,
+          status: 'planned',
+          createdAt: now,
+          updatedAt: now,
+        },
+        select: (select) => select.fields('id'),
+      });
+    return { projectId: id, created: true };
+  }
+
   router.post(
     '/crmOpportunities/:id/fire',
     info('crmOpportunityFire', 'Move an opportunity to the next stage'),
@@ -4193,7 +4287,7 @@ export default defineApiRoutes(async (app: Application) => {
         });
       try {
         const name = await runtime.boundLifecycle('crmOpportunities', id);
-        const result = await runtime.fire(name, id, body.transition, {
+        const fireOptions = {
           actor,
           manual: true,
           // Round-trip through JSON so the payload matches the JsonObject input.
@@ -4207,7 +4301,51 @@ export default defineApiRoutes(async (app: Application) => {
           ...(body.expectVersion === undefined
             ? {}
             : { expect: { version: body.expectVersion } }),
-        });
+        };
+        if (body.transition === 'win') {
+          // Winning is the only door to delivery: the opportunity transition
+          // and its project commit in one transaction, so a refusal leaves
+          // both the opportunity and the project untouched.
+          const projectAuthorization = await requirePolicies(
+            c.get('authz'),
+            'crm.projects',
+            'create',
+            ['crmProjects', 'crmOpportunities', 'crmCompanies', 'crmContacts'],
+          );
+          const outcome = await database.transaction(async (tx) => {
+            const result = await runtime.fire(name, id, body.transition, {
+              ...fireOptions,
+              transaction: tx,
+            });
+            const source = await tx
+              .repository('crmOpportunities')
+              .withPolicy(projectAuthorization.policies.crmOpportunities)
+              .findOne({ filter: { id } });
+            if (!source) throw denied(projectAuthorization.decision);
+            const project = await openProjectForOpportunity(
+              tx,
+              projectAuthorization.policies,
+              id,
+              source,
+            );
+            return { result, ...project };
+          });
+          const view = await runtime.view(name, id, actor);
+          return c.json({
+            data: {
+              ...view,
+              replayed: outcome.result.replayed === true,
+              projectId: outcome.projectId,
+              projectCreated: outcome.created,
+            },
+          });
+        }
+        const result = await runtime.fire(
+          name,
+          id,
+          body.transition,
+          fireOptions,
+        );
         const view = await runtime.view(name, id, actor);
         return c.json({
           data: { ...view, replayed: result.replayed === true },
@@ -4215,6 +4353,319 @@ export default defineApiRoutes(async (app: Application) => {
       } catch (error) {
         throw toApiError(error);
       }
+    },
+  );
+
+  router.post(
+    '/crmOpportunities/:id/create-project',
+    info(
+      'crmCreateProjectFromOpportunity',
+      'Open a delivery project for a won opportunity',
+      z.object({
+        opportunityId: z.string(),
+        projectId: z.string(),
+        created: z.boolean(),
+      }),
+    ),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    apiValidator('header', idempotencyHeaderSchema),
+    async (c) => {
+      const actorId = signedInId(c);
+      const opportunityId = c.req.valid('param').id;
+      const authorizeCreate = () =>
+        requirePolicies(c.get('authz'), 'crm.projects', 'create', [
+          'crmProjects',
+          'crmOpportunities',
+          'crmCompanies',
+          'crmContacts',
+        ]);
+      // Authorization resolves policies through the database, so it runs
+      // before the business transaction opens.
+      let resolvedAuthorization:
+        Awaited<ReturnType<typeof authorizeCreate>> | undefined;
+      const authorize = async () => {
+        resolvedAuthorization = await authorizeCreate();
+      };
+      let run;
+      try {
+        run = await executeIdempotentMutation<{
+          opportunityId: string;
+          projectId: string;
+          created: boolean;
+        }>({
+          connection,
+          key: c.req.valid('header')['idempotency-key'],
+          principal: `${app.appName}:${actorId}`,
+          operation: `crm/opportunities/${opportunityId}/create-project`,
+          input: { opportunityId },
+          authorize,
+          authorizeReplay: async (result) => {
+            await authorize();
+            const { decision, policies } = resolvedAuthorization!;
+            const project = await connection
+              .repository('crmProjects')
+              .withPolicy(policies.crmProjects)
+              .findOne({ filter: { id: result.projectId } });
+            if (!project) throw denied(decision);
+          },
+          execute: async (tx) => {
+            if (!resolvedAuthorization) await authorize();
+            const { decision, policies } = resolvedAuthorization!;
+            const opportunity = await tx
+              .repository('crmOpportunities')
+              .withPolicy(policies.crmOpportunities)
+              .findOne({ filter: { id: opportunityId } });
+            if (!opportunity) throw denied(decision);
+            if (opportunity.stage !== 'won') {
+              throw new ApiError({
+                status: 'INVALID_ARGUMENT',
+                reason: 'CRM_OPPORTUNITY_NOT_WON',
+                domain: 'crm',
+                message: 'Only a won opportunity can open a project.',
+              });
+            }
+            return {
+              opportunityId,
+              ...(await openProjectForOpportunity(
+                tx,
+                policies,
+                opportunityId,
+                opportunity,
+              )),
+            };
+          },
+        });
+      } catch (error) {
+        // A concurrent request may have inserted the project after this one
+        // checked; the unique source opportunity is the final guard, and the
+        // project that won the race is the answer.
+        if (isUniqueConstraintViolation(error)) {
+          if (!resolvedAuthorization) await authorize();
+          const existing = await connection
+            .repository('crmProjects')
+            .withPolicy(resolvedAuthorization!.policies.crmProjects)
+            .findOne({ filter: { sourceOpportunityId: opportunityId } });
+          if (existing) {
+            return c.json({
+              data: {
+                opportunityId,
+                projectId: databaseString(existing.id, 'crmProjects.id'),
+                created: false,
+              },
+            });
+          }
+        }
+        throw error;
+      }
+      c.header('Idempotency-Replayed', String(run.replayed));
+      return c.json({ data: run.data });
+    },
+  );
+
+  router.get(
+    '/crmProjects/list',
+    info(
+      'crmProjectList',
+      'List delivery projects with their source and client names',
+      z.object({
+        projects: z.array(z.unknown()),
+        opportunities: z.array(z.object({ id: z.string(), title: z.string() })),
+        companies: z.array(z.object({ id: z.string(), name: z.string() })),
+      }),
+    ),
+    async (c) => {
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.projects',
+        'view',
+        ['crmProjects', 'crmOpportunities', 'crmCompanies'],
+      );
+      const [projects, opportunities, companies] = await Promise.all([
+        connection
+          .repository('crmProjects')
+          .withPolicy(policies.crmProjects)
+          .findMany({
+            limit: 100,
+            sort: (sort) => sort.field('createdAt').desc(),
+          }),
+        connection
+          .repository('crmOpportunities')
+          .withPolicy(policies.crmOpportunities)
+          .findMany({
+            limit: 100,
+            select: (select) => select.fields('id', 'title'),
+          }),
+        connection
+          .repository('crmCompanies')
+          .withPolicy(policies.crmCompanies)
+          .findMany({
+            limit: 100,
+            select: (select) => select.fields('id', 'name'),
+          }),
+      ]);
+      return c.json({ data: { projects, opportunities, companies } });
+    },
+  );
+
+  router.post(
+    '/crmProjects/:id/update',
+    info(
+      'crmUpdateProject',
+      'Update a delivery project',
+      z.object({ id: z.string() }),
+    ),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    apiValidator('header', idempotencyHeaderSchema),
+    apiValidator(
+      'json',
+      z.strictObject({
+        values: z
+          .strictObject({
+            title: z.string().trim().min(1).max(255).optional(),
+            description: z.string().max(5000).nullable().optional(),
+            status: z.enum(PROJECT_STATUSES).optional(),
+          })
+          .refine((values) => Object.keys(values).length > 0),
+      }),
+    ),
+    async (c) => {
+      const actorId = signedInId(c);
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      const authorizeEdit = () =>
+        requirePolicies(c.get('authz'), 'crm.projects', 'edit', [
+          'crmProjects',
+        ]);
+      const run = await executeIdempotentMutation<{ id: string }>({
+        connection,
+        key: c.req.valid('header')['idempotency-key'],
+        principal: `${app.appName}:${actorId}`,
+        operation: `crm/projects/${id}/update`,
+        input: { id, ...input },
+        authorize: async () => {
+          await authorizeEdit();
+        },
+        authorizeReplay: async (result) => {
+          await authorizeEdit();
+          const { decision, policies } = await authorizeEdit();
+          const project = await connection
+            .repository('crmProjects')
+            .withPolicy(policies.crmProjects)
+            .findOne({ filter: { id: result.id } });
+          if (!project) throw denied(decision);
+        },
+        execute: async (tx) => {
+          const { decision, policies } = await authorizeEdit();
+          const repository = tx
+            .repository('crmProjects')
+            .withPolicy(
+              allowServerGeneratedUpdateFields(policies.crmProjects, [
+                'updatedAt',
+              ]) as never,
+            );
+          const current = await repository.findOne({ filter: { id } });
+          if (!current) throw denied(decision);
+          await repository.updateOne({
+            filter: { id },
+            values: { ...input.values, updatedAt: new Date() },
+          });
+          return { id };
+        },
+      });
+      c.header('Idempotency-Replayed', String(run.replayed));
+      return c.json({ data: run.data });
+    },
+  );
+
+  router.get(
+    '/crmOpportunities/:id/project',
+    info(
+      'crmOpportunityProject',
+      'Read the delivery project of an opportunity',
+      z.object({ project: z.unknown().nullable() }),
+    ),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    async (c) => {
+      const id = c.req.valid('param').id;
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.projects',
+        'view',
+        ['crmProjects', 'crmOpportunities'],
+      );
+      const opportunity = await connection
+        .repository('crmOpportunities')
+        .withPolicy(policies.crmOpportunities)
+        .findOne({ filter: { id } });
+      if (!opportunity) throw denied(decision);
+      const project = await connection
+        .repository('crmProjects')
+        .withPolicy(policies.crmProjects)
+        .findOne({ filter: { sourceOpportunityId: id } });
+      return c.json({ data: { project: project ?? null } });
+    },
+  );
+
+  router.get(
+    '/crmProjects/:id/view',
+    info(
+      'crmProjectView',
+      'View a delivery project with its source opportunity and tasks',
+    ),
+    apiValidator('param', z.object({ id: z.string().min(1) })),
+    async (c) => {
+      const id = c.req.valid('param').id;
+      const { decision, policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.projects',
+        'view',
+        [
+          'crmProjects',
+          'crmOpportunities',
+          'crmCompanies',
+          'crmContacts',
+          'crmTasks',
+        ],
+      );
+      const project = await connection
+        .repository('crmProjects')
+        .withPolicy(policies.crmProjects)
+        .findOne({ filter: { id } });
+      if (!project) throw denied(decision);
+      const opportunityId = relationId(project.sourceOpportunityId);
+      const companyId = relationId(project.companyId);
+      const contactId = relationId(project.contactId);
+      const [opportunity, company, contact, tasks] = await Promise.all([
+        opportunityId
+          ? connection
+              .repository('crmOpportunities')
+              .withPolicy(policies.crmOpportunities)
+              .findOne({ filter: { id: opportunityId } })
+          : null,
+        companyId
+          ? connection
+              .repository('crmCompanies')
+              .withPolicy(policies.crmCompanies)
+              .findOne({ filter: { id: companyId } })
+          : null,
+        contactId
+          ? connection
+              .repository('crmContacts')
+              .withPolicy(policies.crmContacts)
+              .findOne({ filter: { id: contactId } })
+          : null,
+        connection
+          .repository('crmTasks')
+          .withPolicy(policies.crmTasks)
+          .findMany({
+            filter: { projectId: id },
+            limit: 100,
+            select: (select) => select.fields(...taskPickerFields),
+          }),
+      ]);
+      return c.json({
+        data: { project, opportunity, company, contact, tasks },
+      });
     },
   );
 

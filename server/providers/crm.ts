@@ -27,6 +27,7 @@ import {
   legalDeadlineResource,
   matterResource,
   opportunityResource,
+  projectResource,
   taskResource,
 } from '../crm-resources.js';
 import { companyVatLifecycle } from '../lifecycles/company-vat.js';
@@ -42,6 +43,7 @@ const COLLECTIONS = [
   { name: 'crmCompanies', title: 'Companies' },
   { name: 'crmContacts', title: 'Contacts' },
   { name: 'crmOpportunities', title: 'Opportunities' },
+  { name: 'crmProjects', title: 'Projects' },
   { name: 'crmLeads', title: 'Leads' },
   { name: 'crmClientRelationships', title: 'Client relationships' },
   { name: 'crmMatters', title: 'Legal matters' },
@@ -179,6 +181,7 @@ export default class CrmProvider extends ServiceProvider<Application> {
       authz.compositeResources.define(companyResource),
       authz.compositeResources.define(contactResource),
       authz.compositeResources.define(opportunityResource),
+      authz.compositeResources.define(projectResource),
       authz.compositeResources.define(taskResource),
       authz.compositeResources.define(leadResource),
       authz.compositeResources.define(customerResource),

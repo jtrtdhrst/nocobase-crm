@@ -287,6 +287,11 @@ test('person-only and organization clients convert independently', async ({
     json({ subject: 'Prepare B2B follow-up' }),
   );
   expect(b2bTask.status).toBe(200);
+  const b2bQualified = await admin.fetch(
+    `/crmLeads/${b2bLeadId}/update`,
+    json({ prospectStatus: 'qualified' }),
+  );
+  expect(b2bQualified.status).toBe(200);
   const b2bConvert = await admin.fetch(`/crmLeads/${b2bLeadId}/convert`, {
     method: 'POST',
     headers: headers(),
@@ -327,6 +332,11 @@ test('person-only and organization clients convert independently', async ({
   const bareLeadId = await createLead(admin, {
     title: `Bare lead ${Date.now()}`,
   });
+  const bareQualified = await admin.fetch(
+    `/crmLeads/${bareLeadId}/update`,
+    json({ prospectStatus: 'qualified' }),
+  );
+  expect(bareQualified.status).toBe(200);
   const bareConvert = await admin.fetch(`/crmLeads/${bareLeadId}/convert`, {
     method: 'POST',
     headers: headers(),
@@ -351,6 +361,11 @@ test('person-only and organization clients convert independently', async ({
     title: raceTitle,
     contactId: personId,
   });
+  const raceQualified = await admin.fetch(
+    `/crmLeads/${raceLeadId}/update`,
+    json({ prospectStatus: 'qualified' }),
+  );
+  expect(raceQualified.status).toBe(200);
   const [first, second] = await Promise.all([
     admin.fetch(`/crmLeads/${raceLeadId}/convert`, {
       method: 'POST',

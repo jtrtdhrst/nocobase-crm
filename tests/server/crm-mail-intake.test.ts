@@ -165,7 +165,7 @@ test('native Mail inbox can be captured once and converted with the existing CRM
 
     const update = await admin.fetch(
       `/crmLeads/${firstBody.data.id}/update`,
-      json({ companyId }),
+      json({ companyId, prospectStatus: 'qualified' }),
     );
     expect(update.status).toBe(200);
 
@@ -289,7 +289,10 @@ test('concurrent capture stays unique, junk is excluded, and decisions are termi
 
     // Prepare a company and give the captured lead one.
     const companyId = await createCompany();
-    const update = await admin.fetch(`/crmLeads/${firstId}/update`, json({ companyId }));
+    const update = await admin.fetch(
+      `/crmLeads/${firstId}/update`,
+      json({ companyId, prospectStatus: 'qualified' }),
+    );
     expect(update.status).toBe(200);
 
     // Concurrent conversion yields one opportunity.
@@ -333,7 +336,10 @@ test('concurrent capture stays unique, junk is excluded, and decisions are termi
     const captureRace = await admin.fetch('/crmLeads/captureMail', json({ accountId: 'account-b', messageId: 'message-d' }));
     expect(captureRace.status).toBe(200);
     const raceLeadId = ((await captureRace.json()) as { data: { id: string } }).data.id;
-    const raceUpdate = await admin.fetch(`/crmLeads/${raceLeadId}/update`, json({ companyId }));
+    const raceUpdate = await admin.fetch(
+      `/crmLeads/${raceLeadId}/update`,
+      json({ companyId, prospectStatus: 'qualified' }),
+    );
     expect(raceUpdate.status).toBe(200);
     const raceConvertPromise = admin.fetch(`/crmLeads/${raceLeadId}/convert`, json({}));
     const raceRejectPromise = admin.fetch(`/crmLeads/${raceLeadId}/reject`, json({}));
