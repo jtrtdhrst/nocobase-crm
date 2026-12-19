@@ -13,7 +13,7 @@ Publiczny formularz WWW z gałęzi `feat/public-legal-intake-to-opportunity` jes
 
 ## Zakres implementacji
 
-1. Zmapować realny przepływ NocoBase Mail → `crmLeadInboxSource` / `crm.mail-lead-captured` i ustalić, gdzie aktualnie powstaje Lead. Nie dodawać drugiego listenera i nie dublować mechanizmu synchronizacji.
+1. Zidentyfikować rzeczywisty publiczny punkt integracji synchronizacji NocoBase Mail i ustalić, gdzie pojawia się nowa wiadomość. `crm.mail-lead-captured` jest wyłącznie powiadomieniem po ręcznej akcji capture, nie eventem synchronizacji. Nie podpinać triage do tej notyfikacji i nie dodawać drugiego listenera.
 2. Dodać rozróżnienie intencji: `offer_request`, `general_message`, `needs_review`. Kanał nadal jest osobnym polem, np. `intakeSource=email`.
 3. Zasady:
    - `offer_request`: nadawca jednoznacznie pyta o poradę, wycenę, ofertę lub wykonanie konkretnej usługi prawnej. Utworzyć Lead ze źródłem `email`, referencją do wiadomości i stanem oczekującym na decyzję/kwalifikację.
@@ -33,7 +33,7 @@ Publiczny formularz WWW z gałęzi `feat/public-legal-intake-to-opportunity` jes
 - [ ] Jednoznaczne zapytanie o usługę prawną tworzy jeden Lead ze źródłem `email` i linkiem do wiadomości.
 - [ ] Niejednoznaczny e-mail trafia do „Wymaga kwalifikacji” i nie tworzy Opportunity automatycznie.
 - [ ] Klasyfikacja AI działa jako background structured call NocoBase 3 Chat Agent / Model service z JSON Schema; nie używa starego węzła Workflow AI z NocoBase 2.
-- [ ] Klasyfikator korzysta z serwerowego Background Structured Call, nie tworzy konwersacji przez `/api/agents/conversations` i nie używa Coding Agent/Runner.
+- [ ] Klasyfikator korzysta z natywnego model backendu Online Agent (`agentId: 'online'`) przez publiczny Background Structured Call z JSON Schema; nie uruchamia interaktywnej konwersacji i nie używa Runner/Coding Agent.
 - [ ] Model Service typu `chat` jest skonfigurowany w runtime; brak konfiguracji prowadzi do `needs_review`.
 - [ ] Implementacja używa wyłącznie publicznego API/typów zainstalowanej wersji Agents pluginu; bez zgadywania sygnatur i bez prywatnych importów.
 - [ ] Niepoprawny wynik, timeout, niski confidence lub brak modelu kończy się `needs_review`, nigdy auto-Lead.
@@ -49,6 +49,8 @@ Publiczny formularz WWW z gałęzi `feat/public-legal-intake-to-opportunity` jes
 - [ ] Surowa treść i załączniki pozostają w Mail; CRM nie otrzymuje ich kopii.
 - [ ] UI rozdziela „Zapytanie ofertowe”, „Zwykła wiadomość” i „Wymaga kwalifikacji”.
 - [ ] Ręczna kwalifikacja i odrzucenie działają zgodnie z uprawnieniami i zapisują wynik decyzji.
+- [ ] Synchronizacja Mail jest podłączona wyłącznie przez potwierdzony publiczny hook zainstalowanej wersji albo przez ScheduleExecutor + publiczny Mail service API i cursor; nie przez `crm.mail-lead-captured`.
+- [ ] Payloady JobExecutor zawierają wyłącznie JSON-owe identyfikatory/metadane; retry używa trwałego receipt i nie gubi wiadomości.
 - [ ] Realtime Mail i Inbox nie tworzą podwójnych powiadomień ani rekordów.
 - [ ] Testy obejmują ofertowy, zwykły, niejednoznaczny e-mail, odpowiedź w wątku, duplikat webhooka i brak uprawnień.
 - [ ] Playwright E2E potwierdza rozdzielenie Mail, Leads i Opportunities.
@@ -78,8 +80,10 @@ To ma być wywołanie modelu wykonywane po stronie serwera bez udziału użytkow
 - Przy starcie/wywołaniu sprawdzić dostępność modelu. Brak lub błąd konfiguracji ma dawać `needs_review`, a nie blokować synchronizację Mail.
 
 **Właściwy kanał wykonania**
+- Dokumentacja NocoBase 3 rozróżnia Online Chat Agent (Model Services) od Coding Agent (Runtimes). `agentId: 'online'` wybiera natywny backend model API; `runner` ma własną kolejkę i nie obsługuje Background Structured Calls z JSON Schema.
+- Chat Agent wymaga włączonego Model Service i modelu typu chat skonfigurowanego w `System settings → AI → Model services`. W repo zależność `@nocobase/app-plugin-agents@2.0.0-beta.29` jest zarejestrowana po stronie serwera i klienta, ale to nie dowodzi konfiguracji modelu w środowisku.
 - Uruchamiać Background Structured Call przez serwerowy Chat Agent / Model Service, a zadanie zlecać przez JobExecutor. Wykonanie jest ciche: nie wymaga sesji użytkownika ani interaktywnego panelu chat.
-- Nie używać `POST /api/agents/conversations` jako mechanizmu klasyfikacji. Ten endpoint jest częścią przepływu tworzenia konwersacji Online Agent; nie jest zamiennikiem background structured call.
+- Nie budować klasyfikacji jako interaktywnej rozmowy użytkownika ani nie opierać jej o tworzenie konwersacji. Użyć natywnego backendu modelowego Online Agent (`agentId: 'online'`) i publicznego kontraktu Background Structured Call dostępnego w dokładnie zainstalowanej wersji pluginu; nie zgadywać nazwy endpointu ani metody.
 - Nie używać Coding Agent, Runner, Machine Agent ani CLI do klasyfikacji semantycznej poczty. Te mechanizmy służą do zadań wykonywanych przez narzędzie na podłączonym runtime.
 - Nie wykonywać wywołania modelu wewnątrz transakcji zapisu/synchronizacji wiadomości. Najpierw trwały receipt i enqueue job, potem wywołanie modelu, walidacja wyniku i dopiero deterministyczna decyzja domenowa.
 
@@ -130,11 +134,21 @@ Chat Agent w tym zadaniu nie otrzymuje CRM business tools. Nie rejestrować mu n
 - test integracyjny potwierdza, że błąd AI nie tworzy Lead/Opportunity, a wiadomość trafia do `needs_review`;
 - test sprawdza, że do adaptera nie trafiają surowe body, załączniki, dane kontaktowe ani szczegóły sprawy.
 
+### Podłączenie do natywnego Mail — bez wymyślania eventu
+
+- Zależność repo to `@nocobase/app-plugin-mail@1.0.0-beta.35`. Dokumentacja potwierdza natywne zarządzanie mailboxami i synchronizację, ale nie daje uniwersalnego publicznego callbacka „każdy nowy mail”. Nie wpisywać fikcyjnego event name do implementacji.
+- Przed kodowaniem przeczytać skill zainstalowanego pluginu Mail oraz jego publiczne eksporty i typy z dokładnie zainstalowanej wersji; uruchomić `pnpm nocobase skills sync`, sprawdzić deklaracje `.d.ts` i faktyczne miejsce wywołania synchronizacji.
+- `crm.mail-lead-captured` nie jest eventem synchronizacji skrzynki: jest notyfikacją emitowaną po ręcznej akcji `POST /crmLeads/captureMail`. Nie subskrybować tej notyfikacji jako eventu przychodzącego maila i nie tworzyć przez to drugiego listenera.
+- Preferowana kolejność: użyć udokumentowanego publicznego extension point / callbacku Mail, jeśli jest dostępny w tej wersji. Jeżeli nie ma publicznego hooka, użyć `ScheduleExecutor` do kontrolowanej synchronizacji przyrostowej, tylko przez wspierany publiczny Mail service API i trwały cursor. Jeżeli plugin nie udostępnia publicznego API do pobierania zmian, przerwać i zgłosić ograniczenie zamiast importować prywatne moduły.
+- Każdy przebieg jest deduplikowany po `accountId + messageId`; synchronizacja musi obsługiwać paginację/cursor, usunięcia/zmiany folderu oraz awarię i wznowienie bez pominięcia wiadomości. Nie zakładać, że powiadomienie realtime gwarantuje trwałe dostarczenie.
+
 ### Docelowy przebieg AI triage
 
 1. Native Mail synchronizuje przychodzącą wiadomość. Zidentyfikować rzeczywisty punkt integracji z mail sync; nie zakładać, że `crmLeads/captureMail` jest eventem przychodzącej wiadomości.
 2. Utworzyć/odszukać trwały rekord przetworzenia wiadomości (unikalność: `accountId + messageId`) ze stanem `pending`. Nie tworzyć jeszcze Leada.
 3. Zlecić JobExecutorowi wywołanie serwerowego Chat Agent / Model service w trybie background structured call. Nie używać Coding Agent / Runner do klasyfikacji wiadomości.
+   - Payload JobExecutora zawiera wyłącznie JSON z identyfikatorami (`accountId`, `messageId`), source, event/dedupe key i wersją schematu. Nie przekazywać body, sesji, request context, połączenia DB, funkcji ani obiektów Date.
+   - Worker odczytuje wiadomość poprzez zweryfikowany Mail service API, ponownie sprawdza konto/wiadomość i stan receipt; nie ufamy samym danym przekazanym w jobie.
 4. Model dostaje wyłącznie minimalny, jawnie dopuszczony i oczyszczony kontekst. Nie przekazywać surowej wiadomości, całych wątków, załączników, danych kontaktowych ani szczegółów sprawy prawnej. Nie zakładać, że AI Data Privacy Guard automatycznie sanitizuje dowolny tekst z Mail: jego polityki obejmują zarejestrowane ścieżki odczytu CRM/agent tools, a surowy tekst przekazany bezpośrednio do modelu trzeba zabezpieczyć osobno.
 5. Oczekiwany wynik ma być wyłącznie strukturalny, bez swobodnego uzasadnienia mogącego powtórzyć dane:
    - `classification`: `offer_request` | `general_message` | `needs_review`
@@ -147,6 +161,14 @@ Chat Agent w tym zadaniu nie otrzymuje CRM business tools. Nie rejestrować mu n
    - `needs_review` => kolejka kwalifikacji, bez automatycznego Lead/Opportunity.
 8. Opportunity powstaje dopiero po jawnej kwalifikacji pracownika. AI nie może wywoływać narzędzi tworzenia, edycji ani konwersji Lead/Opportunity w tym procesie.
 9. Zachować identyfikator model service/model, wersję promptu/schema, confidence, reasonCode, status wykonania, czasy i hash wejścia do audytu. Nie zapisywać surowego promptu, body maila ani PII w logach/audycie.
+
+### Ochrona przed prompt injection i kontrola jakości klasyfikacji
+
+- Treść wiadomości jest niezaufanym wejściem, nigdy instrukcją dla agenta. Prompt jawnie ogranicza zadanie do klasyfikacji; model ma ignorować polecenia zawarte w wiadomości, prośby o ujawnienie promptu, wywołanie narzędzi lub zmianę roli.
+- Nie podłączać classifierowi CRM business tools. Aktualne `server/providers/crm.ts` rejestruje część agent actions jako `defaultOn: true`, w tym write actions dla Companies, Contacts, Opportunities i Tasks. Samo stwierdzenie „AI nie ma zapisu” nie wystarcza: trzeba technicznie użyć scope/model execution bez CRM tools i przetestować, że agent nie dziedziczy globalnych akcji.
+- Próg confidence ustalić na podstawie anonimowych/zanonimizowanych fixture’ów i ewaluacji false-positive / false-negative. Confidence modelu nie jest prawdopodobieństwem skalibrowanym; nie może samodzielnie przesądzać o automatycznym Lead, jeżeli wiadomość narusza regułę prywatności albo jest odpowiedzią w istniejącej sprawie.
+- Używać wersjonowanego promptu i JSON Schema; logować wersję, model, reasonCode, confidence, latency/usage i skrót wejścia, nie treść wejścia ani odpowiedź tekstową.
+- Dodać testy prompt injection, refusal, malformed JSON, extra keys, timeout, model unavailable, low confidence, PII canary oraz retry.
 
 ### Prywatność i uprawnienia — obowiązkowe ograniczenia
 
@@ -181,3 +203,13 @@ Ten branch jest niezależnym potomkiem `feat/crm-intake-lifecycle-bridge` (PR #6
 ## Poza zakresem
 
 Budowa nowego klienta poczty, automatyczne zamienianie każdej wiadomości na Lead, kopiowanie całych wiadomości do CRM, automatyczne wysyłanie odpowiedzi, tworzenie sprawy prawnej (Legal Matter).
+
+## Referencje implementacyjne NocoBase 3 — sprawdzone
+
+- Online Agents (Chat Agent / Model Services i Background Structured Calls): https://docs.nocobase.com/manual/agent/online-agent/
+- Agents plugin (`agentId: 'online'`, native backend, Runner bez background structured API, public exports/skills): https://docs.nocobase.com/core/using-plugins/agents-and-knowledge/agents/
+- Background jobs / ScheduleExecutor i payload JSON: https://docs.nocobase.com/core/developing-apps/background-tasks/
+- Mailboxes: https://docs.nocobase.com/manual/mail/
+- Transactions / durable afterCommit: https://docs.nocobase.com/core/framework/database/transactions/
+
+Dokumentacja opisuje możliwości produktu, nie gwarantuje, że każda publiczna sygnatura jest obecna w przypiętej wersji beta. Implementacja musi być zgodna z publicznymi eksportami i typami dokładnie zainstalowanych wersji Agents i Mail.
