@@ -102,9 +102,39 @@ Wspólna logika Lead → Opportunity ma być wydzielona do serwisu domenowego w 
 
 Nie używać trybu asynchronicznego, który potwierdza samo przyjęcie do kolejki przed zapisaniem CRM. Klient może zobaczyć sukces i wykonać redirect dopiero po commit transakcji.
 
+## Wymagania wykonawcze NocoBase 3 dla publicznej trasy
+
+- W `server/routes/index.ts` dodać nową route contribution do istniejącej tablicy. W module zwracanym przez `defineApiRoutes()` ścieżka ma być względna `/crm/intake/legal`, bez ręcznego `/api`; framework dodaje API prefix oraz application base path.
+- Kolejność bezpieczeństwa: limit rozmiaru requestu → pobranie raw body bytes → weryfikacja `X-CRM-Event-Id`, timestamp, key id (gdy rotacja) i HMAC → sprawdzenie okna replay → JSON parse → strict Zod validation → domenowa transakcja. Nie wyliczać HMAC z obiektu po `JSON.parse` ani z `JSON.stringify()`.
+- Kontrakt podpisu musi być jednoznaczny: wersja podpisu + key id + timestamp + event ID + dokładne raw body bytes. Użyć stałoczasowego porównania; nie logować ani nie zwracać wartości podpisu, raw body ani wrażliwych pól.
+- Zewnętrzna trasa jest publiczna wyłącznie na poziomie transportu. Uwierzytelnieniem jest poprawny HMAC i rotowalny sekret serwer-serwer. Wyłączyć ją spod wymogu cookie/session jedynie na tej jednej ścieżce; pozostałe endpointy i repository routes nadal wymagają istniejących polityk.
+- Nie wykonywać lookupów CRM ani tworzenia rekordów przed zakończeniem walidacji podpisu i payloadu. Nie zwracać contactId, leadId, opportunityId, statusu dopasowania ani informacji, czy e-mail istnieje.
+- Nie używać redirectu zwracanego z CRM. Redirect jest odpowiedzialnością backendu strony po odpowiedzi 201/200; target strony podziękowania pozostaje allowlistowaną konfiguracją po stronie publicznej aplikacji.
+
+## Model danych — jawnie uwzględnić brakujące pola
+
+Audyt aktualnego `main` wykazał, że pola Lead `intakeSource`, `intakeSummary`, `requestedOutcome` i `prospectStatus` istnieją już w aktualnym modelu, natomiast `intakeKind`, `serviceCategories`, `matterArea` i `urgency` nie występują w aktualnej liście pól CRM. PR musi dostarczyć migrację i rejestrację tych pól, nie zakładać, że sam payload API je zapisze.
+
+Dla każdego nowego pola zapewnić: definicję kolekcji, typ i enum walidowany po stronie serwera, migrację forward/backward zgodną ze strategią repo, uprawnienia create/read/filter, wybór i prezentację w Leads oraz testy query/filter. Dla tablicy `serviceCategories` wybrać typ przechowywania zgodny ze wszystkimi obsługiwanymi przez aplikację dialects; sprawdzić rzeczywistą obsługę filtrowania tablic w SQLite/PostgreSQL/MySQL/MSSQL/Oracle, albo zastosować normalizację relacyjną, jeśli nie ma jednego przenośnego wzorca. Nie deklarować filtrowalności bez testu na wspieranych bazach.
+
+### Deduplikacja i ownership kontaktu
+
+- Dopasowywać istniejący Contact wyłącznie po dokładnym, znormalizowanym e-mailu (trim + normalizacja case zgodna z przyjętą polityką), nie po nazwisku ani podobieństwie.
+- Gdy istnieje więcej niż jeden kandydat albo występuje konflikt company/contact, nie scalać automatycznie; zachować zgłoszenie do ręcznego rozwiązania w ramach polityki CRM.
+- Aktualizować wyłącznie jawnie dozwolone puste pola. Nie nadpisywać istniejących danych, ownerId, firmy ani danych prawnych na podstawie anonimowego formularza.
+- Wybór `business` nie jest dowodem tożsamości przedsiębiorstwa i sam w sobie nie tworzy Company. Kontakt bez Company jest poprawnym klientem prywatnym/nieustaloną organizacją.
+- `ownerId` Lead/Opportunity musi pochodzić z jawnej reguły przypisania serwerowego. `SYSTEM_ACTOR` jest aktorem historii Lifecycle, nie właścicielem.
+
+### Dane i prywatność
+
+- Jeśli istnieje pole wolnego tekstu `intakeSummary` lub `requestedOutcome`, ograniczyć długość, walidować typ, nie przyjmować załączników w tym endpointcie i nie przekazywać tych treści do AI. Odrzucać pola nieznane przez `strictObject`.
+- Nie zbierać PESEL, dokumentów ani kategorii danych szczególnych przez formularz. Komunikat prywatności i podstawa przetwarzania należą do publicznej strony; nie jest to zastępowane walidacją CRM.
+- Idempotency receipt i Contact + Lead + relacja + Opportunity muszą być w tym samym spójnym procesie zapisu. Retry tego samego eventId i tego samego payloadu zwraca bezpieczne potwierdzenie; inny hash payloadu zwraca 409.
+- Wszystkie repository reads/writes w transakcji używają connection z callbacku transakcji. Nie używać repozytoriów pobranych poza transakcją. Nie umieszczać `afterCommit` jako jedynego trwałego mechanizmu enqueue; obowiązkowe skutki uboczne mają mieć pending/outbox zapisany transakcyjnie.
+
 ## API i backend CRM
 
-1. Dodać dedykowaną trasę `POST /api/crm/intake/legal` w `server/routes/`, zarejestrowaną w `server/routes/index.ts` przez `defineApiRoutes()`. Route używa `apiValidator('json', strictZodSchema)`; nie wymaga sesji użytkownika, ale przed operacją domenową wymaga poprawnego HMAC i timestampu z backendu strony.
+1. Dodać dedykowaną trasę deklarowaną jako `router.post('/crm/intake/legal', ...)` w module `defineApiRoutes()`, zarejestrowanym w tablicy `server/routes/index.ts`. Framework montuje ją pod `/api`, więc pełna ścieżka bez application subpath to `POST /api/crm/intake/legal`. Route contribution nie uwierzytelnia ani nie autoryzuje automatycznie: endpoint nie wymaga sesji CRM, ale musi jawnie wymagać poprawnego HMAC z backendu strony; nie wolno rozszerzyć tego wyjątku na ogólny CRUD. HMAC weryfikować na raw request bytes przed parsowaniem JSON; dopiero potem `apiValidator('json', strictZodSchema)`. Nie hardkodować hosta ani application base path.
 2. Przyjmować tylko kontrakt formularza, dane kontaktowe i stabilny `eventId`. Wymagane nagłówki, kanoniczny podpis i okno czasowe zgodnie z branch bazowym. Nie dopuszczać dowolnych pól ownership, stage, status ani redirect.
 3. Po walidacji wykonać idempotentną operację z principalem źródła zewnętrznego. Retry z tym samym eventId i identycznym payloadem zwraca to samo bezpieczne potwierdzenie; ten sam eventId z innym payloadem jest konfliktem.
 4. Cały zapis Contact, Lead, relacji klienta i Opportunity odbywa się w jednej transakcji. Błąd dowolnego kroku wycofuje wszystkie rekordy.
@@ -144,7 +174,15 @@ Nie oznaczać zadania jako w pełni zakończonego, dopóki publiczny formularz n
 - [ ] Błąd walidacji lub zapisu nie przekierowuje na stronę sukcesu i nie gubi danych formularza.
 - [ ] Podwójne wysłanie i retry nie tworzą duplikatów.
 - [ ] Awaria dowolnego kroku transakcji wycofuje wszystkie rekordy.
-- [ ] Endpoint publiczny nie ujawnia danych CRM ani istnienia kontaktów.\n- [ ] Podpis HMAC, timestamp i eventId są weryfikowane przed rozpoczęciem transakcji.\n- [ ] Retry tego samego eventId nie duplikuje rekordów; eventId z innym payloadem jest odrzucany.\n- [ ] Opportunity powstaje przez `runtime.create()`, a nie przez bezpośredni zapis pola `stage`.
+- [ ] Endpoint publiczny nie ujawnia danych CRM ani istnienia kontaktów.
+- [ ] Route deklaruje ścieżkę względną `/crm/intake/legal` w `defineApiRoutes()`; pełne `/api` dodaje framework.
+- [ ] Raw bytes HMAC są sprawdzane przed JSON parse; payload schema jest strict i walidowane dopiero po poprawnym podpisie.
+- [ ] Wyjątek od sesji CRM obejmuje tylko endpoint intake i wymaga HMAC; zwykły anonimowy CRUD jest niemożliwy.
+- [ ] Migracje dodają brakujące pola Lead wraz z uprawnieniami read/create/filter i testem na wspieranych dialektach DB.
+- [ ] Deduplikacja kontaktu nie scala fuzzy ani wielu kandydatów; konflikty kierowane są do ręcznej obsługi.
+- [ ] `business` nie tworzy automatycznie firmy; ownerId wynika z reguły serwera, nie SYSTEM_ACTOR.
+- [ ] Idempotency receipt oraz wszystkie wpisy domenowe są spójne transakcyjnie; trwałe joby/outbox nie polegają wyłącznie na afterCommit.
+- [ ] Testy obejmują podpis z niezmienionym raw body, zmienioną kolejność/format JSON, stale timestamp, replay, collision eventId, duplikat e-mail i równoległe submit.\n- [ ] Podpis HMAC, timestamp i eventId są weryfikowane przed rozpoczęciem transakcji.\n- [ ] Retry tego samego eventId nie duplikuje rekordów; eventId z innym payloadem jest odrzucany.\n- [ ] Opportunity powstaje przez `runtime.create()`, a nie przez bezpośredni zapis pola `stage`.
 - [ ] E2E obejmuje publiczną stronę, submit, zapis CRM, widok pipeline i redirect (testy strony w repo strony; testy API/CRM w tym repo).
 - [ ] TypeScript, lint, testy CRM i build przechodzą bez wyłączania ani osłabiania istniejących testów.
 
@@ -160,3 +198,11 @@ Nie oznaczać zadania jako w pełni zakończonego, dopóki publiczny formularz n
 ## Poza zakresem
 
 Nowy CRM, drugi pipeline, automatyczne wysyłanie oferty, wycena usługi, automatyczne przypisywanie prawnika bez istniejących reguł, tworzenie Legal Matter po samym wysłaniu formularza, przenoszenie formularza do panelu CRM.
+
+## Referencje implementacyjne NocoBase 3 — sprawdzone
+
+- HTTP routes i API prefix: https://docs.nocobase.com/core/framework/http/routes/
+- Workflow / Lifecycle identity, versions i create: https://docs.nocobase.com/core/developing-apps/business-workflows/
+- Transactions, connection propagation i afterCommit: https://docs.nocobase.com/core/framework/database/transactions/
+
+Publiczny frontend/formularz i strona podziękowania pozostają poza zakresem repo CRM. Ten PR dostarcza backend, model danych, kontrakt i testy CRM; integracja strony WWW jest osobnym zadaniem.
