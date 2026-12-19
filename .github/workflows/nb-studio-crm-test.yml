@@ -130,6 +130,8 @@ jobs:
         run: |
           nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/deploy.json"
           node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/deploy.json","utf8")); if(!r.ok) throw Error("Studio deploy failed"); const d=r.result?.data ?? r.result; console.log(JSON.stringify(d)); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,`\nTest deployment result:\n\n\`\`\`json\n${JSON.stringify(d,null,2)}\n\`\`\`\n`);'
+      - name: Start Test app
+        run: nb-studio app start "$APP_ID"
       - name: Verify Test runtime and new deployment
         run: |
           for attempt in $(seq 1 36); do
