@@ -1,0 +1,21 @@
+{
+  "extends": "@nocobase/dev-config/tsconfig/server-library.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "customConditions": ["development"],
+    "rootDir": ".",
+    "outDir": "dist",
+    // This plugin is application-owned and built with tsc, so declaration
+    // isolation (a library publishing requirement) buys nothing here and
+    // would force redundant annotations on every zod schema.
+    "isolatedDeclarations": false
+  },
+  "include": [
+    "package.ts",
+    "database/**/*.ts",
+    "server/**/*.ts",
+    "client/**/*.ts",
+    "client/**/*.tsx"
+  ]
+}

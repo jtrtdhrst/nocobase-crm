@@ -437,13 +437,13 @@ label:has(> .sr-only:focus-visible),
 }
 /* A page entry with a sub-menu has its expand button at the row's end, so
    its count sits left of that button (right-8) and the label stops before
-   both: 8 units for the button, up to 8 for a 99+ count, and a unit apart. */
+   both: 8 units for the button, up to 9 for a 99+ count, and a unit apart. */
 .app-navigation
   [data-sidebar='menu-item']:has(> [data-slot='sidebar-menu-badge']):has(
     > [data-slot='sidebar-menu-action']
   )
   > [data-slot='sidebar-menu-button'] {
-  padding-right: calc(var(--spacing) * 17);
+  padding-right: calc(var(--spacing) * 18);
 }
 .app-navigation [data-slot='sidebar-menu-sub'] {
   gap: calc(var(--spacing) * 0.5);
