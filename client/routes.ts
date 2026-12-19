@@ -1,5 +1,6 @@
 import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
 import {
+  BriefcaseBusiness,
   Building2,
   CalendarClock,
   Contact,
@@ -184,6 +185,26 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
           kind: 'drawer',
           title: 'crm.opportunities.preview',
         },
+      },
+    ],
+  },
+  {
+    // Delivery projects. Each one is opened from a won opportunity, so the
+    // page has no create action of its own; it lists them and opens details.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/projects.js'),
+    name: 'crmProjects',
+    navigation: { title: 'navigation.crmProjects', icon: BriefcaseBusiness },
+    path: '/crm/projects',
+    children: [
+      {
+        auth: 'required',
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/project-preview.js'),
+        name: 'crmProjectPreview',
+        path: ':id/drawer',
+        presentation: { kind: 'drawer', title: 'crm.projects.preview' },
       },
     ],
   },

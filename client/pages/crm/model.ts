@@ -132,6 +132,50 @@ export interface CrmTask {
   readonly opportunityId?: string | null;
   readonly contactId?: string | null;
   readonly leadId?: string | null;
+  readonly projectId?: string | null;
+}
+
+/** A delivery project; one per won opportunity. */
+export interface CrmProject {
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string | null;
+  readonly sourceOpportunityId: string;
+  readonly companyId?: string | null;
+  readonly contactId?: string | null;
+  readonly ownerId: string;
+  readonly status: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export const CRM_PROJECT_STATUSES = [
+  'planned',
+  'in_progress',
+  'on_hold',
+  'completed',
+  'cancelled',
+] as const;
+
+export type CrmProjectStatus = (typeof CRM_PROJECT_STATUSES)[number];
+
+/** One project with the records its page shows around it. */
+export interface CrmProjectView {
+  readonly project: CrmProject;
+  readonly opportunity: Pick<
+    CrmOpportunity,
+    | 'id'
+    | 'title'
+    | 'stage'
+    | 'amountCents'
+    | 'currency'
+    | 'companyId'
+    | 'contactId'
+    | 'ownerId'
+  > | null;
+  readonly company: Pick<CrmCompany, 'id' | 'name'> | null;
+  readonly contact: Pick<CrmContact, 'id' | 'firstName' | 'lastName'> | null;
+  readonly tasks: readonly CrmTask[];
 }
 
 export interface CrmTaskTimeEntry {
@@ -974,4 +1018,72 @@ export async function moveOpportunityToStage(
       lifecycleVersion: version ?? current.lifecycleVersion,
     };
   }
+}
+
+/** The project list with the names its rows show. */
+export interface CrmProjectList {
+  readonly projects: readonly CrmProject[];
+  readonly opportunities: readonly Pick<CrmOpportunity, 'id' | 'title'>[];
+  readonly companies: readonly Pick<CrmCompany, 'id' | 'name'>[];
+}
+
+/** Updates one project through its own route. */
+export async function updateCrmProject(
+  api: ApiClient,
+  id: string,
+  values: {
+    readonly title?: string;
+    readonly description?: string | null;
+    readonly status?: string;
+  },
+): Promise<void> {
+  await api.request({
+    path: `/crmProjects/${encodeURIComponent(id)}/update`,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `${Date.now()}.${createUuid()}`,
+    },
+    body: JSON.stringify({ values }),
+  });
+}
+
+/**
+ * Opens the delivery project of a won opportunity. The server refuses an
+ * opportunity that is not won and returns the project that already exists for
+ * a repeat, so the button never creates a second one.
+ */
+export async function createProjectFromOpportunity(
+  api: ApiClient,
+  opportunityId: string,
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<{ readonly projectId: string; readonly created: boolean }> {
+  const body = await api.request<unknown>({
+    path: `/crmOpportunities/${encodeURIComponent(opportunityId)}/create-project`,
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    signal,
+  });
+  const data = (body as { data?: unknown } | null)?.data as
+    { projectId?: unknown; created?: unknown } | undefined;
+  if (typeof data?.projectId !== 'string') {
+    throw new Error('The project response was incomplete.');
+  }
+  return { projectId: data.projectId, created: data.created === true };
+}
+
+/** The project already opened for an opportunity, if any. */
+export async function getOpportunityProject(
+  api: ApiClient,
+  opportunityId: string,
+): Promise<CrmProject | null> {
+  const body = await api.request<unknown>({
+    path: `/crmOpportunities/${encodeURIComponent(opportunityId)}/project`,
+    method: 'GET',
+  });
+  const data = (body as { data?: { project?: unknown } } | null)?.data;
+  return data?.project && typeof data.project === 'object'
+    ? (data.project as CrmProject)
+    : null;
 }

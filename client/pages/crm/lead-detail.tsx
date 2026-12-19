@@ -633,6 +633,10 @@ export default function CrmLeadDetailPage(): ReactElement {
             <p className='text-sm text-muted-foreground'>
               {t('crm.leads.convertedDescription')}
             </p>
+          ) : lead.prospectStatus !== 'qualified' ? (
+            <p className='text-sm text-muted-foreground'>
+              {t('crm.leads.qualifyToConvert')}
+            </p>
           ) : !lead.companyId && !lead.contactId ? (
             <p className='text-sm text-muted-foreground'>
               {t('crm.leads.convertDisabled')}
@@ -732,7 +736,10 @@ function LeadDetailFooter({
       >
         {t('crm.leads.close')}
       </Button>
-      {mayConvert && !lead.convertedOpportunityId && !lead.rejectedAt ? (
+      {mayConvert &&
+      !lead.convertedOpportunityId &&
+      !lead.rejectedAt &&
+      lead.prospectStatus === 'qualified' ? (
         <PendingButton
           type='button'
           busy={busy}

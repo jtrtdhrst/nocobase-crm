@@ -97,16 +97,47 @@ mirror and extend them.
 - `prospectStatus` (`new`, `contacted`, `qualified`, `converted`,
   `disqualified`) is the lead's own lifecycle, independent of the opportunity
   pipeline stage. Converting sets it to `converted`; a converted lead keeps it.
-- Conversion requires a contact or a company. It creates the opportunity,
-  claims the lead with a conditional update in the same transaction (a losing
-  concurrent conversion rolls its opportunity back), and copies the client
-  relationship to the opportunity.
+- Conversion requires `prospectStatus = qualified`, a contact or a company, and
+  the caller's lead convert plus opportunity create permissions. An
+  unqualified lead answers `CRM_LEAD_NOT_QUALIFIED` (400) even through the
+  direct API. It creates the opportunity, claims the lead with a conditional
+  update in the same transaction (a losing concurrent conversion rolls its
+  opportunity back), and copies the client relationship to the opportunity.
 
 ### Opportunities, tasks, activities
 
 `crmOpportunities.companyId` is optional; an opportunity needs a company, a
 contact, or both — never neither. Tasks and activities carry the contact
 without a company for person-only clients.
+
+The opportunity pipeline is a lifecycle (`new → qualified → proposal →
+negotiation → won`, with `lost` reachable from the active stages). The stage
+moves only through `POST /crmOpportunities/:id/fire`; forms and CRUD never
+write it.
+
+### Projects (`crmProjects`)
+
+A project is the delivery unit opened by a won opportunity. It is a separate
+model, never an opportunity stage or a legal matter.
+
+- Fields: `title`, `description`, `sourceOpportunityId`, `companyId`,
+  `contactId`, `ownerId`, `status`, `createdAt`, `updatedAt`.
+- `sourceOpportunityId` is unique in the database: one opportunity opens at
+  most one project, even under concurrent requests. The project inherits the
+  opportunity's client links and owner; it never invents a company.
+- Statuses: `planned`, `in_progress`, `on_hold`, `completed`, `cancelled`.
+  They are project states, not sales stages.
+- Winning an opportunity (`win` transition) creates the project inside the
+  same database transaction as the stage change. A refused win leaves the
+  opportunity in negotiation and writes no project.
+- `POST /crmOpportunities/:id/create-project` repeats the action safely: it
+  refuses a non-won opportunity (`CRM_OPPORTUNITY_NOT_WON`, 400) and answers
+  with the existing project (`created: false`) instead of a duplicate.
+- There is no generic create route for projects; `/crmProjects/create` is not
+  a second path. The page `/crm/projects` lists them and opens a detail drawer
+  with the source opportunity, client, owner, status and delivery tasks.
+- Delivery tasks are `crmTasks` rows carrying `projectId`; sales tasks stay on
+  the opportunity and the two pipelines are not mixed.
 
 ### Legal matters (`crmMatters`)
 
@@ -128,7 +159,7 @@ unique `matterNumber`, a `title`, an optional `description`, a `status`
 ### Workspace
 
 The sidebar groups the CRM into Leads, Clients (organizations and people),
-Legal matters, Opportunities and Tasks. Leads is one workspace with two views:
+Legal matters, Opportunities, Projects and Tasks. Leads is one workspace with two views:
 "All leads" (the full list, the default) and "Needs decision" (only leads that
 still need a human decision). The view is URL state (`/crm/leads?queue=inbox`
 for the review view), and `/crm/inbox` redirects there so old bookmarks and
@@ -150,24 +181,30 @@ or editor are left alone. The full specification is
 
 ## Permissions
 
-`crm.clientRelationships` and `crm.matters` are regular composite resources
-granted explicitly per role. Standard writes keep their idempotency keys and
-mutation receipts; duplicate business keys answer `ALREADY_EXISTS` (409) and
-lifecycle violations map to 400/409 as before.
+`crm.clientRelationships`, `crm.matters` and `crm.projects` are regular
+composite resources granted explicitly per role. The project create action
+also reads the source opportunity and the client pickers, and winning an
+opportunity requires the opportunity advance action plus project create.
+Standard writes keep their idempotency keys and mutation receipts; duplicate
+business keys answer `ALREADY_EXISTS` (409) and lifecycle violations map to
+400/409 as before.
 
 ## Data model summary
 
-| Collection               | Change                                                                  |
-| ------------------------ | ----------------------------------------------------------------------- |
-| `crmCompanies`           | + `nip` (unique), `krs` (indexed), `regon` (indexed), `legalForm`       |
-| `crmContacts`            | `companyId` nullable                                                    |
-| `crmOpportunities`       | `companyId` nullable; company, contact, or both required                |
-| `crmLeads`               | + `intakeSource`, `intakeSummary`, `requestedOutcome`, `prospectStatus` |
-| `crmClientRelationships` | new: lead/opportunity × contact/company with `partyRole`                |
-| `crmMatters`             | new: matter number, status, client and lead/opportunity links           |
+| Collection               | Change                                                                   |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `crmCompanies`           | + `nip` (unique), `krs` (indexed), `regon` (indexed), `legalForm`        |
+| `crmContacts`            | `companyId` nullable                                                     |
+| `crmOpportunities`       | `companyId` nullable; company, contact, or both required                 |
+| `crmLeads`               | + `intakeSource`, `intakeSummary`, `requestedOutcome`, `prospectStatus`  |
+| `crmClientRelationships` | new: lead/opportunity × contact/company with `partyRole`                 |
+| `crmMatters`             | new: matter number, status, client and lead/opportunity links            |
+| `crmProjects`            | new: title, status, unique `sourceOpportunityId`, client and owner links |
+| `crmTasks`               | + `projectId` (nullable, delivery task link)                             |
 
-Migrations: `202612150002_crm_person_and_organization_clients` and
-`202612170001_create_crm_matters` (up/down tested with retained data).
+Migrations: `202612150002_crm_person_and_organization_clients`,
+`202612170001_create_crm_matters` and `202612190001_create_crm_projects`
+(up/down tested with retained data).
 
 ## Acceptance criteria
 
@@ -181,4 +218,12 @@ Migrations: `202612150002_crm_person_and_organization_clients` and
   and Tasks.
 - The numbered menu opens each section by digit, `9` toggles More, and digits
   typed into a field stay in the field.
+- A qualified lead converts to an opportunity; an unqualified one is refused
+  by the UI and the API.
+- Winning an opportunity opens exactly one linked project with its delivery
+  tasks; repeating the action returns the same project. Lost and active
+  opportunities open none.
+- A refused win (stale version) leaves the opportunity unchanged and writes
+  no project.
+- A member without project grants cannot view, list or create projects.
 - No regressions in the existing CRM test suites.
