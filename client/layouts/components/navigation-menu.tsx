@@ -1,12 +1,14 @@
 import { badgeCount, type AppClientBadge } from '@nocobase/app-client';
 import { useTranslation } from '@nocobase/i18n/client';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Ellipsis } from 'lucide-react';
 import {
   createContext,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
 } from 'react';
 import { Link } from 'react-router';
 
@@ -15,6 +17,15 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '#components/ui/collapsible';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '#components/ui/dropdown-menu';
+import { Kbd } from '#components/ui/kbd';
 import {
   Popover,
   PopoverContent,
@@ -35,6 +46,7 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from '#components/ui/sidebar';
+import { MORE_NAVIGATION_SHORTCUT } from '#lib/navigation-shortcuts';
 
 import {
   routeKey,
@@ -59,6 +71,85 @@ export type NavigationBadge =
 export type NavigationBadges = Readonly<Record<string, NavigationBadge>>;
 
 const NavigationBadgesContext = createContext<NavigationBadges>({});
+
+/** What the menu needs for the numeric shortcuts: the digit of each entry and the More menu they open. */
+export interface NavigationShortcuts {
+  /** Digit by `routeKey` of the entry it opens. */
+  readonly digits: ReadonlyMap<string, number>;
+  /** The entries More lists, in their existing menu order. */
+  readonly more: readonly RouteNavigationItem[];
+  readonly moreOpen: boolean;
+  readonly onMoreOpenChange: (open: boolean) => void;
+}
+
+const ShortcutDigitsContext = createContext<ReadonlyMap<string, number>>(
+  new Map(),
+);
+const EMPTY_DIGITS: ReadonlyMap<string, number> = new Map();
+
+/** The digit of an entry, from the shortcut plan of the menu it is drawn in. */
+function useShortcutDigit(item: RouteNavigationItem): number | undefined {
+  return useContext(ShortcutDigitsContext).get(routeKey(item.route));
+}
+
+/**
+ * A small key marker after an entry's label. It is hidden from screen readers: the entry carries the
+ * shortcut as `aria-keyshortcuts`, and its name stays the label.
+ */
+function ShortcutKbd({
+  digit,
+  className = '',
+}: {
+  readonly digit: number | undefined;
+  readonly className?: string;
+}): ReactElement | null {
+  if (digit === undefined) return null;
+  return (
+    <Kbd
+      aria-hidden
+      className={`h-5 min-w-5 shrink-0 rounded-sm border border-sidebar-border bg-transparent px-1 text-[10px] font-medium text-sidebar-foreground/60 ${className}`}
+    >
+      {digit}
+    </Kbd>
+  );
+}
+
+/** An entry's label with its digit at the row's end; a long label truncates before the digit. */
+function ShortcutLabel({
+  label,
+  digit,
+}: {
+  readonly label: string;
+  readonly digit: number | undefined;
+}): ReactElement {
+  if (digit === undefined) return <span>{label}</span>;
+  return (
+    <span className='flex min-w-0 flex-1 items-center gap-2'>
+      <span className='truncate'>{label}</span>
+      <ShortcutKbd digit={digit} className='ml-auto' />
+    </span>
+  );
+}
+
+/** A tooltip's content: the entry's name, and the digit that opens it in the icon mode. */
+function shortcutTooltip(
+  text: string,
+  digit: number | undefined,
+): { children: ReactNode; role: 'tooltip'; sideOffset: number } {
+  return {
+    children:
+      digit === undefined ? (
+        text
+      ) : (
+        <span className='flex items-center gap-2'>
+          {text}
+          <ShortcutKbd digit={digit} />
+        </span>
+      ),
+    role: 'tooltip',
+    sideOffset: 8,
+  };
+}
 
 const noBadge = (): AppClientBadge | undefined => undefined;
 
@@ -103,6 +194,7 @@ export function NavigationMenu({
   selectedKey,
   sections = true,
   badges = {},
+  shortcuts,
 }: {
   readonly items: readonly RouteNavigationItem[];
   readonly label: string;
@@ -114,6 +206,8 @@ export function NavigationMenu({
    * (`navigation.badge`); a count given here, 0 included, replaces it.
    */
   readonly badges?: NavigationBadges;
+  /** The numeric shortcuts of the main menu; omitted where they do not apply, such as settings. */
+  readonly shortcuts?: NavigationShortcuts;
 }): ReactElement {
   // A group already divided into `section`s by the navigation stays one collapsible entry over them.
   const isSection = (item: RouteNavigationItem): boolean =>
@@ -131,31 +225,50 @@ export function NavigationMenu({
   }
   return (
     <NavigationBadgesContext value={badges}>
-      <nav aria-label={label}>
-        {runs.map((run) =>
-          Array.isArray(run) ? (
-            <SidebarGroup key={routeKey(run[0].route)}>
+      <ShortcutDigitsContext value={shortcuts?.digits ?? EMPTY_DIGITS}>
+        <nav aria-label={label}>
+          {runs.map((run) =>
+            Array.isArray(run) ? (
+              <SidebarGroup key={routeKey(run[0].route)}>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {run.map((item) => (
+                      <NavigationItem
+                        key={routeKey(item.route)}
+                        item={item}
+                        selectedKey={selectedKey}
+                      />
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ) : (
+              <NavigationGroup
+                key={routeKey(run.route)}
+                item={run}
+                selectedKey={selectedKey}
+              />
+            ),
+          )}
+          {shortcuts && shortcuts.more.length ? (
+            <SidebarGroup>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {run.map((item) => (
-                    <NavigationItem
-                      key={routeKey(item.route)}
-                      item={item}
-                      selectedKey={selectedKey}
-                    />
-                  ))}
+                  <NavigationMore
+                    items={shortcuts.more}
+                    open={shortcuts.moreOpen}
+                    onOpenChange={shortcuts.onMoreOpenChange}
+                    selectedKey={selectedKey}
+                  />
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
-          ) : (
-            <NavigationGroup
-              key={routeKey(run.route)}
-              item={run}
-              selectedKey={selectedKey}
-            />
-          ),
-        )}
-      </nav>
+          ) : null}
+          {shortcuts ? (
+            <ShortcutHint hasMore={shortcuts.more.length > 0} />
+          ) : null}
+        </nav>
+      </ShortcutDigitsContext>
     </NavigationBadgesContext>
   );
 }
@@ -265,10 +378,11 @@ function NavigationItem({
   const children = item.children;
   const disclosure = useDisclosure(item, selectedKey);
   const badge = useNavigationBadge(item);
+  const digit = useShortcutDigit(item);
   const counted = badge.count > 0 ? `${label} · ${badge.text}` : null;
   const tooltip = inPopover
     ? undefined
-    : { children: label, role: 'tooltip', sideOffset: 8 };
+    : shortcutTooltip(counted ?? label, digit);
 
   if (item.section)
     return (
@@ -287,6 +401,7 @@ function NavigationItem({
           item={item}
           label={label}
           name={counted ?? label}
+          digit={digit}
           selectedKey={selectedKey}
         />
         {badge.count > 0 && <EntryBadge {...badge} dot />}
@@ -311,13 +426,12 @@ function NavigationItem({
           isActive={isSelected}
           // A counted entry is named with its count, as its tooltip shows it.
           aria-label={counted ?? undefined}
-          tooltip={
-            tooltip && counted ? { ...tooltip, children: counted } : tooltip
-          }
+          aria-keyshortcuts={digit === undefined ? undefined : String(digit)}
+          tooltip={tooltip}
           className={SELECTED}
         >
           {Icon ? <Icon /> : null}
-          <span>{label}</span>
+          <ShortcutLabel label={label} digit={digit} />
         </SidebarMenuButton>
         {badge.count > 0 && (
           <EntryBadge
@@ -340,14 +454,13 @@ function NavigationItem({
             render={link}
             isActive={isSelected}
             aria-label={counted ?? undefined}
-            tooltip={
-              tooltip && counted ? { ...tooltip, children: counted } : tooltip
-            }
+            aria-keyshortcuts={digit === undefined ? undefined : String(digit)}
+            tooltip={tooltip}
             // `styles.css` leaves room for the count left of the disclosure arrow.
             className={SELECTED}
           >
             {Icon ? <Icon /> : null}
-            <span>{label}</span>
+            <ShortcutLabel label={label} digit={digit} />
           </SidebarMenuButton>
           {counted ? <EntryBadge {...badge} dot={false} beside /> : null}
           <SidebarMenuAction
@@ -359,9 +472,13 @@ function NavigationItem({
           </SidebarMenuAction>
         </>
       ) : (
-        <SidebarMenuButton render={<CollapsibleTrigger />} tooltip={tooltip}>
+        <SidebarMenuButton
+          render={<CollapsibleTrigger />}
+          aria-keyshortcuts={digit === undefined ? undefined : String(digit)}
+          tooltip={tooltip}
+        >
           {Icon ? <Icon /> : null}
-          <span>{label}</span>
+          <ShortcutLabel label={label} digit={digit} />
           <ChevronRight className='ml-auto transition-transform group-data-panel-open/menu-button:rotate-90' />
         </SidebarMenuButton>
       )}
@@ -493,6 +610,7 @@ function NavigationSubItem({
   const isSelected = routeKey(item.route) === selectedKey;
   const disclosure = useDisclosure(item, selectedKey);
   const badge = useNavigationBadge(item);
+  const digit = useShortcutDigit(item);
   const children = item.children;
   if (item.section)
     return (
@@ -516,14 +634,9 @@ function NavigationSubItem({
   const content = (
     <>
       {Icon ? <Icon /> : null}
-      {counted ? (
-        <>
-          <span className='min-w-0 truncate'>{label}</span>
-          <SubEntryBadge {...badge} />
-        </>
-      ) : (
-        <span>{label}</span>
-      )}
+      <span className='min-w-0 flex-1 truncate'>{label}</span>
+      <ShortcutKbd digit={digit} />
+      {counted ? <SubEntryBadge {...badge} /> : null}
     </>
   );
 
@@ -535,6 +648,7 @@ function NavigationSubItem({
           isActive={isSelected}
           // A counted entry is named with its count, as a top-level entry is.
           aria-label={counted ?? undefined}
+          aria-keyshortcuts={digit === undefined ? undefined : String(digit)}
           className={SELECTED}
         >
           {content}
@@ -554,6 +668,7 @@ function NavigationSubItem({
             render={link}
             isActive={isSelected}
             aria-label={counted ?? undefined}
+            aria-keyshortcuts={digit === undefined ? undefined : String(digit)}
             className={`${SELECTED} pr-8!`}
           >
             {content}
@@ -567,9 +682,13 @@ function NavigationSubItem({
           </SidebarMenuAction>
         </>
       ) : (
-        <SidebarMenuSubButton render={<CollapsibleTrigger />}>
+        <SidebarMenuSubButton
+          render={<CollapsibleTrigger />}
+          aria-keyshortcuts={digit === undefined ? undefined : String(digit)}
+        >
           {Icon ? <Icon /> : null}
-          <span>{label}</span>
+          <span className='min-w-0 flex-1 truncate'>{label}</span>
+          <ShortcutKbd digit={digit} />
           <ChevronRight className='ml-auto transition-transform in-data-panel-open:rotate-90' />
         </SidebarMenuSubButton>
       )}
@@ -632,12 +751,15 @@ function NavigationPopover({
   item,
   label,
   name,
+  digit,
   selectedKey,
 }: {
   readonly item: RouteNavigationItem;
   readonly label: string;
   /** The entry's accessible name: its label, with its count when it has one. */
   readonly name: string;
+  /** The digit that opens the entry, shown in the popup's title in the icon mode. */
+  readonly digit: number | undefined;
   readonly selectedKey: string | undefined;
 }): ReactElement {
   const [open, setOpen] = useState(false);
@@ -687,6 +809,7 @@ function NavigationPopover({
           />
         }
         aria-label={name}
+        aria-keyshortcuts={digit === undefined ? undefined : String(digit)}
       >
         {Icon ? <Icon /> : <span>{label}</span>}
       </SidebarMenuButton>
@@ -702,8 +825,9 @@ function NavigationPopover({
         }}
         className='max-h-(--available-height) w-max min-w-40 max-w-sm gap-0.5 overflow-y-auto border border-sidebar-border bg-sidebar p-1.5 text-sidebar-foreground shadow-lg'
       >
-        <PopoverTitle className='px-2 pt-1 pb-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground'>
+        <PopoverTitle className='flex items-center gap-2 px-2 pt-1 pb-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground'>
           {label}
+          <ShortcutKbd digit={digit} />
         </PopoverTitle>
         <SidebarMenu>
           {item.children.map((child) => (
@@ -718,5 +842,152 @@ function NavigationPopover({
         </SidebarMenu>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/**
+ * The "More" entry: the overflow items in a dropdown, opened by clicking it or by pressing 9. The
+ * primitive owns the menu's keyboard behavior (arrow keys, Tab, Enter/Space, and Escape returning focus
+ * to the trigger); the digits only decide when it opens.
+ */
+function NavigationMore({
+  items,
+  open,
+  onOpenChange,
+  selectedKey,
+}: {
+  readonly items: readonly RouteNavigationItem[];
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly selectedKey: string | undefined;
+}): ReactElement {
+  const { t } = useTranslation();
+  const { state, isMobile } = useSidebar();
+  const collapsed = state === 'collapsed' && !isMobile;
+  const label = t('navigation.more', { defaultValue: 'More' });
+  const rowRef = useRef<HTMLLIElement>(null);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    // A digit that closes More unmounts the focused entry; leave focus on the trigger, not on the body.
+    if (wasOpen.current && !open) {
+      const active = document.activeElement;
+      if (!active || active === document.body)
+        rowRef.current
+          ?.querySelector<HTMLElement>('[data-slot="dropdown-menu-trigger"]')
+          ?.focus();
+    }
+    wasOpen.current = open;
+  }, [open]);
+  return (
+    <SidebarMenuItem ref={rowRef}>
+      <DropdownMenu open={open} onOpenChange={onOpenChange}>
+        <SidebarMenuButton
+          render={<DropdownMenuTrigger />}
+          isActive={items.some((item) => containsSelection(item, selectedKey))}
+          aria-label={label}
+          aria-keyshortcuts={String(MORE_NAVIGATION_SHORTCUT)}
+          tooltip={shortcutTooltip(label, MORE_NAVIGATION_SHORTCUT)}
+          className={SELECTED}
+        >
+          <Ellipsis />
+          <span className='flex min-w-0 flex-1 items-center gap-2'>
+            <span className='truncate'>{label}</span>
+            <ShortcutKbd digit={MORE_NAVIGATION_SHORTCUT} className='ml-auto' />
+          </span>
+        </SidebarMenuButton>
+        <DropdownMenuContent
+          side={collapsed ? 'right' : 'bottom'}
+          align='start'
+          sideOffset={8}
+          className='min-w-48'
+          onKeyDown={(event) => {
+            // An open menu owns printable keys for its typeahead, so the shell's listener never sees a
+            // second 9; close here so 9 still toggles More.
+            if (
+              event.key === String(MORE_NAVIGATION_SHORTCUT) &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey &&
+              !event.shiftKey &&
+              !event.repeat &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              onOpenChange(false);
+            }
+          }}
+        >
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>{label}</DropdownMenuLabel>
+            {items.map((item) => (
+              <MoreEntry
+                key={routeKey(item.route)}
+                item={item}
+                selectedKey={selectedKey}
+              />
+            ))}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </SidebarMenuItem>
+  );
+}
+
+/** One overflow entry in More: a page as a menu item, a group as a heading over its entries. */
+function MoreEntry({
+  item,
+  selectedKey,
+}: {
+  readonly item: RouteNavigationItem;
+  readonly selectedKey: string | undefined;
+}): ReactElement | null {
+  const label = useItemLabel(item);
+  const Icon = item.route.navigation?.icon;
+  const closeSheet = useCloseOnNavigate();
+  if (!item.route.componentLoader) {
+    if (item.children.length === 0) return null;
+    return (
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
+        {item.children.map((child) => (
+          <MoreEntry
+            key={routeKey(child.route)}
+            item={child}
+            selectedKey={selectedKey}
+          />
+        ))}
+      </DropdownMenuGroup>
+    );
+  }
+  const isSelected = routeKey(item.route) === selectedKey;
+  return (
+    <DropdownMenuItem
+      render={<Link to={item.route.path} onClick={closeSheet} />}
+      aria-current={isSelected ? 'page' : undefined}
+      className={isSelected ? 'font-medium' : undefined}
+    >
+      {Icon ? <Icon /> : null}
+      <span className='truncate'>{label}</span>
+    </DropdownMenuItem>
+  );
+}
+
+/** The localized hint that the menu has numeric shortcuts, kept quiet under the navigation. */
+function ShortcutHint({
+  hasMore,
+}: {
+  readonly hasMore: boolean;
+}): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <p className='px-4 pt-1 pb-2 text-[11px] leading-4 text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden'>
+      {hasMore
+        ? t('navigation.shortcutsHint', {
+            defaultValue: 'Shortcuts: 1–8 · 9 More',
+          })
+        : t('navigation.shortcutsHintMain', {
+            defaultValue: 'Shortcuts: 1–8',
+          })}
+    </p>
   );
 }
