@@ -89,6 +89,20 @@ The company quick preview and Customer 360 list its people (name, title,
 email, phone) with a link to each profile, an empty state with **Add contact
 person**, and an error state when the contacts read is refused.
 
+The contacts directory (`/crm/contacts`) lists people with their company,
+email, phone and title, a person without a company labeled **Individual
+client**, URL-backed search across those fields, a company filter that
+includes the individual-client case, sortable columns and pagination; on a
+phone it renders cards whose row actions are a touch menu. Create and edit
+require first and last name and keep company, email, phone and title optional;
+a field error (such as an invalid email) is shown at its field while a request
+error is shown at the top of the still-open form, and a submit is disabled
+while its request runs. Changing the company sends only the company field
+plus the form's own values, so it never rewrites the person's email; clearing
+the company stores `companyId = null`. The person preview shows the contact
+data, the company or **Individual client**, a Customer 360 link and an edit
+action. The page is localized in en-US, zh-CN and pl-PL.
+
 ### Legacy company email migration
 
 `202612190001_remove_crm_company_email` removes `crmCompanies.email` without
