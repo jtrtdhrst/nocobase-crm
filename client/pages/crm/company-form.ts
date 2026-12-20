@@ -5,7 +5,6 @@ import { companyRegistryPayload } from './company-registry.js';
 export const EMPTY_COMPANY_FORM = {
   name: '',
   industry: '',
-  email: '',
   phone: '',
   website: '',
   address: '',

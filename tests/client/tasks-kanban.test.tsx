@@ -23,6 +23,7 @@ const demo: CrmTask = {
   id: 'task-demo',
   subject: 'Prepare customer follow-up',
   status: 'open',
+  activityType: 'call',
 };
 
 function renderBoard(onMove: (task: CrmTask, status: string) => void) {
@@ -31,27 +32,25 @@ function renderBoard(onMove: (task: CrmTask, status: string) => void) {
       rows={[demo]}
       loading={false}
       companyNames={new Map()}
-      trackedSeconds={new Map([['task-demo', 120]])}
       movingId={null}
       canMove
-      canTrackTime
-      formatDuration={(seconds) => `${seconds}s`}
       onMove={onMove}
       onView={() => undefined}
       onEdit={() => undefined}
-      onTrackTime={() => undefined}
     />,
   );
 }
 
 describe('tasks kanban board', () => {
-  it('shows each task status column and the task tracked-time total', async () => {
+  it('shows task statuses and its activity type without time tracking', async () => {
     await renderBoard(() => undefined);
     for (const status of ['Open', 'In progress', 'Done', 'Cancelled']) {
       expect(screen.getByRole('region', { name: status })).toBeTruthy();
     }
     expect(screen.getByText('Prepare customer follow-up')).toBeTruthy();
-    expect(screen.getByText('120s')).toBeTruthy();
+    expect(screen.getByText('Call')).toBeTruthy();
+    expect(screen.queryByText('Tracked time')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add time/ })).toBeNull();
   });
 
   it('reports the target status when a task is dropped on another column', async () => {

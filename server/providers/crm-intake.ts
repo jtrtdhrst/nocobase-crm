@@ -139,6 +139,7 @@ export type CrmDomainErrorReason =
   | 'CRM_LEAD_CONTACT_COMPANY_MISMATCH'
   | 'CRM_LEAD_ALREADY_CONVERTED'
   | 'CRM_LEAD_ALREADY_REJECTED'
+  | 'CRM_LEAD_NOT_QUALIFIED'
   | 'CRM_LEAD_CLIENT_REQUIRED';
 
 /** A business refusal the route renders; the service decides no HTTP status. */
@@ -544,6 +545,12 @@ export function createCrmIntakeService(
       throw new CrmDomainError(
         'CRM_LEAD_ALREADY_REJECTED',
         'This lead has been rejected.',
+      );
+    }
+    if (lead.prospectStatus !== 'qualified') {
+      throw new CrmDomainError(
+        'CRM_LEAD_NOT_QUALIFIED',
+        'Qualify the lead before converting it.',
       );
     }
     const contactId = lead.contactId as string | null;

@@ -16,7 +16,6 @@ const companyData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'ownerId',
       'nip',
@@ -46,7 +45,6 @@ const companyData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'nip',
       'regon',
@@ -73,7 +71,6 @@ const companyData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'nip',
       'regon',
@@ -125,7 +122,21 @@ const opportunityPickerData = defineDatabasePermission((p) =>
 const taskPickerData = defineDatabasePermission((p) =>
   p
     .collection('crmTasks')
-    .read(['id', 'subject', 'status', 'companyId', 'opportunityId', 'leadId']),
+    .read([
+      'id',
+      'subject',
+      'status',
+      'companyId',
+      'opportunityId',
+      'leadId',
+      'projectId',
+    ]),
+);
+
+const projectPickerData = defineDatabasePermission((p) =>
+  p
+    .collection('crmProjects')
+    .read(['id', 'title', 'status', 'sourceOpportunityId']),
 );
 
 const leadFields = [
@@ -265,22 +276,83 @@ const opportunityData = defineDatabasePermission((p) =>
     .delete(),
 );
 
+/**
+ * Delivery projects. A project is created only from a won opportunity by the
+ * application's own action, so the create grant is what that action binds; the
+ * `/crmProjects/create` route is refused to keep the opportunity the only
+ * source.
+ */
+const projectFields = [
+  'id',
+  'title',
+  'description',
+  'sourceOpportunityId',
+  'companyId',
+  'contactId',
+  'ownerId',
+  'status',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const projectData = defineDatabasePermission((p) =>
+  p
+    .collection('crmProjects')
+    .read(projectFields)
+    .create([
+      'id',
+      'title',
+      'description',
+      'sourceOpportunityId',
+      'companyId',
+      'contactId',
+      'ownerId',
+      'status',
+      'createdAt',
+      'updatedAt',
+    ])
+    .update(['title', 'description', 'status']),
+);
+
+/** What a project action may read from the opportunity it was created from. */
+const projectOpportunitySourceData = defineDatabasePermission((p) =>
+  p
+    .collection('crmOpportunities')
+    .read([
+      'id',
+      'companyId',
+      'contactId',
+      'title',
+      'amountCents',
+      'currency',
+      'stage',
+      'statusChangedAt',
+      'ownerId',
+    ]),
+);
+
+const taskFields = [
+  'id',
+  'subject',
+  'description',
+  'dueAt',
+  'status',
+  'statusChangedAt',
+  'ownerId',
+  'companyId',
+  'opportunityId',
+  'contactId',
+  'leadId',
+  'projectId',
+  'priority',
+  'timeEstimateMinutes',
+  'assigneeId',
+] as const;
+
 const taskData = defineDatabasePermission((p) =>
   p
     .collection('crmTasks')
-    .read([
-      'id',
-      'subject',
-      'description',
-      'dueAt',
-      'status',
-      'statusChangedAt',
-      'ownerId',
-      'companyId',
-      'opportunityId',
-      'contactId',
-      'leadId',
-    ])
+    .read(taskFields)
     .create([
       // The application-owned activity route derives these internal values;
       // its strict request schema controls what the caller may supply.
@@ -295,9 +367,71 @@ const taskData = defineDatabasePermission((p) =>
       'opportunityId',
       'contactId',
       'leadId',
+      'projectId',
+      'priority',
+      'timeEstimateMinutes',
+      'assigneeId',
     ])
     .update(['subject', 'description', 'dueAt', 'status'])
     .delete(),
+);
+
+/**
+ * The Planner schedules existing tasks and creates new ones with a planned
+ * interval. Blocks are private: the server always scopes reads and writes to
+ * the signed-in user, whatever record scope the role grants.
+ */
+const scheduleBlockFields = [
+  'id',
+  'taskId',
+  'userId',
+  'startAt',
+  'endAt',
+  'timezone',
+  'version',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+const scheduleBlockData = defineDatabasePermission((p) =>
+  p
+    .collection('crmTaskScheduleBlocks')
+    .read(scheduleBlockFields)
+    .create(scheduleBlockFields)
+    .update(['startAt', 'endAt', 'timezone', 'version', 'updatedAt'])
+    .delete(),
+);
+
+const plannerTaskData = defineDatabasePermission((p) =>
+  p
+    .collection('crmTasks')
+    .read(taskFields)
+    .create([
+      'id',
+      'subject',
+      'description',
+      'dueAt',
+      'status',
+      'statusChangedAt',
+      'ownerId',
+      'companyId',
+      'opportunityId',
+      'contactId',
+      'leadId',
+      'priority',
+      'timeEstimateMinutes',
+      'assigneeId',
+    ])
+    .update([
+      'subject',
+      'description',
+      'dueAt',
+      'status',
+      'statusChangedAt',
+      'priority',
+      'timeEstimateMinutes',
+      'assigneeId',
+    ]),
 );
 
 const taskTimeLookupData = defineDatabasePermission((p) =>
@@ -335,7 +469,6 @@ const customerCompanyViewData = defineDatabasePermission((p) =>
       'industry',
       'website',
       'phone',
-      'email',
       'address',
       'ownerId',
       'nip',
@@ -385,21 +518,7 @@ const customerLeadViewData = defineDatabasePermission((p) =>
 );
 
 const customerTaskViewData = defineDatabasePermission((p) =>
-  p
-    .collection('crmTasks')
-    .read([
-      'id',
-      'subject',
-      'description',
-      'dueAt',
-      'status',
-      'statusChangedAt',
-      'ownerId',
-      'companyId',
-      'opportunityId',
-      'contactId',
-      'leadId',
-    ]),
+  p.collection('crmTasks').read(taskFields),
 );
 
 const customerTimeEntryViewData = defineDatabasePermission((p) =>
@@ -528,6 +647,66 @@ const attachmentDeleteData = defineDatabasePermission((p) =>
   p.collection('crmAttachments').read(attachmentFields).delete(),
 );
 
+const reviewFields = [
+  'id',
+  'companyId',
+  'companyName',
+  'legacyEmail',
+  'status',
+  'resolutionContactId',
+  'resolvedAt',
+  'resolvedBy',
+  'decisionNote',
+  'createdAt',
+] as const;
+
+const reviewViewData = defineDatabasePermission((p) =>
+  p.collection('crmCompanyEmailMigrationReview').read(reviewFields),
+);
+
+const reviewResolveData = defineDatabasePermission((p) =>
+  p
+    .collection('crmCompanyEmailMigrationReview')
+    .read(reviewFields)
+    .update([
+      'status',
+      'resolutionContactId',
+      'resolvedAt',
+      'resolvedBy',
+      'decisionNote',
+    ]),
+);
+
+// Resolving a legacy address may write it to the chosen person, but never
+// replaces an email that person already has.
+const reviewContactData = defineDatabasePermission((p) =>
+  p
+    .collection('crmContacts')
+    .read(['id', 'companyId', 'email'])
+    .update(['email']),
+);
+
+/**
+ * The technical queue left by the company-email migration. It is a separate
+ * capability from the CRM company model: a role gets it only by explicit
+ * grant, and the regular company endpoints never read or write it.
+ */
+export const companyEmailMigrationResource = defineCompositeResource(
+  'crm.companyEmailMigration',
+  (resource) =>
+    resource
+      .title('Company email migration')
+      .action('view', (action) =>
+        action.title('View').grant('reviews', reviewViewData),
+      )
+      .action('resolve', (action) =>
+        action
+          .title('Resolve')
+          .grant('reviews', reviewResolveData)
+          .grant('contacts', reviewContactData),
+      ),
+);
+
 export const companyResource = defineCompositeResource(
   'crm.companies',
   (resource) =>
@@ -601,6 +780,33 @@ export const opportunityResource = defineCompositeResource(
       ),
 );
 
+export const projectResource = defineCompositeResource(
+  'crm.projects',
+  (resource) =>
+    resource
+      .title('Projects')
+      .action('view', (action) =>
+        action
+          .title('View')
+          .grant('projects', projectData)
+          .grant('opportunities', projectOpportunitySourceData)
+          .grant('companies', companyPickerData)
+          .grant('contacts', contactPickerData)
+          .grant('tasks', taskPickerData),
+      )
+      .action('create', (action) =>
+        action
+          .title('Create')
+          .grant('projects', projectData)
+          .grant('opportunities', projectOpportunitySourceData)
+          .grant('companies', companyPickerData)
+          .grant('contacts', contactPickerData),
+      )
+      .action('edit', (action) =>
+        action.title('Edit').grant('projects', projectData),
+      ),
+);
+
 export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
   resource
     .title('Tasks')
@@ -611,9 +817,16 @@ export const taskResource = defineCompositeResource('crm.tasks', (resource) =>
         .grant('tasks', taskData)
         .grant('companies', companyPickerData)
         .grant('contacts', contactPickerData)
-        .grant('opportunities', opportunityPickerData),
+        .grant('opportunities', opportunityPickerData)
+        .grant('projects', projectPickerData),
     )
     .action('edit', (action) => action.title('Edit').grant('tasks', taskData))
+    .action('schedule', (action) =>
+      action
+        .title('Plan schedule')
+        .grant('tasks', plannerTaskData)
+        .grant('scheduleBlocks', scheduleBlockData),
+    )
     .action('trackTime', (action) =>
       action
         .title('Track time')

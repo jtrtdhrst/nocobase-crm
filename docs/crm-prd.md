@@ -31,6 +31,12 @@ second data layer or orchestrator for client handling.
 
 ### Companies (`crmCompanies`)
 
+A company is an organization and has no email field: an email address belongs
+to a person (`crmContacts.email`). The company list, create/edit form, quick
+preview and Customer 360 never show or accept a company email, and every
+company endpoint rejects an `email` key instead of silently storing it. One
+company can have many contact persons.
+
 Optional Polish business identifiers: `nip` and `krs` (unique), `regon`
 (indexed), and free-text `legalForm`. Identifiers are stored as digits only.
 
@@ -77,7 +83,44 @@ CEIDG/KRS/REGON adapters; the profile does not duplicate the identifiers.
 ### Contacts (`crmContacts`)
 
 `companyId` is optional. A contact without a company is a private person
-client; with one, it is that organization's person.
+client; with one, it is that organization's person. The contact owns its
+`email` and `phone`; changing a company never changes a contact's email.
+The company quick preview and Customer 360 list its people (name, title,
+email, phone) with a link to each profile, an empty state with **Add contact
+person**, and an error state when the contacts read is refused.
+
+### Legacy company email migration
+
+`202612190001_remove_crm_company_email` removes `crmCompanies.email` without
+losing a value:
+
+- A company with exactly one contact whose email is empty hands its address to
+  that contact; an existing contact email is never overwritten.
+- A company with no contact, several contacts, or one contact that already has
+  an email keeps its value in `crmCompanyEmailMigrationReview` (`companyId`,
+  company-name snapshot, `legacyEmail`, `status`, `resolutionContactId`,
+  `resolvedAt`, `resolvedBy`, decision note). The queue is not part of the
+  company model and is reachable only through the administrative
+  `crm.companyEmailMigration` capability, never through regular CRM endpoints.
+- An administrator can assign the address to a chosen person (refused when
+  that person already has a different email) or mark it outdated; the decision
+  trail stays on the row.
+- `down` restores the column and the values that were not resolved by a
+  person. A manual resolution makes the rollback refuse explicitly instead of
+  overwriting contact data.
+
+### Projects (`crmProjects`)
+
+A project is delivery work started from a **won** opportunity, per PM-20.
+`sourceOpportunityId` is unique, so one opportunity has at most one project.
+`POST /api/crmOpportunities/:id/project` re-checks the opportunity's visible
+won stage on the server and returns the existing project on repeat; active or
+lost opportunities answer 400. `GET /api/crmCompanies/:id/wonOpportunities`
+lists the visible won opportunities with any project already created for
+them, so the company preview can offer selection instead of filtering in the
+browser. The company quick preview and Customer 360 share **Create lead** and
+**Create project**; without a won opportunity the project action explains the
+sequence Lead → Opportunity → Won → Project.
 
 ### Client relationships (`crmClientRelationships`)
 
@@ -97,10 +140,12 @@ mirror and extend them.
 - `prospectStatus` (`new`, `contacted`, `qualified`, `converted`,
   `disqualified`) is the lead's own lifecycle, independent of the opportunity
   pipeline stage. Converting sets it to `converted`; a converted lead keeps it.
-- Conversion requires a contact or a company. It creates the opportunity,
-  claims the lead with a conditional update in the same transaction (a losing
-  concurrent conversion rolls its opportunity back), and copies the client
-  relationship to the opportunity.
+- Conversion requires `prospectStatus = qualified`, a contact or a company, and
+  the caller's lead convert plus opportunity create permissions. An
+  unqualified lead answers `CRM_LEAD_NOT_QUALIFIED` (400) even through the
+  direct API. It creates the opportunity, claims the lead with a conditional
+  update in the same transaction (a losing concurrent conversion rolls its
+  opportunity back), and copies the client relationship to the opportunity.
 
 ### External legal intake (`POST /crm/intake/legal`)
 
@@ -129,6 +174,65 @@ mirror and extend them.
 contact, or both — never neither. Tasks and activities carry the contact
 without a company for person-only clients.
 
+The Opportunities page shows a Pipedrive-style next-activity health dot on
+every Kanban card and List row, computed by one shared helper in
+`client/pages/crm/opportunity-board-utils.ts`:
+
+- `scheduled` (green): the nearest open activity has a valid `dueAt` later
+  than now;
+- `missing` (yellow): no open activity, or the nearest open activity has no
+  valid due date;
+- `overdue` (red): the nearest open activity's `dueAt` has already passed.
+
+Only open / in-progress activities count; `done`, `completed` and `cancelled`
+never are the next activity. Several activities are ordered by due instant
+(not by raw date string), so a day change, a time zone or DST cannot change
+the pick. `expectedCloseDate` is never used as a stand-in for an activity.
+The dot is a real button carrying `data-activity-health` and opening a
+popover with activity type, subject, local due time and status; a yellow state
+with no activity says so and offers "Add activity" only when the viewer may
+create. Without `crm.tasks/view` the indicator is not rendered and no
+activity details are fetched; a failed read shows an explicit unavailable
+state, never "no activity". Activity type comes from `crmTasks.activityType`
+(`call`, `meeting`, `email`, `follow_up`, `task`) while task status stays a
+separate field. Activity changes refresh the indicator through the
+data-change bus, without a full page reload.
+
+The current stage is shown once per view: the Kanban column header, the
+drawer header next to the title, and the single Stage column in the List.
+Cards keep only the "Advance to ..." next-step action (and drag-and-drop when
+permitted) rather than a stage pill or stage dropdown; the stage change
+history stays as audit.
+
+The opportunity pipeline is a lifecycle (`new → qualified → proposal →
+negotiation → won`, with `lost` reachable from the active stages). The stage
+moves only through `POST /crmOpportunities/:id/fire`; forms and CRUD never
+write it.
+
+### Projects (`crmProjects`)
+
+A project is the delivery unit opened by a won opportunity. It is a separate
+model, never an opportunity stage or a legal matter.
+
+- Fields: `title`, `description`, `sourceOpportunityId`, `companyId`,
+  `contactId`, `ownerId`, `status`, `createdAt`, `updatedAt`.
+- `sourceOpportunityId` is unique in the database: one opportunity opens at
+  most one project, even under concurrent requests. The project inherits the
+  opportunity's client links and owner; it never invents a company.
+- Statuses: `planned`, `in_progress`, `on_hold`, `completed`, `cancelled`.
+  They are project states, not sales stages.
+- Winning an opportunity (`win` transition) creates the project inside the
+  same database transaction as the stage change. A refused win leaves the
+  opportunity in negotiation and writes no project.
+- `POST /crmOpportunities/:id/create-project` repeats the action safely: it
+  refuses a non-won opportunity (`CRM_OPPORTUNITY_NOT_WON`, 400) and answers
+  with the existing project (`created: false`) instead of a duplicate.
+- There is no generic create route for projects; `/crmProjects/create` is not
+  a second path. The page `/crm/projects` lists them and opens a detail drawer
+  with the source opportunity, client, owner, status and delivery tasks.
+- Delivery tasks are `crmTasks` rows carrying `projectId`; sales tasks stay on
+  the opportunity and the two pipelines are not mixed.
+
 ### Legal matters (`crmMatters`)
 
 A matter is the unit of legal work behind a client relationship. It stores a
@@ -149,7 +253,7 @@ unique `matterNumber`, a `title`, an optional `description`, a `status`
 ### Workspace
 
 The sidebar groups the CRM into Leads, Clients (organizations and people),
-Legal matters, Opportunities and Tasks. Leads is one workspace with two views:
+Legal matters, Opportunities, Projects and Tasks. Leads is one workspace with two views:
 "All leads" (the full list, the default) and "Needs decision" (only leads that
 still need a human decision). The view is URL state (`/crm/leads?queue=inbox`
 for the review view), and `/crm/inbox` redirects there so old bookmarks and
@@ -171,26 +275,35 @@ or editor are left alone. The full specification is
 
 ## Permissions
 
-`crm.clientRelationships` and `crm.matters` are regular composite resources
-granted explicitly per role. Standard writes keep their idempotency keys and
+`crm.clientRelationships`, `crm.matters`, `crm.projects` and
+`crm.companyEmailMigration` are regular composite resources granted explicitly
+per role. The project create action also reads the source opportunity and the
+client pickers, and winning an opportunity requires the opportunity advance
+action plus project create. The migration review queue is granted only through
+`crm.companyEmailMigration`, never as part of a company permission. Standard writes keep their idempotency keys and
 mutation receipts; duplicate business keys answer `ALREADY_EXISTS` (409) and
 lifecycle violations map to 400/409 as before.
 
 ## Data model summary
 
-| Collection               | Change                                                                  |
-| ------------------------ | ----------------------------------------------------------------------- |
-| `crmCompanies`           | + `nip` (unique), `krs` (indexed), `regon` (indexed), `legalForm`       |
-| `crmContacts`            | `companyId` nullable                                                    |
-| `crmOpportunities`       | `companyId` nullable; company, contact, or both required                |
-| `crmLeads`               | + `intakeSource`, `intakeSummary`, `requestedOutcome`, `prospectStatus` |
-| `crmClientRelationships` | new: lead/opportunity × contact/company with `partyRole`                |
-| `crmMatters`             | new: matter number, status, client and lead/opportunity links           |
-| `crmIntakeReceipts`      | new: durable source + event id receipt with payload hash                |
-| `crmIntakeOutbox`        | new: pending required effects committed with the business write         |
+| Collection                       | Change                                                                       |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| `crmCompanies`                   | + `nip` (unique), `krs` (indexed), `regon` (indexed), `legalForm`; − `email` |
+| `crmContacts`                    | `companyId` nullable; keeps `email`/`phone`                                  |
+| `crmCompanyEmailMigrationReview` | new: preserved legacy company emails and their resolution trail              |
+| `crmProjects`                    | new: title, status, unique `sourceOpportunityId`, client and owner links     |
+| `crmOpportunities`               | `companyId` nullable; company, contact, or both required                     |
+| `crmLeads`                       | + `intakeSource`, `intakeSummary`, `requestedOutcome`, `prospectStatus`      |
+| `crmClientRelationships`         | new: lead/opportunity × contact/company with `partyRole`                     |
+| `crmMatters`                     | new: matter number, status, client and lead/opportunity links                |
+| `crmTasks`                       | + `projectId` (nullable, delivery task link)                                 |
+| `crmIntakeReceipts`              | new: durable source + event id receipt with payload hash                     |
+| `crmIntakeOutbox`                | new: pending required effects committed with the business write              |
 
 Migrations: `202612150002_crm_person_and_organization_clients`,
-`202612170001_create_crm_matters` and `202612190001_create_crm_intake`
+`202612170001_create_crm_matters`,
+`202612190001_remove_crm_company_email`,
+`202612190001_create_crm_projects` and `202612190001_create_crm_intake`
 (up/down tested with retained data).
 
 ## Acceptance criteria
@@ -208,4 +321,18 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
 - A correctly signed intake creates one lead and one client relationship; a
   retry creates nothing, a changed payload under the same event id is a 409,
   and an unsigned request is a 401.
+- `crmCompanies.email` is absent from schema, API, types and UI; contact email
+  stays editable and visible by permission.
+- Legacy company emails are transferred or preserved for manual resolution
+  with no silent loss; the review queue is administrative and keeps its trail.
+- The company preview lists its people and starts a lead; a project is
+  possible only from a won opportunity.
+- A qualified lead converts to an opportunity; an unqualified one is refused
+  by the UI and the API.
+- Winning an opportunity opens exactly one linked project with its delivery
+  tasks; repeating the action returns the same project. Lost and active
+  opportunities open none.
+- A refused win (stale version) leaves the opportunity unchanged and writes
+  no project.
+- A member without project grants cannot view, list or create projects.
 - No regressions in the existing CRM test suites.

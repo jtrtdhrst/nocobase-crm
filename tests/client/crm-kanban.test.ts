@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   moveOpportunityToStage,
+  OPPORTUNITY_OUTCOMES,
   OPPORTUNITY_STAGES,
   transitionsForStageMove,
   type CrmOpportunity,
@@ -10,15 +11,14 @@ import {
 type ApiClientArg = Parameters<typeof moveOpportunityToStage>[0];
 
 describe('opportunity kanban stage moves', () => {
-  it('lists every pipeline stage as a column', () => {
+  it('lists active stages as columns and terminal outcomes separately', () => {
     expect(OPPORTUNITY_STAGES).toEqual([
       'new',
       'qualified',
       'proposal',
       'negotiation',
-      'won',
-      'lost',
     ]);
+    expect(OPPORTUNITY_OUTCOMES).toEqual(['won', 'lost']);
   });
 
   it('fires one transition for the next stage', () => {
@@ -26,14 +26,15 @@ describe('opportunity kanban stage moves', () => {
     expect(transitionsForStageMove('negotiation', 'won')).toEqual(['win']);
   });
 
-  it('fires each step when dropping further forward', () => {
+  it('fires each step when dropping further forward and only wins from Negotiation', () => {
     expect(transitionsForStageMove('new', 'proposal')).toEqual(['qualify', 'propose']);
-    expect(transitionsForStageMove('new', 'won')).toEqual([
+    expect(transitionsForStageMove('new', 'negotiation')).toEqual([
       'qualify',
       'propose',
       'negotiate',
-      'win',
     ]);
+    expect(transitionsForStageMove('new', 'won')).toBeNull();
+    expect(transitionsForStageMove('negotiation', 'won')).toEqual(['win']);
   });
 
   it('fires lose from any open stage', () => {

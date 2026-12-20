@@ -23,6 +23,7 @@ import {
 } from '@nocobase/service-provider';
 import {
   clientRelationshipResource,
+  companyEmailMigrationResource,
   companyResource,
   contactResource,
   customerResource,
@@ -30,6 +31,7 @@ import {
   legalDeadlineResource,
   matterResource,
   opportunityResource,
+  projectResource,
   taskResource,
 } from '../crm-resources.js';
 import { companyVatLifecycle } from '../lifecycles/company-vat.js';
@@ -57,11 +59,13 @@ const COLLECTIONS = [
   { name: 'crmCompanies', title: 'Companies' },
   { name: 'crmContacts', title: 'Contacts' },
   { name: 'crmOpportunities', title: 'Opportunities' },
+  { name: 'crmProjects', title: 'Projects' },
   { name: 'crmLeads', title: 'Leads' },
   { name: 'crmClientRelationships', title: 'Client relationships' },
   { name: 'crmMatters', title: 'Legal matters' },
   { name: 'crmTasks', title: 'Tasks' },
   { name: 'crmTaskTimeEntries', title: 'Task time entries' },
+  { name: 'crmTaskScheduleBlocks', title: 'Task schedule blocks' },
   { name: 'crmNotes', title: 'Customer notes' },
   { name: 'crmMatters', title: 'Legal matters' },
   { name: 'crmAttachments', title: 'Customer attachments' },
@@ -78,6 +82,10 @@ const COLLECTIONS = [
     title: 'Sprawozdania finansowe firm',
   },
   { name: 'crmCompanyProcurementEvents', title: 'Przetargi i kontrakty firm' },
+  {
+    name: 'crmCompanyEmailMigrationReview',
+    title: 'Company email migration review',
+  },
 ] as const;
 
 const LIFECYCLE_SETTINGS = [
@@ -227,12 +235,14 @@ export default class CrmProvider extends ServiceProvider<Application> {
       authz.compositeResources.define(companyResource),
       authz.compositeResources.define(contactResource),
       authz.compositeResources.define(opportunityResource),
+      authz.compositeResources.define(projectResource),
       authz.compositeResources.define(taskResource),
       authz.compositeResources.define(leadResource),
       authz.compositeResources.define(customerResource),
       authz.compositeResources.define(clientRelationshipResource),
       authz.compositeResources.define(legalDeadlineResource),
       authz.compositeResources.define(matterResource),
+      authz.compositeResources.define(companyEmailMigrationResource),
     ];
 
     authz.ui.sections.add({ name: 'crm', title: 'CRM', parent: 'business' });

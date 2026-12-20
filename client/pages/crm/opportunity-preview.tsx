@@ -18,7 +18,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { useOutletContext, useParams } from 'react-router';
+import { Link, useOutletContext, useParams } from 'react-router';
 import { Loading } from '#components/loading';
 import { PendingButton } from '#components/pending-button';
 import { RouteDrawer } from '#components/route-drawer';
@@ -38,15 +38,23 @@ import { DatePicker } from '#components/date-picker';
 import { announceDataChange } from '#hooks/use-data-changes';
 import { useListData } from '#hooks/use-list-data';
 import {
+  createProjectFromOpportunity,
   fireOpportunity,
+  getOpportunityProject,
   dateToDateOnly,
   parseDateOnly,
   type CrmCompany,
   type CrmContact,
   type CrmOpportunity,
+  type CrmProject,
   type CrmTask,
 } from './model.js';
-import { formatDateOnly, formatMoney } from './opportunity-board-utils.js';
+import {
+  activityDueInstant,
+  formatDateOnly,
+  formatMoney,
+  isOpenActivity,
+} from './opportunity-board-utils.js';
 import { opportunityStageVisual } from './opportunity-stage.js';
 
 interface OpportunityTransitionEntry {
@@ -432,7 +440,21 @@ export default function CrmOpportunityPreview(): ReactElement {
   );
   return (
     <RouteDrawer
-      title={opportunity?.title ?? t('crm.opportunities.preview')}
+      title={
+        <span className='flex min-w-0 items-center gap-2'>
+          <span className='min-w-0 truncate'>
+            {opportunity?.title ?? t('crm.opportunities.preview')}
+          </span>
+          {opportunity && opportunityView ? (
+            <StatusBadge
+              tone={opportunityStageVisual(opportunityView.state).tone}
+              data-testid='opportunity-stage'
+            >
+              {t(`crm.stage.${opportunityView.state}`)}
+            </StatusBadge>
+          ) : null}
+        </span>
+      }
       className='sm:max-w-6xl'
     >
       {request.error ? (
@@ -503,20 +525,6 @@ export default function CrmOpportunityPreview(): ReactElement {
                 <FieldList
                   className='grid-cols-1'
                   items={[
-                    {
-                      label: t('crm.opportunities.stage'),
-                      value: (
-                        <span data-testid='opportunity-stage'>
-                          <StatusBadge
-                            tone={
-                              opportunityStageVisual(opportunityView.state).tone
-                            }
-                          >
-                            {t(`crm.stage.${opportunityView.state}`)}
-                          </StatusBadge>
-                        </span>
-                      ),
-                    },
                     {
                       label: t('crm.opportunities.amount'),
                       value:
@@ -600,10 +608,6 @@ export default function CrmOpportunityPreview(): ReactElement {
                       value: company.industry,
                     },
                     {
-                      label: t('crm.companies.email'),
-                      value: company.email,
-                    },
-                    {
                       label: t('crm.companies.phone'),
                       value: company.phone,
                     },
@@ -613,6 +617,14 @@ export default function CrmOpportunityPreview(): ReactElement {
             ) : null}
 
             <OpportunityProgression
+              opportunity={opportunity}
+              view={opportunityView}
+              onChanged={async () => {
+                request.reload();
+                await context.onOpportunityChanged();
+              }}
+            />
+            <OpportunityProject
               opportunity={opportunity}
               view={opportunityView}
               onChanged={async () => {
@@ -941,6 +953,11 @@ function OpportunityProgression({
     resource: { type: 'composite', id: 'crm.opportunities' },
     action: 'advance',
   });
+  // Winning opens the delivery project, so it needs the project permission too.
+  const projectPermission = useCan({
+    resource: { type: 'composite', id: 'crm.projects' },
+    action: 'create',
+  });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
   const transition = view.available.find(
@@ -950,6 +967,7 @@ function OpportunityProgression({
       candidate.to.some((stage) => stage !== view.state),
   );
   if (!transition || !permission.can) return null;
+  if (transition.name === 'win' && !projectPermission.can) return null;
 
   const targetStage = transition.to[0];
   const advance = async (): Promise<void> => {
@@ -1004,6 +1022,127 @@ function OpportunityProgression({
   );
 }
 
+/**
+ * The delivery project of a won opportunity. Winning already opens it on the
+ * server; this section shows the existing project or retries the creation
+ * idempotently, so a repeat never makes a second one.
+ */
+function OpportunityProject({
+  opportunity,
+  view,
+  onChanged,
+}: {
+  readonly opportunity: CrmOpportunity;
+  readonly view: OpportunityRecordView;
+  readonly onChanged: () => Promise<void>;
+}): ReactElement | null {
+  const { t } = useTranslation();
+  const api = useApiClient();
+  const toaster = useToaster();
+  const createPermission = useCan({
+    resource: { type: 'composite', id: 'crm.projects' },
+    action: 'create',
+  });
+  const viewPermission = useCan({
+    resource: { type: 'composite', id: 'crm.projects' },
+    action: 'view',
+  });
+  const submission = useSubmission({
+    scope: `crm:opportunity-project:${opportunity.id}`,
+  });
+  const [project, setProject] = useState<CrmProject | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const won = view.state === 'won';
+
+  useEffect(() => {
+    if (!won || !viewPermission.can) return;
+    let active = true;
+    void getOpportunityProject(api, opportunity.id).then(
+      (result) => {
+        if (!active) return;
+        setProject(result);
+        setLoaded(true);
+        setFailed(false);
+      },
+      () => {
+        if (active) {
+          setFailed(true);
+          setLoaded(true);
+        }
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, opportunity.id, view.version, viewPermission.can, won]);
+
+  if (!won) return null;
+  const loading = viewPermission.can && !loaded && !failed;
+
+  const create = async (): Promise<void> => {
+    try {
+      const result = await submission.run(
+        { opportunityId: opportunity.id },
+        async (key, signal, input) =>
+          createProjectFromOpportunity(api, input.opportunityId, key, signal),
+      );
+      if (!result) return;
+      toaster.show({
+        type: 'success',
+        title: result.created
+          ? t('crm.projects.created')
+          : t('crm.projects.alreadyExists'),
+      });
+      setProject({ id: result.projectId } as CrmProject);
+      setLoaded(true);
+      await onChanged();
+    } catch {
+      toaster.show({ type: 'error', title: t('crm.projects.createFailed') });
+    }
+  };
+
+  return (
+    <section
+      className='flex min-w-0 flex-col gap-3 border-t pt-5'
+      aria-labelledby='opportunity-project-heading'
+    >
+      <h3 id='opportunity-project-heading' className='text-sm font-medium'>
+        {t('crm.projects.delivery')}
+      </h3>
+      {project ? (
+        <Link
+          to={`/crm/projects/${encodeURIComponent(project.id)}/drawer`}
+          className='w-fit underline'
+        >
+          {t('crm.projects.openProject')}
+        </Link>
+      ) : loading ? (
+        <p className='text-sm text-muted-foreground'>
+          {t('crm.projects.loading')}
+        </p>
+      ) : createPermission.can ? (
+        <>
+          <p className='text-sm text-muted-foreground'>
+            {t('crm.projects.createHint')}
+          </p>
+          <PendingButton
+            type='button'
+            busy={submission.submitting}
+            onClick={() => void create()}
+          >
+            {t('crm.projects.create')}
+          </PendingButton>
+        </>
+      ) : failed ? (
+        <p className='text-sm text-muted-foreground'>
+          {t('crm.projects.loadFailed')}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 function OpportunityFocus({
   activities,
   loading,
@@ -1025,14 +1164,11 @@ function OpportunityFocus({
   const upcoming = useMemo(
     () =>
       activities
-        .filter(
-          (activity) =>
-            activity.dueAt &&
-            !['done', 'completed', 'cancelled'].includes(activity.status),
-        )
+        .filter(isOpenActivity)
         .sort(
           (left, right) =>
-            Date.parse(left.dueAt ?? '') - Date.parse(right.dueAt ?? ''),
+            (activityDueInstant(left) ?? Number.POSITIVE_INFINITY) -
+            (activityDueInstant(right) ?? Number.POSITIVE_INFINITY),
         ),
     [activities],
   );

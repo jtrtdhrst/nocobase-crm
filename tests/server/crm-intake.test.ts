@@ -355,6 +355,15 @@ test('concurrent conversions create one opportunity with the initial lifecycle s
   expect(lead.status).toBe(200);
   const leadId = ((await lead.json()) as { data: { id: string } }).data.id;
 
+  // main's conversion guard: a lead reaches an opportunity only after a
+  // human qualification, so qualify it before racing two conversions.
+  const qualified = await admin.fetch(`/crmLeads/${leadId}/update`, {
+    method: 'POST',
+    headers: sessionHeaders(),
+    body: JSON.stringify({ prospectStatus: 'qualified' }),
+  });
+  expect(qualified.status).toBe(200);
+
   const [first, second] = await Promise.all([
     admin.fetch(`/crmLeads/${leadId}/convert`, {
       method: 'POST',

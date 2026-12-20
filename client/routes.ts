@@ -1,5 +1,6 @@
 import databaseExplorerRoutes from './pages/settings/database-explorer/routes.js';
 import {
+  BriefcaseBusiness,
   Building2,
   CalendarClock,
   Contact,
@@ -188,6 +189,36 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     ],
   },
   {
+    // Delivery projects. Each one is opened from a won opportunity, so the
+    // page has no create action of its own; it lists them and opens details.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/projects.js'),
+    name: 'crmProjects',
+    navigation: { title: 'navigation.crmProjects', icon: BriefcaseBusiness },
+    path: '/crm/projects',
+    children: [
+      {
+        auth: 'required',
+        authz: 'skip',
+        componentLoader: () => import('./pages/crm/project-preview.js'),
+        name: 'crmProjectPreview',
+        path: ':id/drawer',
+        presentation: { kind: 'drawer', title: 'crm.projects.preview' },
+      },
+    ],
+  },
+  {
+    // One delivery project, opened from a won opportunity in the company
+    // preview. Kept alongside the Projects module: this is the full-page
+    // destination the company relationship action navigates to.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/crm/project-detail.js'),
+    name: 'crmProjectDetail',
+    path: '/crm/projects/:projectId',
+  },
+  {
     // The Customer 360 profile of a company or a person. It is a detail page of
     // the Client Identity, so it has no sidebar entry of its own; lists link
     // into it. The CRM endpoints behind it do their own authorization.
@@ -213,15 +244,7 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     name: 'crmTasks',
     navigation: { title: 'navigation.crmTasks', icon: ListTodo },
     path: '/crm/tasks',
-    children: [
-      {
-        authz: 'skip',
-        componentLoader: () => import('./pages/crm/task-time-entry-dialog.js'),
-        name: 'crmTaskTimeEntry',
-        path: 'time/:taskId',
-        presentation: { kind: 'dialog', title: 'crm.tasks.timeOnTask' },
-      },
-    ],
+
   },
   {
     // The legal deadline register. Its endpoints enforce the deadline
