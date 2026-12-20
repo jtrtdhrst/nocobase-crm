@@ -13,11 +13,7 @@ const appRoot = applicationUrl
   ? `${applicationUrl.replace(/\/$/, '')}/`
   : 'http://localhost/';
 const applicationOrigin = new URL(appRoot).origin;
-const appBasePath = new URL(appRoot).pathname
-  .replace(/^\/+|\/+$/gu, '')
-  .split('/')
-  .slice(0, -1)
-  .join('/');
+const appBasePath = new URL(appRoot).pathname.replace(/^\/+|\/+$/gu, '');
 const adminUsername = process.env.APP_USERNAME ?? 'nocobase';
 const adminPassword = process.env.APP_PASSWORD ?? 'admin123';
 const evidenceDirectory = process.env.CRM_CONTACTS_EVIDENCE;
