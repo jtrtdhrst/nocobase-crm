@@ -235,13 +235,21 @@ test('shows next-activity health on cards and in the list, with one stage per vi
   await expect(drawer).toBeHidden();
 
   // The list keeps one Stage column and the same indicator.
-  await page.getByRole('tab', { name: 'List' }).click();
+  const listTab = page.getByRole('tab', { name: 'List' });
+  await listTab.click();
+  await expect(listTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get('view') === 'list',
+  );
   const search = page.getByRole('searchbox', {
     name: 'Search deals or companies',
   });
   await search.fill(futureTitle);
+  await search.press('Enter');
   await expect(page).toHaveURL(
-    (url) => url.searchParams.get('q') === futureTitle,
+    (url) =>
+      url.searchParams.get('view') === 'list' &&
+      url.searchParams.get('q') === futureTitle,
   );
   await expect(page.getByRole('columnheader', { name: 'Stage' })).toHaveCount(
     1,

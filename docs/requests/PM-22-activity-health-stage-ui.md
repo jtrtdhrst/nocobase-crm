@@ -1,5 +1,7 @@
 # PM-22 — Wskaźnik następnej aktywności i porządek etapu Opportunity
 
+> **Status (2026-12-20): wdrożone na `main`.** Ten plik zachowuje pierwotne kryteria akceptacji i nie jest otwartym zadaniem. Aktualna logika jest w [wspólnym helperze](../../client/pages/crm/opportunity-board-utils.ts) i [widoku Opportunities](../../client/pages/crm/opportunities.tsx); scenariusz sprawdza [test E2E](../../tests/playwright/crm-opportunity-activity-indicator.test.ts), uruchamiany przez wymagany [workflow PR](../../.github/workflows/nb-studio-crm-test.yml).
+
 **Typ:** feature / UX + logika prezentacji + E2E  
 **Priorytet:** P0  
 **Zależności:** PR #38 (Pipedrive pipeline) oraz PR #39 (typy aktywności Tasks). Najpierw scalić lub zintegrować oba zestawy zmian; nie tworzyć alternatywnego modelu aktywności.
@@ -63,7 +65,7 @@ Etap już jest widoczny jako kolumna Kanban / status w nagłówku podglądu. Usu
 - Aktualizacja aktywności musi aktualizować wskaźnik bez pełnego reloadu.
 - Nie dodawać time trackingu ani sum czasu. Aktywność nie oznacza mierzenia czasu pracy.
 
-## Testy wymagane
+## Testy wymagane w pierwotnym briefie
 
 ### Unit
 
@@ -99,7 +101,7 @@ Dodać **tests/playwright/crm-opportunity-activity-indicator.test.ts**:
 8. Użyć widoku użytkownika bez crm.tasks/view: nie ujawnia się temat, typ ani termin aktywności i nie ma fałszywego „brak aktywności”.
 9. Sprawdzić mobile viewport, focus, Escape i brak poziomego overflow.
 
-## Definition of Done
+## Definition of Done z pierwotnego briefu
 
 - [ ] Jeden wspólny helper oblicza stan kolejnej aktywności.
 - [ ] Zielony / żółty / czerwony stan odpowiada regułom powyżej.

@@ -1,5 +1,7 @@
 # PM-20 — Jeden lejek: Lead → Opportunity → Project
 
+> **Status (2026-12-20): wdrożone na `main`.** Ten plik zachowuje pierwotne kryteria akceptacji i nie jest otwartym zadaniem. Aktualny kod znajduje się w [widoku Projects](../../client/pages/crm/projects.tsx) i [migracji](../../database/main/migrations/202612190001_create_crm_projects.ts); ścieżkę przeglądarkową sprawdza [test E2E](../../tests/playwright/crm-lead-opportunity-project.test.ts), dodany do wymaganego [workflow PR](../../.github/workflows/nb-studio-crm-test.yml).
+
 **Typ:** feature / model domenowy + API + UI + E2E  
 **Priorytet:** P0  
 **Cel produktu:** uporządkować obsługę handlową i realizację jako jeden proces biznesowy, a nie trzy niezależne moduły CRM.
@@ -14,7 +16,7 @@ System ma prowadzić rekord przez kolejne, jednoznaczne etapy:
 
 Lead nie jest projektem, Opportunity nie jest projektem, a Project nie jest kolejnym etapem pipeline sprzedaży. Każdy obiekt ma osobny cel, status i historię, ale rekordy muszą zachować powiązania między sobą.
 
-## Stan obecny i zależności
+## Stan w chwili przygotowania briefu
 
 - Obecny endpoint **POST /crmLeads/:id/convert** tworzy Opportunity i zachowuje transakcyjną ochronę przed podwójną konwersją.
 - PR #38 (**feat/opportunities-pipedrive-ux**) wprowadza aktywne etapy **New → Qualified → Proposal → Negotiation**; **Won** i **Lost** są wynikami końcowymi, a nie kolumnami pipeline.
@@ -77,7 +79,7 @@ Lead nie jest projektem, Opportunity nie jest projektem, a Project nie jest kole
 - Nie usuwać ani nie reinterpretować crmMatters.
 - Nie implementować nowych integracji zewnętrznych.
 
-## Testy wymagane przed uznaniem zadania za zakończone
+## Testy wymagane w pierwotnym briefie
 
 ### Unit / model
 - Dozwolona i niedozwolona macierz konwersji (Lead qualified/unqualified; Opportunity Won/Lost/active).
@@ -113,7 +115,7 @@ Dodać **tests/playwright/crm-lead-opportunity-project.test.ts** i przejść rze
 
 Dodać też wariant bez uprawnień i wariant próby Project dla Opportunity active/Lost.
 
-## Definition of Done
+## Definition of Done z pierwotnego briefu
 
 - [ ] Migracja up/down i testy danych istniejących.
 - [ ] Serwerowe akcje konwersji są autoryzowane, transakcyjne i idempotentne.
