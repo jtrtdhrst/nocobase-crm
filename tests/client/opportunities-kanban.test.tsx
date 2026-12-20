@@ -9,14 +9,14 @@ import locales from '../../client/locales/index.js';
 import type { CrmOpportunity } from '../../client/pages/crm/model.js';
 import { OpportunitiesKanban } from '../../client/pages/crm/opportunities-kanban.js';
 
-async function renderKanban(element: ReactElement) {
+async function renderKanban(element: ReactElement, locale = 'en-US') {
   const runtime = new I18nRuntime({
     applicationNamespace: 'app',
     defaultLocale: 'en-US',
-    locales: ['en-US', 'zh-CN'],
+    locales: ['en-US', 'pl-PL', 'zh-CN'],
   });
   runtime.registerApplicationNamespace('app', locales);
-  await runtime.init('en-US');
+  await runtime.init(locale);
   return render(<I18nProvider runtime={runtime}>{element}</I18nProvider>);
 }
 
@@ -40,15 +40,18 @@ interface BoardOptions {
   readonly onLose?: (opportunity: CrmOpportunity) => void;
 }
 
-function renderBoard({
-  rows = [demo],
-  canMarkWon = false,
-  canMarkLost = false,
-  onMove = () => undefined,
-  onView = () => undefined,
-  onWin = () => undefined,
-  onLose = () => undefined,
-}: BoardOptions = {}) {
+function renderBoard(
+  {
+    rows = [demo],
+    canMarkWon = false,
+    canMarkLost = false,
+    onMove = () => undefined,
+    onView = () => undefined,
+    onWin = () => undefined,
+    onLose = () => undefined,
+  }: BoardOptions = {},
+  locale = 'en-US',
+) {
   return renderKanban(
     <OpportunitiesKanban
       rows={rows}
@@ -67,6 +70,7 @@ function renderBoard({
       onDelete={() => undefined}
       onView={onView}
     />,
+    locale,
   );
 }
 
@@ -180,6 +184,16 @@ describe('opportunities kanban board', () => {
       await screen.findByRole('menuitem', { name: 'Mark as won' }),
     ).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: 'Lose' })).toBeTruthy();
+  });
+
+  it('renders the funnel in Polish', async () => {
+    await renderBoard({}, 'pl-PL');
+    expect(screen.getByRole('region', { name: 'Nowa' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Negocjacje' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Przejdź do: Zakwalifikowana' }),
+    ).toBeTruthy();
+    expect(screen.getAllByText('Brak szans na tym etapie').length).toBe(3);
   });
 
   it('runs the outcome actions through their callbacks', async () => {
