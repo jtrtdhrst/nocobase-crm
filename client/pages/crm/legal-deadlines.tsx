@@ -4,7 +4,7 @@ import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { UsersClient } from '@nocobase/app-plugin-users/client/user-client';
 import { useLocale, useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
-import { PlusIcon, TriangleAlertIcon } from 'lucide-react';
+import { CircleAlertIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -66,10 +66,15 @@ import {
   CrmTextField,
 } from './shared.js';
 import { DeadlineCalendar } from './legal-deadlines-calendar.js';
-import { DeadlineRiskView, RiskFlags } from './legal-deadline-risk.js';
+import {
+  DeadlineRiskView,
+  RiskFlags,
+  RiskLevelBadge,
+} from './legal-deadline-risk.js';
 import {
   formatDueAt,
   dueAtToLocalParts,
+  FULFILLMENT_TONES,
   hasSecondPersonConfirmation,
   LEGAL_CONFIRMATION_OUTCOMES,
   LEGAL_DEADLINE_TYPES,
@@ -78,7 +83,7 @@ import {
   localDueAt,
   myAtRiskDeadlines,
   riskCounts,
-  RISK_LEVEL_TONES,
+  VERIFICATION_TONES,
 } from './legal-deadline-utils.js';
 
 interface DeadlineForm {
@@ -123,20 +128,6 @@ const TYPE_TONES: Readonly<
   response_to_demand: 'warning',
   execution_obligation: 'warning',
   other: 'neutral',
-};
-
-const VERIFICATION_TONES: Readonly<
-  Record<string, 'neutral' | 'info' | 'warning' | 'success'>
-> = { unverified: 'warning', verified: 'success' };
-
-const FULFILLMENT_TONES: Readonly<
-  Record<string, 'neutral' | 'info' | 'warning' | 'success'>
-> = {
-  open: 'info',
-  in_progress: 'warning',
-  fulfilled: 'success',
-  missed: 'warning',
-  cancelled: 'neutral',
 };
 
 function formFromRecord(record: CrmLegalDeadline): DeadlineForm {
@@ -501,6 +492,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
     string | undefined
   >();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<CrmLegalDeadline | null>(null);
   const [deleting, setDeleting] = useState<CrmLegalDeadline | null>(null);
   const [confirming, setConfirming] = useState<CrmLegalDeadline | null>(null);
@@ -547,6 +539,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
   const openDetails = useCallback(
     (deadline: CrmLegalDeadline): void => {
       setViewing(deadline);
+      setDetailError(null);
       setHistory(null);
       void loadHistory(deadline.id);
     },
@@ -576,7 +569,45 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
         await reloadRegister();
         if (viewingId === deadline.id) await loadHistory(deadline.id);
       } catch {
-        setActionError(t('crm.legalDeadlines.statusFailed'));
+        const message = t('crm.legalDeadlines.statusFailed');
+        setActionError(message);
+        if (viewingId === deadline.id) setDetailError(message);
+      } finally {
+        setStatusBusyId(null);
+      }
+    },
+    [api, reloadRegister, loadHistory, viewingId, t],
+  );
+
+  /**
+   * Sets one deadline's verification status through the same update route.
+   * A critical deadline the server has not seen a second-person confirmation
+   * for is refused there; the dialog says so instead of silently failing.
+   */
+  const setVerification = useCallback(
+    async (deadline: CrmLegalDeadline, status: string): Promise<void> => {
+      setActionError(null);
+      setDetailError(null);
+      setStatusBusyId(deadline.id);
+      try {
+        await updateCrmLegalDeadline(api, deadline.id, {
+          verificationStatus: status,
+        });
+        setViewing((current) =>
+          current?.id === deadline.id
+            ? { ...current, verificationStatus: status }
+            : current,
+        );
+        await reloadRegister();
+        if (viewingId === deadline.id) await loadHistory(deadline.id);
+      } catch (error) {
+        const message =
+          error instanceof ApiClientError &&
+          error.reason === 'LEGAL_SECOND_CONFIRMATION_REQUIRED'
+            ? t('crm.legalDeadlines.secondConfirmationRequired')
+            : t('crm.legalDeadlines.statusFailed');
+        setActionError(message);
+        if (viewingId === deadline.id) setDetailError(message);
       } finally {
         setStatusBusyId(null);
       }
@@ -820,11 +851,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
       header: t('crm.legalDeadlines.risk'),
       cell: ({ row }) => (
         <span className='flex flex-wrap gap-1'>
-          <StatusBadge
-            tone={RISK_LEVEL_TONES[row.original.risk?.level ?? 'none']}
-          >
-            {t(`crm.legalRiskLevel.${row.original.risk?.level ?? 'none'}`)}
-          </StatusBadge>
+          <RiskLevelBadge level={row.original.risk?.level ?? 'none'} />
           <RiskFlags risk={row.original.risk} />
         </span>
       ),
@@ -878,6 +905,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
               },
               canEdit &&
                 deadline.isCritical &&
+                deadline.verificationStatus !== 'verified' &&
                 currentUserId !== '' &&
                 deadline.responsibleId !== currentUserId && {
                   key: 'confirm',
@@ -1004,7 +1032,20 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
         }
       />
       {registerError ? (
-        <p className='text-sm text-destructive'>{registerError}</p>
+        <Alert variant='destructive'>
+          <CircleAlertIcon />
+          <AlertTitle>{t('crm.legalDeadlines.loadFailedTitle')}</AlertTitle>
+          <AlertDescription className='flex flex-wrap items-center gap-2'>
+            <span className='min-w-0 break-words'>{registerError}</span>
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() => void reloadRegister()}
+            >
+              {t('crm.legalDeadlines.retry')}
+            </Button>
+          </AlertDescription>
+        </Alert>
       ) : null}
       {actionError ? (
         <p role='alert' className='text-sm text-destructive'>
@@ -1060,6 +1101,14 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
           columns={columns}
           data={filtered}
           loading={registerLoading}
+          listState={
+            registerError
+              ? deadlines.length > 0
+                ? 'refresh-failed'
+                : 'failed'
+              : undefined
+          }
+          onRetry={() => void reloadRegister()}
           search={
             <DataTableSearch
               value={search}
@@ -1071,7 +1120,11 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
           filterCount={activeFilterCount}
           filtered={hasFilters}
           onClearFilters={clearFilters}
-          emptyMessage={t('crm.legalDeadlines.empty')}
+          emptyMessage={
+            hasFilters
+              ? t('crm.legalDeadlines.noResults')
+              : t('crm.legalDeadlines.empty')
+          }
           renderCard={(row, card) => {
             const deadline = row.original;
             return (
@@ -1107,6 +1160,7 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
                       defaultValue: deadline.fulfillmentStatus,
                     })}
                   </StatusBadge>
+                  <RiskLevelBadge level={deadline.risk?.level ?? 'none'} />
                   <RiskFlags risk={deadline.risk} />
                 </div>
                 <p className='truncate text-sm text-muted-foreground'>
@@ -1125,6 +1179,10 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
             caseLabel={caseLabel}
             responsibleName={personLabel}
             typeLabel={(type) => t(`crm.legalType.${type}`)}
+            loading={registerLoading}
+            error={registerError}
+            onRetry={() => void reloadRegister()}
+            filtered={hasFilters}
             onOpen={openDetails}
           />
         </>
@@ -1138,6 +1196,10 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
             locale={locale}
             canEdit={canEdit}
             busyId={statusBusyId}
+            loading={registerLoading}
+            error={registerError}
+            onRetry={() => void reloadRegister()}
+            filtered={hasFilters}
             onOpen={openDetails}
             onSetStatus={(deadline, status) => void setStatus(deadline, status)}
           />
@@ -1270,6 +1332,15 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
                   value: formatDueAt(viewing.dueAt, locale),
                 },
                 {
+                  label: t('crm.legalDeadlines.risk'),
+                  value: [
+                    t(`crm.legalRiskLevel.${viewing.risk?.level ?? 'none'}`),
+                    ...(viewing.risk?.flags ?? []).map((flag) =>
+                      t(`crm.legalRisk.${flag}`),
+                    ),
+                  ].join(' · '),
+                },
+                {
                   label: t('crm.legalDeadlines.case'),
                   value: caseLabel(viewing.caseId),
                 },
@@ -1381,6 +1452,51 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
             </div>
             <div className='grid gap-2'>
               <p className='text-sm font-medium'>
+                {t('crm.legalDeadlines.quickVerification')}
+              </p>
+              {canEdit ? (
+                <div className='flex flex-wrap gap-2'>
+                  {LEGAL_VERIFICATION_STATUSES.map((status) => (
+                    <Button
+                      key={status}
+                      type='button'
+                      size='sm'
+                      variant={
+                        viewing.verificationStatus === status
+                          ? 'default'
+                          : 'outline'
+                      }
+                      disabled={statusBusyId === viewing.id}
+                      onClick={() => void setVerification(viewing, status)}
+                    >
+                      {t(`crm.verificationStatus.${status}`)}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <StatusBadge
+                  tone={
+                    VERIFICATION_TONES[viewing.verificationStatus] ?? 'neutral'
+                  }
+                >
+                  {t(`crm.verificationStatus.${viewing.verificationStatus}`, {
+                    defaultValue: viewing.verificationStatus,
+                  })}
+                </StatusBadge>
+              )}
+              {viewing.isCritical ? (
+                <p className='text-xs text-muted-foreground'>
+                  {t('crm.legalDeadlines.criticalHint')}
+                </p>
+              ) : null}
+            </div>
+            {detailError ? (
+              <p role='alert' className='text-sm text-destructive'>
+                {detailError}
+              </p>
+            ) : null}
+            <div className='grid gap-2'>
+              <p className='text-sm font-medium'>
                 {t('crm.legalDeadlines.history')}
               </p>
               {historyLoading ? (
@@ -1388,9 +1504,19 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
                   {t('crm.legalDeadlines.historyLoading')}
                 </p>
               ) : historyError ? (
-                <p role='alert' className='text-sm text-destructive'>
-                  {historyError}
-                </p>
+                <div className='flex flex-wrap items-center gap-2'>
+                  <p role='alert' className='text-sm text-destructive'>
+                    {historyError}
+                  </p>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    onClick={() => void loadHistory(viewing.id)}
+                  >
+                    {t('crm.legalDeadlines.retry')}
+                  </Button>
+                </div>
               ) : history && history.length > 0 ? (
                 <ul className='grid gap-1.5'>
                   {history.map((event) => {
