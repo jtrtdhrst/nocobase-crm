@@ -364,7 +364,7 @@ test('keeps loading, error and empty states, the second confirmation and Polish 
   // The same page in Polish: navigation, tabs, search and the risk words.
   await page.getByRole('button', { name: 'Open account menu' }).click();
   await page.getByRole('menuitem', { name: 'Language' }).click();
-  await page.getByRole('menuitemradio', { name: /polski/i }).click();
+  await page.getByRole('menuitemradio', { name: /polski|polish/i }).click();
   await expect(
     page.getByRole('heading', { name: 'Terminy prawne' }),
   ).toBeVisible();
