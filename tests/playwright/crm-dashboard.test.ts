@@ -12,14 +12,14 @@ const password = process.env.APP_PASSWORD ?? 'admin123';
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(new URL('login', appRoot).toString());
-  await expect(page.getByText('Legal AI First · B2B sales CRM')).toBeVisible();
+  await expect(page.getByText('Legal AI First · legal work platform')).toBeVisible();
   await page.getByLabel('Username or email').fill(username);
   await page.getByRole('textbox', { name: 'Password' }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
 }
 
-test('signs in through the Legal AI First brand panel and opens the sales dashboard', async ({
+test('signs in through the Legal AI First brand panel and opens the CRM dashboard', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });

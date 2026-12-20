@@ -213,7 +213,7 @@ const systemEnUS = {
     footerNote: 'Figures reflect records your permissions allow you to view.',
   },
   app: {
-    title: 'NocoCRM',
+    title: 'Legal AI First',
   },
   actions: {
     close: 'Close',
