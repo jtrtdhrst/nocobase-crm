@@ -141,6 +141,7 @@ export default function CrmMattersPage(): ReactElement {
     return parts.join(' · ') || '—';
   };
   const startEdit = (matter: CrmMatter): void => {
+    setActionError(null);
     setEditForm({
       matterNumber: matter.matterNumber ?? '',
       title: matter.title ?? '',
@@ -347,7 +348,12 @@ export default function CrmMattersPage(): ReactElement {
         description={t('crm.matters.pageDescription')}
         actions={
           canCreate ? (
-            <Button onClick={() => setOpen(true)}>
+            <Button
+              onClick={() => {
+                setActionError(null);
+                setOpen(true);
+              }}
+            >
               {t('crm.matters.new')}
             </Button>
           ) : null
@@ -364,6 +370,7 @@ export default function CrmMattersPage(): ReactElement {
         onOpenChange={setOpen}
         title={t('crm.matters.new')}
         onSubmit={submit}
+        error={actionError}
       >
         {matterForm(form, set)}
       </CrmFormDialog>
@@ -375,6 +382,7 @@ export default function CrmMattersPage(): ReactElement {
         title={t('crm.matters.editTitle')}
         submitLabel={t('crm.save')}
         onSubmit={saveEdit}
+        error={actionError}
       >
         {matterForm(editForm, setEdit)}
       </CrmFormDialog>

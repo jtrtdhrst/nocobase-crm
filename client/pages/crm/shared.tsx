@@ -47,13 +47,18 @@ function RequiredMark(): ReactElement {
   );
 }
 
-/** The ids a control's `aria-describedby` points at: its hint and its error. */
+/** The ids a control's `aria-describedby` points at: its hint, required and error messages. */
 function describedBy(
   name: string,
-  { hint, error }: { hint?: string; error?: string | null },
+  {
+    hint,
+    required,
+    error,
+  }: { hint?: string; required?: boolean; error?: string | null },
 ): string | undefined {
   const ids = [
     hint ? `${name}-hint` : undefined,
+    required ? `${name}-required` : undefined,
     error ? `${name}-error` : undefined,
   ].filter(Boolean);
   return ids.length ? ids.join(' ') : undefined;
@@ -99,12 +104,17 @@ export function CrmTextField({
         type={type}
         aria-required={required || undefined}
         aria-invalid={invalid || undefined}
-        aria-describedby={describedBy(name, { error })}
+        aria-describedby={describedBy(name, {
+          required: missingRequired,
+          error,
+        })}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onBlur={onBlur}
       />
-      {missingRequired ? <FieldError>{t('crm.required')}</FieldError> : null}
+      {missingRequired ? (
+        <FieldError id={`${name}-required`}>{t('crm.required')}</FieldError>
+      ) : null}
       {error ? <FieldError id={`${name}-error`}>{error}</FieldError> : null}
     </Field>
   );
@@ -149,14 +159,20 @@ export function CrmTextAreaField({
         rows={rows}
         aria-required={required || undefined}
         aria-invalid={invalid || undefined}
-        aria-describedby={describedBy(name, { hint, error })}
+        aria-describedby={describedBy(name, {
+          hint,
+          required: missingRequired,
+          error,
+        })}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
       {hint ? (
         <FieldDescription id={`${name}-hint`}>{hint}</FieldDescription>
       ) : null}
-      {missingRequired ? <FieldError>{t('crm.required')}</FieldError> : null}
+      {missingRequired ? (
+        <FieldError id={`${name}-required`}>{t('crm.required')}</FieldError>
+      ) : null}
       {error ? <FieldError id={`${name}-error`}>{error}</FieldError> : null}
     </Field>
   );
@@ -204,7 +220,10 @@ export function CrmSelectField({
           id={name}
           aria-required={required || undefined}
           aria-invalid={invalid || undefined}
-          aria-describedby={describedBy(name, { error })}
+          aria-describedby={describedBy(name, {
+            required: missingRequired,
+            error,
+          })}
           data-required-value={required ? value : undefined}
         >
           <SelectValue>
@@ -221,7 +240,9 @@ export function CrmSelectField({
           ))}
         </SelectContent>
       </Select>
-      {missingRequired ? <FieldError>{t('crm.required')}</FieldError> : null}
+      {missingRequired ? (
+        <FieldError id={`${name}-required`}>{t('crm.required')}</FieldError>
+      ) : null}
       {error ? <FieldError id={`${name}-error`}>{error}</FieldError> : null}
     </Field>
   );
@@ -365,6 +386,8 @@ export function CrmFormDialog({
   const [validationAttempted, setValidationAttempted] = useState(false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // Enter in a field submits the form even while the button is disabled.
+    if (submitting) return;
     setValidationAttempted(true);
     const form = event.currentTarget;
     const requiredFields = Array.from(
