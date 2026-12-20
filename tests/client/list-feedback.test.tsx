@@ -76,7 +76,7 @@ describe('shared table and card feedback', () => {
     );
     await user.type(screen.getByLabelText('Camera filter'), 'missing');
     const status = screen.getByRole('status');
-    expect(status.textContent).toBe(enUS.listFeedback.noResults);
+    expect(status.textContent).toContain(enUS.listFeedback.noResults);
     expect(status.closest('td')).not.toBeNull();
     expect(within(status).queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getByRole('table')).toBeVisible();
@@ -111,7 +111,7 @@ describe('shared table and card feedback', () => {
         emptyMessage='Business empty'
       />,
     );
-    expect(screen.getByRole('alert').textContent).toBe(
+    expect(screen.getByRole('alert').textContent).toContain(
       enUS.listFeedback.forbidden,
     );
     expect(screen.getByRole('columnheader', { name: 'ID' })).toBeVisible();
@@ -186,11 +186,19 @@ describe('shared table and card feedback', () => {
       ['unauthenticated', 'alert'],
       ['failed', 'alert'],
     ] as const;
+    const descriptionKey = {
+      empty: 'emptyDescription',
+      'no-results': 'noResultsDescription',
+      forbidden: 'forbiddenDescription',
+      unauthenticated: 'unauthenticatedDescription',
+      failed: 'failedDescription',
+    } as const;
     for (const [state, role] of states) {
       view.rerender(<ListFeedback state={state} />);
       const status = screen.getByRole(role);
+      const titleKey = state === 'no-results' ? 'noResults' : state;
       expect(status.textContent).toBe(
-        enUS.listFeedback[state === 'no-results' ? 'noResults' : state],
+        `${enUS.listFeedback[titleKey]}${enUS.listFeedback[descriptionKey[state]]}`,
       );
       expect(status.querySelector('svg')).toHaveAttribute(
         'aria-hidden',
@@ -226,7 +234,7 @@ describe('shared table and card feedback', () => {
       { ...options, locale: 'zh-CN' },
     );
     const status = screen.getByRole('status');
-    expect(status.textContent).toBe(zhCN.listFeedback.noResults);
+    expect(status.textContent).toContain(zhCN.listFeedback.noResults);
     expect(within(status).queryByRole('button')).not.toBeInTheDocument();
     const button = screen.getByRole('button', {
       name: zhCN.listFeedback.clear,
@@ -269,7 +277,7 @@ describe('shared table and card feedback', () => {
       </>,
       options,
     );
-    expect(screen.getByRole('alert').textContent).toBe(
+    expect(screen.getByRole('alert').textContent).toContain(
       enUS.listFeedback.failed,
     );
     expect(screen.getByRole('button')).toBeDisabled();
@@ -290,7 +298,7 @@ describe('shared table and card feedback', () => {
       </>,
       options,
     );
-    expect(screen.getByRole('alert').textContent).toBe(
+    expect(screen.getByRole('alert').textContent).toContain(
       enUS.listFeedback.unauthenticated,
     );
     expect(screen.queryByText('Private record')).not.toBeInTheDocument();

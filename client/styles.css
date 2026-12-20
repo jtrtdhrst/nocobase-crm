@@ -627,3 +627,37 @@ label:has(> .sr-only:focus-visible),
       transparent;
   }
 }
+
+/* Touch targets: with a finger instead of a mouse every control keeps at
+   least a 32px side (mobile.md M8.1), in menus, tabs, form fields and the
+   toolbar, not only in a phone card's actions. Unlayered, so it wins over a
+   primitive's smaller size utility; a control's label may grow, its text
+   never shrinks. */
+@media (pointer: coarse) {
+  :is(
+    [data-slot='button'],
+    [data-slot='input'],
+    [data-slot='input-group'],
+    [data-slot='select-trigger'],
+    [data-slot='textarea'],
+    [data-slot='tabs-trigger'],
+    [data-slot='dropdown-menu-item'],
+    [data-slot='dropdown-menu-checkbox-item'],
+    [data-slot='dropdown-menu-radio-item'],
+    [data-slot='select-item'],
+    [data-slot='context-menu-item'],
+    [data-slot='context-menu-checkbox-item'],
+    [data-slot='context-menu-radio-item'],
+    [data-slot='combobox-item'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='option'],
+    [role='tab']
+  ) {
+    min-height: 2rem;
+  }
+  :is([data-slot='button'], [data-slot='select-trigger'], [role='tab']) {
+    min-width: 2rem;
+  }
+}

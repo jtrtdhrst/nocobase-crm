@@ -21,6 +21,19 @@ const zhCN: AppResource = {
     shortcutsHint: '快捷键：1–8 · 9 更多',
     shortcutsHintMain: '快捷键：1–8',
   },
+  listFeedback: {
+    ...systemZhCN.listFeedback,
+    emptyDescription: '这里还没有数据。创建第一条记录即可开始。',
+    noResultsDescription:
+      '没有符合当前搜索或筛选条件的记录。清空条件可查看更多。',
+    forbiddenDescription: '请联系管理员为你开通此列表的访问权限。',
+    unauthenticatedDescription: '请重新登录后继续。',
+    failedDescription: '请检查网络连接后重试。',
+  },
+  dataTable: {
+    ...systemZhCN.dataTable,
+    pagination: '分页',
+  },
   'status.saving': '正在保存…',
   workflowManagement: {
     searchDefinitions: '搜索流程',
@@ -40,6 +53,7 @@ const zhCN: AppResource = {
     actions: '操作',
     actionsFor: '{{subject}}的操作',
     required: '此字段为必填项。',
+    requestFailedTitle: '请求失败',
     cancel: '取消',
     create: '新建',
     view: '查看',
