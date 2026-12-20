@@ -292,6 +292,8 @@ const zhCN: AppResource = {
       empty: '暂无项目。商机赢单后会开启项目。',
       noResults: '没有符合筛选条件的项目。',
       allStatuses: '全部状态',
+      count: '{{count}} 个项目',
+      openFullPage: '打开完整页面',
       search: '搜索项目或客户',
       loadFailed: '无法加载项目。',
       detailLoadFailed: '无法加载该项目。',

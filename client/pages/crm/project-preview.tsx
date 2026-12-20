@@ -1,8 +1,7 @@
-import { useApiClient, useToaster } from '@nocobase/app-client';
+import { ApiClientError, useApiClient, useToaster } from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
-import { UsersClient } from '@nocobase/app-plugin-users/client/user-client';
 import { useTranslation } from '@nocobase/i18n/client';
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { useOutletContext, useParams } from 'react-router';
 import { Loading } from '#components/loading';
 import { PendingButton } from '#components/pending-button';
@@ -18,38 +17,13 @@ import {
   updateCrmProject,
   type CrmProjectView,
 } from './model.js';
-import { projectStatusTone } from './project-status.js';
+import { formatProjectDateTime, projectClient } from './project-format.js';
+import { projectStatusTone, taskStatusTone } from './project-status.js';
 import { CrmFormDialog, CrmSelectField, CrmTextField } from './shared.js';
+import { useUserName } from './use-user-name.js';
 
 interface ProjectPreviewContext {
   readonly refreshProjects: () => Promise<void>;
-}
-
-/** The signed-in person's name for an id, when they may read users; otherwise nothing. */
-function useUserName(id: string | undefined): string | undefined {
-  const api = useApiClient();
-  const userRead = useCan({
-    resource: { type: 'user', id: '*' },
-    action: 'read',
-  });
-  const [name, setName] = useState<string>();
-  useEffect(() => {
-    if (!id || !userRead.can) return;
-    let active = true;
-    void new UsersClient(api)
-      .listScopeCandidates({ ids: [id] })
-      .then((page) => {
-        if (active)
-          setName(page.items.find((person) => person.id === id)?.name);
-      })
-      .catch(() => {
-        // A missing name is not an error: the field falls back to the id.
-      });
-    return () => {
-      active = false;
-    };
-  }, [api, id, userRead.can]);
-  return name;
 }
 
 function DetailRow({
@@ -68,7 +42,7 @@ function DetailRow({
 }
 
 export default function CrmProjectPreview(): ReactElement {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const context = useOutletContext<ProjectPreviewContext>();
   const api = useApiClient();
@@ -78,6 +52,8 @@ export default function CrmProjectPreview(): ReactElement {
     { scopes: [`crmProjects/${id}`] },
   );
   const view = request.error ? undefined : request.data?.data;
+  const errorStatus =
+    request.error instanceof ApiClientError ? request.error.status : undefined;
   const canEdit = useCan({
     resource: { type: 'composite', id: 'crm.projects' },
     action: 'edit',
@@ -87,19 +63,22 @@ export default function CrmProjectPreview(): ReactElement {
     action: 'create',
   });
   const ownerName = useUserName(view?.project.ownerId);
+  const client = view ? projectClient(view) : undefined;
   // Until the selector is touched, the saved status is the shown one; keeping a
   // draft instead of copying it into state from an effect avoids a second render.
   const [statusDraft, setStatusDraft] = useState<string | null>(null);
   const status = statusDraft ?? view?.project.status ?? '';
   const [savingStatus, setSavingStatus] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [taskOpen, setTaskOpen] = useState(false);
   const [taskForm, setTaskForm] = useState({ subject: '' });
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [taskError, setTaskError] = useState<string | null>(null);
 
   const saveStatus = async (): Promise<void> => {
     if (!view || !status || status === view.project.status) return;
     setSavingStatus(true);
-    setActionError(null);
+    setStatusError(null);
     try {
       await updateCrmProject(api, view.project.id, { status });
       setStatusDraft(null);
@@ -110,15 +89,16 @@ export default function CrmProjectPreview(): ReactElement {
         title: t('crm.projects.statusSaved'),
       });
     } catch {
-      setActionError(t('crm.projects.saveFailed'));
+      setStatusError(t('crm.projects.saveFailed'));
     } finally {
       setSavingStatus(false);
     }
   };
 
   const addTask = async (): Promise<void> => {
-    if (!taskForm.subject.trim()) return;
-    setActionError(null);
+    if (!taskForm.subject.trim() || creatingTask) return;
+    setCreatingTask(true);
+    setTaskError(null);
     try {
       await createCrmRecord(api, 'crmTasks', {
         subject: taskForm.subject.trim(),
@@ -129,7 +109,9 @@ export default function CrmProjectPreview(): ReactElement {
       request.reload();
       toaster.show({ type: 'success', title: t('crm.projects.taskCreated') });
     } catch {
-      setActionError(t('crm.projects.taskCreateFailed'));
+      setTaskError(t('crm.projects.taskCreateFailed'));
+    } finally {
+      setCreatingTask(false);
     }
   };
 
@@ -141,18 +123,31 @@ export default function CrmProjectPreview(): ReactElement {
       {request.error ? (
         <Alert variant='destructive'>
           <AlertDescription className='flex flex-col items-start gap-2'>
-            <p>{t('crm.projects.loadFailed')}</p>
-            <Button variant='outline' onClick={request.reload}>
-              {t('crm.projects.retry')}
-            </Button>
+            <p>
+              {t(
+                [401, 403, 404].includes(errorStatus ?? 0)
+                  ? 'crm.projects.denied'
+                  : 'crm.projects.loadFailed',
+              )}
+            </p>
+            {[401, 403, 404].includes(errorStatus ?? 0) ? null : (
+              <Button variant='outline' onClick={request.reload}>
+                {t('crm.projects.retry')}
+              </Button>
+            )}
           </AlertDescription>
         </Alert>
       ) : view ? (
         <div className='grid min-w-0 gap-6' data-testid='project-preview'>
           <section className='flex min-w-0 flex-col gap-3'>
-            <h3 className='text-sm font-medium'>
-              {t('crm.projects.overview')}
-            </h3>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <h3 className='text-sm font-medium'>
+                {t('crm.projects.overview')}
+              </h3>
+              <RecordLink to={`/crm/projects/${encodeURIComponent(id)}`}>
+                {t('crm.projects.openFullPage')}
+              </RecordLink>
+            </div>
             <dl className='grid gap-3'>
               <DetailRow label={t('crm.projects.status')}>
                 <StatusBadge tone={projectStatusTone(view.project.status)}>
@@ -160,14 +155,8 @@ export default function CrmProjectPreview(): ReactElement {
                 </StatusBadge>
               </DetailRow>
               <DetailRow label={t('crm.projects.client')}>
-                {view.company ? (
-                  <RecordLink to={`/crm/customers/company/${view.company.id}`}>
-                    {view.company.name}
-                  </RecordLink>
-                ) : view.contact ? (
-                  <RecordLink to={`/crm/customers/contact/${view.contact.id}`}>
-                    {view.contact.firstName} {view.contact.lastName}
-                  </RecordLink>
+                {client ? (
+                  <RecordLink to={client.to}>{client.label}</RecordLink>
                 ) : (
                   '—'
                 )}
@@ -184,37 +173,46 @@ export default function CrmProjectPreview(): ReactElement {
                 )}
               </DetailRow>
               <DetailRow label={t('crm.projects.owner')}>
-                {ownerName ?? view.project.ownerId ?? '—'}
+                {ownerName ?? '—'}
               </DetailRow>
               <DetailRow label={t('crm.projects.createdAt')}>
-                {new Date(view.project.createdAt).toLocaleString()}
+                {formatProjectDateTime(view.project.createdAt, i18n.language)}
               </DetailRow>
               <DetailRow label={t('crm.projects.description')}>
-                {view.project.description || '—'}
+                <span className='whitespace-pre-line'>
+                  {view.project.description || '—'}
+                </span>
               </DetailRow>
             </dl>
             {canEdit.can ? (
-              <div className='flex flex-wrap items-end gap-2'>
-                <div className='min-w-48 flex-1'>
-                  <CrmSelectField
-                    label={t('crm.projects.changeStatus')}
-                    name='project-status'
-                    value={status}
-                    onChange={setStatusDraft}
-                    options={CRM_PROJECT_STATUSES.map((option) => ({
-                      value: option,
-                      label: t(`crm.projects.statuses.${option}`),
-                    }))}
-                  />
+              <div className='flex flex-col gap-2'>
+                <div className='flex flex-wrap items-end gap-2'>
+                  <div className='min-w-48 flex-1'>
+                    <CrmSelectField
+                      label={t('crm.projects.changeStatus')}
+                      name='project-status'
+                      value={status}
+                      onChange={setStatusDraft}
+                      options={CRM_PROJECT_STATUSES.map((option) => ({
+                        value: option,
+                        label: t(`crm.projects.statuses.${option}`),
+                      }))}
+                    />
+                  </div>
+                  <PendingButton
+                    type='button'
+                    busy={savingStatus}
+                    disabled={!status || status === view.project.status}
+                    onClick={() => void saveStatus()}
+                  >
+                    {t('crm.save')}
+                  </PendingButton>
                 </div>
-                <PendingButton
-                  type='button'
-                  busy={savingStatus}
-                  disabled={!status || status === view.project.status}
-                  onClick={() => void saveStatus()}
-                >
-                  {t('crm.save')}
-                </PendingButton>
+                {statusError ? (
+                  <p className='text-sm text-destructive' role='alert'>
+                    {statusError}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </section>
@@ -228,7 +226,11 @@ export default function CrmProjectPreview(): ReactElement {
                 <Button
                   variant='outline'
                   size='sm'
-                  onClick={() => setTaskOpen(true)}
+                  onClick={() => {
+                    setTaskForm({ subject: '' });
+                    setTaskError(null);
+                    setTaskOpen(true);
+                  }}
                 >
                   {t('crm.projects.newTask')}
                 </Button>
@@ -247,7 +249,7 @@ export default function CrmProjectPreview(): ReactElement {
                     >
                       {task.subject}
                     </span>
-                    <StatusBadge tone='neutral'>
+                    <StatusBadge tone={taskStatusTone(task.status)}>
                       {t(`crm.status.${task.status}`)}
                     </StatusBadge>
                   </li>
@@ -259,19 +261,16 @@ export default function CrmProjectPreview(): ReactElement {
               </p>
             )}
           </section>
-
-          {actionError ? (
-            <p className='text-sm text-destructive' role='alert'>
-              {actionError}
-            </p>
-          ) : null}
         </div>
       ) : (
         <Loading label={t('crm.projects.loading')} className='min-h-24' />
       )}
       <CrmFormDialog
         open={taskOpen}
-        onOpenChange={setTaskOpen}
+        onOpenChange={(open) => {
+          setTaskOpen(open);
+          if (!open) setTaskError(null);
+        }}
         title={t('crm.projects.newTask')}
         onSubmit={addTask}
       >
@@ -279,10 +278,12 @@ export default function CrmProjectPreview(): ReactElement {
           label={t('crm.tasks.subject')}
           name='project-task-subject'
           required
+          error={taskError}
           value={taskForm.subject}
-          onChange={(value) =>
-            setTaskForm((current) => ({ ...current, subject: value }))
-          }
+          onChange={(value) => {
+            setTaskForm((current) => ({ ...current, subject: value }));
+            setTaskError(null);
+          }}
         />
       </CrmFormDialog>
     </RouteDrawer>

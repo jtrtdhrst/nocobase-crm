@@ -1,3 +1,4 @@
+import { ApiClientError } from '@nocobase/app-client';
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo, type ReactElement } from 'react';
@@ -47,8 +48,9 @@ export default function CrmProjectsPage(): ReactElement {
     scopes: ['crmProjects'],
   });
   const rows = useMemo(() => request.data?.data.projects ?? [], [request.data]);
-  const loading = !request.data && !request.error;
   const error = request.error;
+  const errorStatus =
+    error instanceof ApiClientError ? error.status : undefined;
   const reload = async (): Promise<void> => {
     request.reload();
   };
@@ -114,6 +116,12 @@ export default function CrmProjectsPage(): ReactElement {
       search: location.search,
     });
   };
+  const openFullPage = (project: CrmProject): void => {
+    void navigate({
+      pathname: `/crm/projects/${encodeURIComponent(project.id)}`,
+      search: location.search,
+    });
+  };
   const filteredByControls = Boolean(query.trim()) || status !== ALL_STATUSES;
 
   const columns: ColumnDef<CrmProject>[] = [
@@ -146,12 +154,19 @@ export default function CrmProjectsPage(): ReactElement {
       id: 'client',
       header: t('crm.projects.client'),
       cell: ({ row }) => {
-        const name = row.original.companyId
-          ? companyNames.get(row.original.companyId)
-          : undefined;
-        return (
-          <span className='block max-w-52 truncate' title={name ?? undefined}>
-            {name ?? '—'}
+        const companyId = row.original.companyId;
+        const name = companyId ? companyNames.get(companyId) : undefined;
+        return name && companyId ? (
+          <RecordLink
+            to={`/crm/customers/company/${encodeURIComponent(companyId)}`}
+            className='block max-w-52 truncate'
+            title={name}
+          >
+            {name}
+          </RecordLink>
+        ) : (
+          <span className='block max-w-52 truncate text-muted-foreground'>
+            —
           </span>
         );
       },
@@ -161,9 +176,17 @@ export default function CrmProjectsPage(): ReactElement {
       header: t('crm.projects.sourceOpportunity'),
       cell: ({ row }) => {
         const title = opportunityTitles.get(row.original.sourceOpportunityId);
-        return (
-          <span className='block max-w-52 truncate' title={title ?? undefined}>
-            {title ?? '—'}
+        return title ? (
+          <RecordLink
+            to={`/crm/opportunities/${encodeURIComponent(row.original.sourceOpportunityId)}/drawer`}
+            className='block max-w-52 truncate'
+            title={title}
+          >
+            {title}
+          </RecordLink>
+        ) : (
+          <span className='block max-w-52 truncate text-muted-foreground'>
+            —
           </span>
         );
       },
@@ -180,6 +203,11 @@ export default function CrmProjectsPage(): ReactElement {
               label: t('crm.view'),
               onClick: () => openPreview(row.original),
             },
+            {
+              key: 'open-page',
+              label: t('crm.projects.openFullPage'),
+              onClick: () => openFullPage(row.original),
+            },
           ]}
         />
       ),
@@ -192,15 +220,21 @@ export default function CrmProjectsPage(): ReactElement {
         title={t('crm.projects.title')}
         description={t('crm.projects.pageDescription')}
       />
-      {error ? (
-        <p className='text-sm text-destructive' role='alert'>
-          {t('crm.projects.loadFailed')}
-        </p>
-      ) : null}
       <DataTable
         columns={columns}
         data={filtered}
-        loading={loading}
+        loading={request.loading}
+        getRowId={(row) => row.id}
+        listState={
+          error
+            ? errorStatus === 403
+              ? 'forbidden'
+              : errorStatus === 401
+                ? 'unauthenticated'
+                : 'failed'
+            : undefined
+        }
+        onRetry={error ? () => void reload() : undefined}
         search={
           <DataTableSearch
             value={query}
@@ -239,6 +273,12 @@ export default function CrmProjectsPage(): ReactElement {
             </Select>
           </DataTableFilter>
         }
+        filterCount={status !== ALL_STATUSES ? 1 : 0}
+        summary={
+          error
+            ? undefined
+            : t('crm.projects.count', { count: filtered.length })
+        }
         filtered={filteredByControls}
         onClearFilters={() => update({ query: '', status: ALL_STATUSES })}
         emptyMessage={
@@ -246,6 +286,50 @@ export default function CrmProjectsPage(): ReactElement {
             ? t('crm.projects.noResults')
             : t('crm.projects.empty')
         }
+        renderCard={(row, card) => {
+          const project = row.original;
+          const companyName = project.companyId
+            ? companyNames.get(project.companyId)
+            : undefined;
+          const opportunityTitle = opportunityTitles.get(
+            project.sourceOpportunityId,
+          );
+          return (
+            <div className='flex min-w-0 items-start gap-3 rounded-lg border p-3'>
+              <div className='min-w-0 flex-1 space-y-2'>
+                <RecordLink
+                  to={{
+                    pathname: `${encodeURIComponent(project.id)}/drawer`,
+                    search: location.search,
+                  }}
+                  className='block break-words font-medium'
+                >
+                  {project.title}
+                </RecordLink>
+                <div className='flex flex-wrap items-center gap-2'>
+                  <StatusBadge tone={projectStatusTone(project.status)}>
+                    {t(`crm.projects.statuses.${project.status}`)}
+                  </StatusBadge>
+                  <span
+                    className='min-w-0 truncate text-sm text-muted-foreground'
+                    title={companyName ?? undefined}
+                  >
+                    {companyName ?? '—'}
+                  </span>
+                </div>
+                {opportunityTitle ? (
+                  <p
+                    className='truncate text-xs text-muted-foreground'
+                    title={opportunityTitle}
+                  >
+                    {t('crm.projects.sourceOpportunity')}: {opportunityTitle}
+                  </p>
+                ) : null}
+              </div>
+              {card.actions}
+            </div>
+          );
+        }}
       />
       {outlet}
     </PageContainer>

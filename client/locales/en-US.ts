@@ -303,6 +303,8 @@ const enUS = {
       empty: 'No projects yet. Win an opportunity to open one.',
       noResults: 'No projects match these filters.',
       allStatuses: 'All statuses',
+      count: '{{count}} projects',
+      openFullPage: 'Open full page',
       search: 'Search projects or clients',
       loadFailed: 'Unable to load projects.',
       detailLoadFailed: 'Unable to load this project.',
