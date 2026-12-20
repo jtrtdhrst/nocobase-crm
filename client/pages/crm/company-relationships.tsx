@@ -2,7 +2,7 @@ import { ApiClientError, useApiClient } from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import { useEffect, useState, type ReactElement } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { RecordLink } from '#components/record-link';
 import { Button } from '#components/ui/button';
 import {
@@ -20,7 +20,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#components/ui/select';
-import { createCrmRecord } from './model.js';
+import {
+  createCrmRecord,
+  getCompanyClientRelationships,
+  type CrmClientRelationship,
+} from './model.js';
 import {
   createProjectFromOpportunity,
   getCompanyWonOpportunities,
@@ -113,6 +117,143 @@ export function ContactPersonsSection({
               </p>
             </li>
           ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const RELATIONSHIP_ROLES = ['client', 'other_party', 'representative'] as const;
+
+function relationshipRoleLabel(
+  t: (key: string) => string,
+  role: string,
+): string {
+  return RELATIONSHIP_ROLES.includes(
+    role as (typeof RELATIONSHIP_ROLES)[number],
+  )
+    ? t(`crm.clientRelationships.roles.${role}`)
+    : role;
+}
+
+/**
+ * The client and other-party links recorded for one company, in its quick
+ * preview. It is its own capability: a role without the relationship grant
+ * does not see the section, and a failed read stays an error rather than an
+ * empty list.
+ */
+export function ClientRelationshipsSection({
+  companyId,
+  contacts,
+}: {
+  readonly companyId: string;
+  readonly contacts: readonly PersonContact[];
+}): ReactElement | null {
+  const { t } = useTranslation();
+  const api = useApiClient();
+  const { can } = useCan({
+    resource: { type: 'composite', id: 'crm.clientRelationships' },
+    action: 'view',
+  });
+  const [rows, setRows] = useState<readonly CrmClientRelationship[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
+    'loading',
+  );
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    if (!can) return;
+    let active = true;
+    // oxlint-disable-next-line react/set-state-in-effect -- The first load starts here; the answer toggles the status.
+    setStatus('loading');
+    getCompanyClientRelationships(api, companyId).then(
+      (next) => {
+        if (!active) return;
+        setRows(next);
+        setStatus('ready');
+      },
+      () => {
+        if (active) setStatus('error');
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, can, companyId, revision]);
+
+  if (!can) return null;
+  return (
+    <section
+      className='space-y-2'
+      aria-labelledby={`relationships-${companyId}`}
+    >
+      <p id={`relationships-${companyId}`} className='text-sm font-medium'>
+        {t('crm.clientRelationships.title')}
+      </p>
+      {status === 'loading' ? (
+        <p className='text-sm text-muted-foreground' role='status'>
+          {t('status.loading')}
+        </p>
+      ) : status === 'error' ? (
+        <div className='flex flex-wrap items-center gap-2'>
+          <p className='text-sm text-destructive' role='alert'>
+            {t('crm.clientRelationships.loadFailed')}
+          </p>
+          <Button
+            type='button'
+            size='sm'
+            variant='outline'
+            onClick={() => setRevision((value) => value + 1)}
+          >
+            {t('crm.customers.retry')}
+          </Button>
+        </div>
+      ) : rows.length === 0 ? (
+        <p className='text-sm text-muted-foreground'>
+          {t('crm.clientRelationships.empty')}
+        </p>
+      ) : (
+        <ul className='divide-y divide-border'>
+          {rows.map((relationship) => {
+            const person = relationship.contactId
+              ? contacts.find(
+                  (contact) => contact.id === relationship.contactId,
+                )
+              : undefined;
+            return (
+              <li
+                key={relationship.id}
+                className='flex flex-wrap items-center gap-2 py-2 text-sm first:pt-0 last:pb-0'
+              >
+                <span className='font-medium'>
+                  {relationshipRoleLabel(t, relationship.partyRole)}
+                </span>
+                {person ? (
+                  <RecordLink
+                    to={`/crm/customers/contact/${encodeURIComponent(person.id)}`}
+                  >
+                    {personName(person) || person.id}
+                  </RecordLink>
+                ) : null}
+                {relationship.opportunityId ? (
+                  <Link
+                    className='text-muted-foreground underline-offset-4 hover:underline'
+                    to={`/crm/opportunities/${encodeURIComponent(relationship.opportunityId)}/drawer`}
+                  >
+                    {t('crm.clientRelationships.opportunity')}
+                  </Link>
+                ) : null}
+                {relationship.leadId ? (
+                  <Link
+                    className='text-muted-foreground underline-offset-4 hover:underline'
+                    to={`/crm/leads/${encodeURIComponent(relationship.leadId)}`}
+                  >
+                    {t('crm.clientRelationships.lead')}
+                  </Link>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

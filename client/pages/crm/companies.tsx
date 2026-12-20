@@ -1,14 +1,35 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
-import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { Link } from 'react-router';
+import { X } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { ApiClientError, createUuid, useApiClient } from '@nocobase/app-client';
-import { DataTable } from '#components/data-table';
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTableFilter,
+  DataTableSearch,
+} from '#components/data-table';
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
 import { RowActions } from '#components/row-actions';
 import { Button } from '#components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#components/ui/select';
+import { useTableUrlState } from '#hooks/use-table-url-state';
 import { isValidPolishNip, normalizeNip } from '#lib/nip';
 import { registryListText } from './company-registry.js';
 import {
@@ -27,6 +48,7 @@ import {
 import { useNipLookup, type NipLookupStatus } from './nip-lookup.js';
 import {
   AddContactDialog,
+  ClientRelationshipsSection,
   CompanyRelationshipActions,
   ContactPersonsSection,
 } from './company-relationships.js';
@@ -74,13 +96,118 @@ function LookupStatus({
   }
 }
 
+const ALL = 'all';
+const REGISTRY_FILTERS = ['all', 'withNip', 'withoutNip'] as const;
+type RegistryFilter = (typeof REGISTRY_FILTERS)[number];
+const SORT_COLUMNS = ['name', 'industry', 'phone', 'nip'] as const;
+
+/**
+ * The company list keeps its search and filters in the address, so a refresh,
+ * a shared link or the back button shows the same list (as the other CRM
+ * lists do). The page, page size and sorting stay with `useTableUrlState`.
+ */
+function useCompanyListState() {
+  const [params, setParams] = useSearchParams();
+  const query = params.get('q') ?? '';
+  const industry = params.get('industry') ?? ALL;
+  const requestedRegistry = params.get('registry');
+  const registry: RegistryFilter = REGISTRY_FILTERS.includes(
+    requestedRegistry as RegistryFilter,
+  )
+    ? (requestedRegistry as RegistryFilter)
+    : ALL;
+  const update = useCallback(
+    (next: {
+      query?: string;
+      industry?: string;
+      registry?: RegistryFilter;
+    }) => {
+      setParams(
+        (current) => {
+          const result = new URLSearchParams(current);
+          if (next.query !== undefined) {
+            if (next.query.trim()) result.set('q', next.query);
+            else result.delete('q');
+          }
+          if (next.industry !== undefined) {
+            if (next.industry === ALL) result.delete('industry');
+            else result.set('industry', next.industry);
+          }
+          if (next.registry !== undefined) {
+            if (next.registry === ALL) result.delete('registry');
+            else result.set('registry', next.registry);
+          }
+          // A changed filter starts the list at its first page.
+          result.delete('page');
+          return result;
+        },
+        { replace: true },
+      );
+    },
+    [setParams],
+  );
+  return {
+    query,
+    industry,
+    registry,
+    setQuery: (value: string) => update({ query: value }),
+    setIndustry: (value: string) => update({ industry: value }),
+    setRegistry: (value: RegistryFilter) => update({ registry: value }),
+    clearFilters: () => update({ query: '', industry: ALL, registry: ALL }),
+  };
+}
+
 export default function CrmCompaniesPage(): ReactElement {
   const { t } = useTranslation();
   const api = useApiClient();
-  const { rows, loading, error, reload } =
+  const { rows, loading, error, errorStatus, reload } =
     useCrmRows<CrmCompany>('crmCompanies');
   const contacts = useCrmRows<CrmContact>('crmContacts');
   const [contactCompanyId, setContactCompanyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const {
+    query,
+    industry,
+    registry,
+    setQuery,
+    setIndustry,
+    setRegistry,
+    clearFilters,
+  } = useCompanyListState();
+  const tableUrl = useTableUrlState({ sortColumns: SORT_COLUMNS });
+  const industries = useMemo(
+    () =>
+      [
+        ...new Set(
+          rows
+            .map((company) => company.industry?.trim())
+            .filter((value): value is string => Boolean(value)),
+        ),
+      ].sort((left, right) => left.localeCompare(right)),
+    [rows],
+  );
+  const filteredRows = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    return rows.filter((company) => {
+      if (industry !== ALL && company.industry !== industry) return false;
+      if (registry === 'withNip' && !company.nip) return false;
+      if (registry === 'withoutNip' && company.nip) return false;
+      if (!needle) return true;
+      return [
+        company.name,
+        company.industry,
+        company.phone,
+        company.website,
+        company.address,
+        company.nip,
+        company.regon,
+        company.krs,
+        company.legalName,
+        company.tradingName,
+      ].some((value) => (value ?? '').toLocaleLowerCase().includes(needle));
+    });
+  }, [industry, query, registry, rows]);
+  const filtered = query.trim() !== '' || industry !== ALL || registry !== ALL;
 
   // Create dialog: one form, one edited-field set and one lookup.
   const [open, setOpen] = useState(false);
@@ -168,10 +295,17 @@ export default function CrmCompaniesPage(): ReactElement {
   const columns: ColumnDef<CrmCompany>[] = [
     {
       accessorKey: 'name',
-      header: t('crm.companies.name'),
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          title={t('crm.companies.name')}
+        />
+      ),
       cell: ({ row }) => (
         <RecordLink
           to={`/crm/customers/company/${encodeURIComponent(row.original.id)}`}
+          className='block max-w-64 truncate'
+          title={row.original.name}
         >
           {row.original.name}
         </RecordLink>
@@ -179,21 +313,34 @@ export default function CrmCompaniesPage(): ReactElement {
     },
     {
       accessorKey: 'industry',
-      header: t('crm.companies.industry'),
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          title={t('crm.companies.industry')}
+        />
+      ),
       cell: ({ row }) => row.original.industry || '—',
     },
     {
       accessorKey: 'phone',
-      header: t('crm.companies.phone'),
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          title={t('crm.companies.phone')}
+        />
+      ),
       cell: ({ row }) => row.original.phone || '—',
     },
     {
       accessorKey: 'nip',
-      header: t('crm.companies.nip'),
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={t('crm.companies.nip')} />
+      ),
       cell: ({ row }) => row.original.nip || '—',
     },
     {
       id: 'actions',
+      enableSorting: false,
       header: () => <span className='sr-only'>{t('crm.actions')}</span>,
       cell: ({ row }) => {
         const company = row.original;
@@ -259,6 +406,7 @@ export default function CrmCompaniesPage(): ReactElement {
 
   const refreshVat = async (company: CrmCompany): Promise<void> => {
     const key = `${Date.now()}.${createUuid()}`;
+    setActionError(null);
     try {
       await api.request({
         path: `/crmCompanies/${company.id}/refreshVat`,
@@ -266,8 +414,12 @@ export default function CrmCompaniesPage(): ReactElement {
         headers: { 'Idempotency-Key': key },
       });
       await reload();
-    } catch {
-      // ignore
+    } catch (cause) {
+      setActionError(
+        cause instanceof ApiClientError && cause.status === 403
+          ? t('crm.forbidden')
+          : t('crm.companies.vatRefreshFailed'),
+      );
     }
   };
 
@@ -301,6 +453,81 @@ export default function CrmCompaniesPage(): ReactElement {
     }
   };
 
+  const registryLabel = (value: RegistryFilter): string =>
+    value === 'withNip'
+      ? t('crm.companies.registryWithNip')
+      : value === 'withoutNip'
+        ? t('crm.companies.registryWithoutNip')
+        : t('crm.companies.registryAll');
+  const searchBox = (
+    <DataTableSearch
+      value={query}
+      onSearch={setQuery}
+      label={t('crm.companies.search')}
+    />
+  );
+  const filterControls = (
+    <>
+      <DataTableFilter label={t('crm.companies.industryFilter')}>
+        <Select
+          value={industry}
+          onValueChange={(value) => setIndustry(value ?? ALL)}
+        >
+          <SelectTrigger
+            id='crm-companies-industry-filter'
+            aria-label={t('crm.companies.industryFilter')}
+          >
+            <SelectValue>
+              {(value: unknown) =>
+                value === ALL ? t('crm.companies.allIndustries') : String(value)
+              }
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>
+              {t('crm.companies.allIndustries')}
+            </SelectItem>
+            {industries.map((value) => (
+              <SelectItem key={value} value={value}>
+                {value}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </DataTableFilter>
+      <DataTableFilter label={t('crm.companies.registryFilter')}>
+        <Select
+          value={registry}
+          onValueChange={(value) =>
+            setRegistry(
+              REGISTRY_FILTERS.includes(value as RegistryFilter)
+                ? (value as RegistryFilter)
+                : ALL,
+            )
+          }
+        >
+          <SelectTrigger
+            id='crm-companies-registry-filter'
+            aria-label={t('crm.companies.registryFilter')}
+          >
+            <SelectValue>
+              {(value: unknown) => registryLabel(value as RegistryFilter)}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {REGISTRY_FILTERS.map((value) => (
+              <SelectItem key={value} value={value}>
+                {registryLabel(value)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </DataTableFilter>
+    </>
+  );
+  const appliedFilterCount =
+    (industry === ALL ? 0 : 1) + (registry === ALL ? 0 : 1);
+
   return (
     <PageContainer>
       <PageHeader
@@ -316,9 +543,85 @@ export default function CrmCompaniesPage(): ReactElement {
           </Button>
         }
       />
-      {error ? <p className='text-sm text-destructive'>{error}</p> : null}
+      {actionError ? (
+        <div className='flex flex-wrap items-center gap-2'>
+          <p className='text-sm text-destructive' role='alert'>
+            {actionError}
+          </p>
+          <Button
+            type='button'
+            size='sm'
+            variant='ghost'
+            onClick={() => setActionError(null)}
+          >
+            <X aria-hidden='true' />
+            {t('crm.dismiss')}
+          </Button>
+        </div>
+      ) : null}
       <CompanyEmailReviewPanel contacts={contacts.rows} />
-      <DataTable columns={columns} data={rows} loading={loading} />
+      <DataTable
+        columns={columns}
+        data={filteredRows}
+        loading={loading}
+        listState={
+          error
+            ? errorStatus === 403
+              ? 'forbidden'
+              : errorStatus === 401
+                ? 'unauthenticated'
+                : 'failed'
+            : undefined
+        }
+        onRetry={error ? () => void reload() : undefined}
+        search={searchBox}
+        filters={filterControls}
+        filterCount={appliedFilterCount}
+        summary={t('crm.companies.count', { count: filteredRows.length })}
+        filtered={filtered}
+        onClearFilters={clearFilters}
+        paginationState={tableUrl.paginationState}
+        onPaginationChange={tableUrl.onPaginationChange}
+        sortingState={tableUrl.sortingState}
+        onSortingChange={tableUrl.onSortingChange}
+        sortableColumns={tableUrl.sortableColumns}
+        pageSizeOptions={tableUrl.pageSizeOptions}
+        getColumnLabel={(column) =>
+          column.id === 'name'
+            ? t('crm.companies.name')
+            : column.id === 'industry'
+              ? t('crm.companies.industry')
+              : column.id === 'phone'
+                ? t('crm.companies.phone')
+                : column.id === 'nip'
+                  ? t('crm.companies.nip')
+                  : column.id
+        }
+        emptyMessage={
+          filtered ? t('crm.companies.noResults') : t('crm.companies.empty')
+        }
+        renderCard={(row, card) => (
+          <div className='flex min-w-0 items-start gap-3'>
+            <div className='min-w-0 flex-1 space-y-1'>
+              <RecordLink
+                to={`/crm/customers/company/${encodeURIComponent(row.original.id)}`}
+                className='block break-words font-medium'
+              >
+                {row.original.name}
+              </RecordLink>
+              <p className='text-sm text-muted-foreground'>
+                {[row.original.industry, row.original.phone]
+                  .filter(Boolean)
+                  .join(' · ') || '—'}
+              </p>
+              <p className='text-xs text-muted-foreground'>
+                {t('crm.companies.nip')}: {row.original.nip || '—'}
+              </p>
+            </div>
+            {card.actions}
+          </div>
+        )}
+      />
       <CrmFormDialog
         open={open}
         onOpenChange={(next) => {
@@ -570,6 +873,10 @@ export default function CrmCompaniesPage(): ReactElement {
               loading={contacts.loading}
               error={contacts.error}
               onAddContact={() => setContactCompanyId(viewing.id)}
+            />
+            <ClientRelationshipsSection
+              companyId={viewing.id}
+              contacts={contacts.rows}
             />
             <CompanyRelationshipActions
               companyId={viewing.id}

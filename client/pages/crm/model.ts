@@ -551,6 +551,20 @@ export async function rejectCrmLead(
   });
 }
 
+/** Creates one client relationship row; the id is returned for the caller. */
+export async function getCompanyClientRelationships(
+  api: ApiClient,
+  companyId: string,
+): Promise<CrmClientRelationship[]> {
+  const body = await api.request<unknown>({
+    path: '/crmClientRelationships/findMany',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filter: { companyId }, limit: 100 }),
+  });
+  return unwrapRows<CrmClientRelationship>(body);
+}
+
 /** Registers the client or another party for a lead or opportunity; repeats return the existing row. */
 export async function createCrmClientRelationship(
   api: ApiClient,
