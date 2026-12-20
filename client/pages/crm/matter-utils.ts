@@ -103,6 +103,21 @@ export function matterClientLabel(
   };
 }
 
+/**
+ * The closed date an edit saves: a matter that stays closed keeps the date it
+ * was closed, a matter that becomes closed gets the current time, and a matter
+ * that reopens loses it.
+ */
+export function resolveMatterClosedAt(
+  previous: { readonly status: string; readonly closedAt?: string | null },
+  nextStatus: string,
+  now: string = new Date().toISOString(),
+): string | null {
+  if (nextStatus !== 'closed') return null;
+  if (previous.status === 'closed') return previous.closedAt ?? null;
+  return now;
+}
+
 /** Formats a stored date in the reader's locale; an absent or invalid value is empty. */
 export function formatMatterDate(
   value: string | null | undefined,

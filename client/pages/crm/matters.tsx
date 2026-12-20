@@ -54,6 +54,7 @@ import {
   matterClientLabel,
   matterStatusTone,
   resolveMatterClient,
+  resolveMatterClosedAt,
 } from './matter-utils.js';
 import {
   CrmDetailDialog,
@@ -425,8 +426,7 @@ export default function CrmMattersPage(): ReactElement {
         clientContactId: client.clientContactId || null,
         leadId: editForm.leadId || null,
         opportunityId: editForm.opportunityId || null,
-        closedAt:
-          editForm.status === 'closed' ? new Date().toISOString() : null,
+        closedAt: resolveMatterClosedAt(editing, editForm.status),
       });
       setEditing(null);
       await matters.reload();

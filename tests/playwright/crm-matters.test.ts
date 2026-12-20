@@ -223,6 +223,67 @@ test('linking a matter to a lead or an opportunity keeps the client it has and f
   await capture(page, 'matters-client-inheritance');
 });
 
+test('editing a closed matter keeps its closed date, and only a status change sets it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  const token = `CLOSED-${Date.now()}`;
+  const closedAt = '2026-01-02T03:04:05.000Z';
+  const id = await createRecord(page, 'crmMatters/create', {
+    title: `Closed ${token}`,
+    matterNumber: token,
+  });
+  await postApi(page, 'crmMatters/updateOne', {
+    filter: { id },
+    values: { status: 'closed', closedAt },
+  });
+  const closedTime = (record: Record<string, unknown>): number =>
+    new Date(String(record.closedAt)).getTime();
+  const [closed] = await findMatters(page, { matterNumber: token });
+  expect(closed.status).toBe('closed');
+  expect(closedTime(closed)).toBe(new Date(closedAt).getTime());
+
+  await openMatters(page);
+  await page.getByLabel('Search matters').fill(token);
+  const row = page.getByRole('row').filter({ hasText: token });
+  const openEdit = async (title: string): Promise<void> => {
+    await row.getByRole('button', { name: `Actions for ${title}` }).click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+  };
+  const dialog = page.getByRole('dialog', { name: 'Edit matter' });
+
+  // An ordinary edit of a closed matter keeps the date it was closed.
+  await openEdit(`Closed ${token}`);
+  await dialog.getByLabel('Title').fill(`Renamed ${token}`);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  const [renamed] = await findMatters(page, { matterNumber: token });
+  expect(renamed.title).toBe(`Renamed ${token}`);
+  expect(closedTime(renamed)).toBe(new Date(closedAt).getTime());
+
+  // Reopening clears the date.
+  await openEdit(`Renamed ${token}`);
+  await dialog.getByLabel('Status').click();
+  await page.getByRole('option', { name: 'Open' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  const [reopened] = await findMatters(page, { matterNumber: token });
+  expect(reopened.status).toBe('open');
+  expect(reopened.closedAt ?? null).toBeNull();
+
+  // Closing it again stamps a fresh date.
+  await openEdit(`Renamed ${token}`);
+  await dialog.getByLabel('Status').click();
+  await page.getByRole('option', { name: 'Closed' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  const [reclosed] = await findMatters(page, { matterNumber: token });
+  expect(reclosed.status).toBe('closed');
+  expect(reclosed.closedAt).toEqual(expect.any(String));
+  expect(closedTime(reclosed)).not.toBe(new Date(closedAt).getTime());
+});
+
 test('the list searches, filters and explains an empty result', async ({
   page,
 }) => {

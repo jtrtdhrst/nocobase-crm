@@ -9,6 +9,7 @@ import {
   matterClientLabel,
   matterStatusTone,
   resolveMatterClient,
+  resolveMatterClosedAt,
 } from '../../client/pages/crm/matter-utils.js';
 
 const lead: CrmLead = {
@@ -136,6 +137,38 @@ describe('matter client label', () => {
         new Map(),
       ),
     ).toEqual({ label: '' });
+  });
+});
+
+describe('matter closed date', () => {
+  const now = '2026-12-20T12:00:00.000Z';
+  const closedAt = '2026-01-02T03:04:05.000Z';
+
+  it('keeps the date of a matter that was already closed', () => {
+    expect(
+      resolveMatterClosedAt({ status: 'closed', closedAt }, 'closed', now),
+    ).toBe(closedAt);
+    expect(
+      resolveMatterClosedAt({ status: 'closed' }, 'closed', now),
+    ).toBeNull();
+  });
+
+  it('sets the date only when the matter becomes closed', () => {
+    expect(
+      resolveMatterClosedAt({ status: 'open', closedAt: null }, 'closed', now),
+    ).toBe(now);
+    expect(resolveMatterClosedAt({ status: 'pending' }, 'closed', now)).toBe(
+      now,
+    );
+  });
+
+  it('clears the date when the matter reopens', () => {
+    expect(
+      resolveMatterClosedAt({ status: 'closed', closedAt }, 'open', now),
+    ).toBeNull();
+    expect(
+      resolveMatterClosedAt({ status: 'closed', closedAt }, 'pending', now),
+    ).toBeNull();
   });
 });
 

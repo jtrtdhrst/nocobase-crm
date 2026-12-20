@@ -234,9 +234,10 @@ unique `matterNumber`, a `title`, an optional `description`, a `status`
   phone each row is a card, and the row's actions stay in the same menu.
 - Create and edit cover the number, title, description, status, client
   organization or person, lead, opportunity, owner and dates. The owner and the
-  opened date are assigned by the server; the closed date follows the status.
-  Choosing a lead or opportunity fills an empty client and never replaces one
-  the matter already has.
+  opened date are assigned by the server; the closed date is stamped when the
+  status becomes closed, kept on later edits of a closed matter, and cleared
+  when it reopens. Choosing a lead or opportunity fills an empty client and
+  never replaces one the matter already has.
 - `open`, `pending` and `closed` show their translated text and a semantic
   tone in the list, the phone cards and the detail. The matter copy is kept
   complete in `en-US`, `zh-CN` and `pl-PL`.
