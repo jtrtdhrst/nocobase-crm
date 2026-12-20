@@ -1,160 +1,179 @@
 import { renderWithApp } from '@nocobase/app-testing/client';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import packageMetadata from '../../package.json' with { type: 'json' };
 import enUS from '../../client/locales/en-US.js';
-import zhCN from '../../client/locales/zh-CN.js';
 import HomePage from '../../client/pages/home/index.js';
-import { CAPABILITIES } from '../../client/pages/home/capabilities.js';
 
-function renderHome() {
+const dashboardState = vi.hoisted(() => ({
+  permissions: [
+    'crm.opportunities',
+    'crm.leads',
+    'crm.tasks',
+    'crm.companies',
+    'crm.contacts',
+  ],
+  calls: [] as Array<{ repository: string; enabled: boolean }>,
+  reloads: {
+    crmOpportunities: vi.fn(),
+    crmLeads: vi.fn(),
+    crmTasks: vi.fn(),
+    crmCompanies: vi.fn(),
+    crmContacts: vi.fn(),
+  },
+  rows: {
+    crmOpportunities: [
+      {
+        id: 'opp-1',
+        companyId: 'company-1',
+        title: 'Annual support renewal',
+        stage: 'proposal',
+        lifecycleVersion: 1,
+        ownerId: 'user-1',
+        expectedCloseDate: '2027-01-15',
+      },
+    ],
+    crmLeads: [
+      {
+        id: 'lead-1',
+        title: 'New manufacturing enquiry',
+        ownerId: 'user-1',
+        labels: [],
+      },
+    ],
+    crmTasks: [
+      {
+        id: 'task-1',
+        subject: 'Call Acme about renewal',
+        status: 'open',
+        dueAt: '2027-01-04T10:00:00.000Z',
+        companyId: 'company-1',
+      },
+    ],
+    crmCompanies: [{ id: 'company-1', name: 'Acme Ltd' }],
+    crmContacts: [
+      {
+        id: 'contact-1',
+        companyId: 'company-1',
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+      },
+    ],
+  },
+}));
+
+vi.mock('@nocobase/app-plugin-authorization/client', () => ({
+  useCan: ({ resource }: { resource: { id: string } }) => ({
+    can: dashboardState.permissions.includes(resource.id),
+  }),
+}));
+
+vi.mock('../../client/pages/crm/model.js', () => ({
+  OPPORTUNITY_STAGES: [
+    'new',
+    'qualified',
+    'proposal',
+    'negotiation',
+    'won',
+    'lost',
+  ],
+  useCrmRows: (
+    repository: keyof typeof dashboardState.rows,
+    options?: { readonly enabled?: boolean },
+  ) => {
+    dashboardState.calls.push({
+      repository,
+      enabled: options?.enabled ?? true,
+    });
+    return {
+      api: {},
+      rows: dashboardState.rows[repository],
+      loading: false,
+      error: null,
+      errorStatus: undefined,
+      reload: dashboardState.reloads[repository],
+    };
+  },
+}));
+
+async function renderHome() {
   return renderWithApp(<HomePage />, {
     namespace: packageMetadata.name,
     namespaces: { [packageMetadata.name]: enUS },
   });
 }
 
-const writeText = vi.fn<(text: string) => Promise<void>>();
-const clipboard = { fail: false };
-
-/** `userEvent.setup()` installs a clipboard stub of its own, so the mock goes in after it. */
-function setup(): ReturnType<typeof userEvent.setup> {
-  const user = userEvent.setup();
-  writeText
-    .mockReset()
-    .mockImplementation(() =>
-      clipboard.fail ? Promise.reject(new Error('denied')) : Promise.resolve(),
-    );
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: { writeText },
-  });
-  return user;
-}
-
-describe('home page', () => {
+describe('CRM dashboard', () => {
   beforeEach(() => {
-    clipboard.fail = false;
+    dashboardState.permissions = [
+      'crm.opportunities',
+      'crm.leads',
+      'crm.tasks',
+      'crm.companies',
+      'crm.contacts',
+    ];
+    dashboardState.calls = [];
+    Object.values(dashboardState.reloads).forEach((reload) => reload.mockClear());
   });
 
-  it('tells people to build by asking their coding agent', async () => {
+  it('shows scoped sales metrics, pipeline stages and next actions', async () => {
     await renderHome();
 
     expect(
-      screen.getByRole('heading', { level: 1, name: enUS.home.title }),
+      screen.getByRole('heading', { level: 1, name: 'Sales overview' }),
+    ).toBeVisible();
+
+    const metrics = screen.getByRole('region', { name: 'Sales metrics' });
+    expect(within(metrics).getByText('Open opportunities')).toBeVisible();
+    expect(within(metrics).getByText('Leads to review')).toBeVisible();
+    expect(within(metrics).getByText('Open tasks')).toBeVisible();
+    expect(within(metrics).getByText('Companies')).toBeVisible();
+
+    expect(screen.getByText('Annual support renewal')).toBeVisible();
+    expect(screen.getByText('Call Acme about renewal')).toBeVisible();
+    expect(screen.getAllByText('Acme Ltd').length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole('img', {
+        name: 'Proposal: 1 opportunities (100%)',
+      }),
     ).toBeInTheDocument();
-    expect(screen.getByText(enUS.home.steps.describe.title)).toBeVisible();
-  });
 
-  it('shows one card per built-in capability', async () => {
-    await renderHome();
-
-    for (const { id } of CAPABILITIES) {
-      const title =
-        enUS.home.capabilities[id as keyof typeof enUS.home.capabilities].title;
-      expect(
-        screen.getByRole('button', { name: new RegExp(title) }),
-      ).toBeInTheDocument();
-    }
-  });
-
-  it('opens a capability, switches prompts, and copies the edited text', async () => {
-    const user = setup();
-    const view = await renderHome();
-    const scheduler = enUS.home.capabilities.scheduler;
-
-    await user.click(
-      screen.getByRole('button', { name: new RegExp(scheduler.title) }),
-    );
-    const dialog = await screen.findByRole('dialog');
-    const prompt = within(dialog).getByRole('textbox', {
-      name: enUS.home.prompt.label,
-    });
-    expect(prompt).toHaveValue(scheduler.prompts.reminder.text);
-
-    await user.click(
-      within(dialog).getByRole('tab', {
-        name: scheduler.prompts.weeklyReport.label,
-      }),
-    );
-    expect(prompt).toHaveValue(scheduler.prompts.weeklyReport.text);
-
-    await user.clear(prompt);
-    await user.type(prompt, 'Every Friday');
-    await user.click(
-      within(dialog).getByRole('button', { name: enUS.home.prompt.copy }),
-    );
-
-    expect(writeText).toHaveBeenCalledWith('Every Friday');
-    expect(view.toasts()).toEqual([
-      expect.objectContaining({
-        type: 'success',
-        title: enUS.home.prompt.copied,
-      }),
-    ]);
-
-    await user.click(
-      within(dialog).getByRole('button', { name: enUS.home.prompt.reset }),
-    );
-    expect(prompt).toHaveValue(scheduler.prompts.weeklyReport.text);
-  });
-
-  it('starts from the default prompt each time the dialog opens', async () => {
-    const user = setup();
-    await renderHome();
-    const theme = enUS.home.capabilities.theme;
-    const card = screen.getByRole('button', { name: new RegExp(theme.title) });
-
-    await user.click(card);
-    const prompt = within(await screen.findByRole('dialog')).getByRole(
-      'textbox',
-    );
-    await user.type(prompt, ' Edited.');
-    await user.keyboard('{Escape}');
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-    );
-
-    await user.click(card);
     expect(
-      within(await screen.findByRole('dialog')).getByRole('textbox'),
-    ).toHaveValue(theme.prompts.changeTheme.text);
+      screen.getAllByRole('link', { name: 'Open' })[0],
+    ).toHaveAttribute('href', '/crm/opportunities');
   });
 
-  it('reports a copy the browser refuses', async () => {
-    clipboard.fail = true;
-    const user = setup();
-    const view = await renderHome();
+  it('does not request CRM repositories the signed-in user cannot view', async () => {
+    dashboardState.permissions = ['crm.opportunities', 'crm.tasks'];
 
-    await user.click(
-      screen.getAllByRole('button', { name: enUS.home.prompt.copy })[0],
+    await renderHome();
+
+    expect(dashboardState.calls).toEqual(
+      expect.arrayContaining([
+        { repository: 'crmOpportunities', enabled: true },
+        { repository: 'crmTasks', enabled: true },
+        { repository: 'crmLeads', enabled: false },
+        { repository: 'crmCompanies', enabled: false },
+        { repository: 'crmContacts', enabled: false },
+      ]),
     );
-
-    expect(view.toasts()).toEqual([
-      expect.objectContaining({
-        type: 'error',
-        title: enUS.home.prompt.copyFailed,
-      }),
-    ]);
+    expect(screen.getByText('Leads to review')).toBeVisible();
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });
-});
 
-describe('home page copy', () => {
-  it('translates every capability prompt into Chinese', () => {
-    for (const { id, prompts } of CAPABILITIES) {
-      const key = id as keyof typeof zhCN.home.capabilities;
-      for (const prompt of prompts) {
-        const zh = (
-          zhCN.home.capabilities[key].prompts as Record<
-            string,
-            { label: string; text: string }
-          >
-        )[prompt];
-        expect(zh?.text, `${id}.${prompt}`).toBeTruthy();
-        expect(zh?.label, `${id}.${prompt}`).toBeTruthy();
-      }
-    }
+  it('refreshes only the data sources the user can view', async () => {
+    dashboardState.permissions = ['crm.opportunities', 'crm.tasks'];
+    const user = userEvent.setup();
+    await renderHome();
+
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    expect(dashboardState.reloads.crmOpportunities).toHaveBeenCalledOnce();
+    expect(dashboardState.reloads.crmTasks).toHaveBeenCalledOnce();
+    expect(dashboardState.reloads.crmLeads).not.toHaveBeenCalled();
+    expect(dashboardState.reloads.crmCompanies).not.toHaveBeenCalled();
+    expect(dashboardState.reloads.crmContacts).not.toHaveBeenCalled();
   });
 });
