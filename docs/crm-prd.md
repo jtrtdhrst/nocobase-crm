@@ -22,10 +22,10 @@ both, linked) the matter is actually for.
 ## Scope
 
 In scope: companies, contacts, leads, opportunities, tasks, activities, time
-entries, legal matters, and the unified client-relationship model. Out of
-scope: raw email storage (mail intake keeps its source identity in the
-mail-source columns; the CRM stores only a minimal intake summary), and any
-second data layer or orchestrator for client handling.
+entries, work planning (the Planner), legal matters, and the unified
+client-relationship model. Out of scope: raw email storage (mail intake keeps
+its source identity in the mail-source columns; the CRM stores only a minimal
+intake summary), and any second data layer or orchestrator for client handling.
 
 ## Functional requirements by module
 
@@ -212,6 +212,44 @@ model, never an opportunity stage or a legal matter.
 - Delivery tasks are `crmTasks` rows carrying `projectId`; sales tasks stay on
   the opportunity and the two pipelines are not mixed.
 
+### Planner (`/planner`, `crmTaskScheduleBlocks`)
+
+The Planner is a work-planning surface beside the task list. It keeps
+`crmTasks` as the one task identity and adds planned intervals as a separate
+entity:
+
+- `crmTasks` gains task-level `priority` (`urgent`, `high`, `normal`, `low`),
+  a nullable positive `timeEstimateMinutes`, and a nullable `assigneeId` user
+  reference. `ownerId` remains the creator/owner; `dueAt` remains a deadline,
+  not a planned start.
+- `crmTaskScheduleBlocks` stores one planned interval: `taskId`, `userId`
+  (the Planner owner of the interval), `startAt`/`endAt` as UTC instants, the
+  IANA `timezone`, an optimistic-concurrency `version`, and timestamps. Task,
+  user and interval columns are indexed; overlapping blocks stay allowed and
+  are warned about.
+- A block is not a time entry and not a deadline. Scheduling, moving,
+  resizing or removing a block never changes `dueAt`, task status, `ownerId`
+  or recorded time. Removing a block deletes only that interval, never the
+  task. Blocks are private to their `userId`: another user's blocks are not
+  readable or writable, whatever record scope their role has.
+
+The `/planner` page shows a backlog of unscheduled tasks beside a Monday-first
+week grid (day headers, time scale, current-time line, previous/next/Today,
+timezone indicator). Interactions: drag a backlog task onto a slot (duration
+from the estimate, 60 minutes by default), drag a block to move it, resize
+either boundary with a 15-minute snap and a 15-minute minimum, click an empty
+slot to create a task with its block, use the plus action to create a task
+without a slot, and open a task preview listing all its blocks. A keyboard
+"Schedule task" action is the alternative to drag-and-drop. Saves are
+optimistic and roll back with a message on failure or version conflict.
+
+Planner API (all under `/api/planner`, all authenticated and authorized):
+`GET /options`, `GET /board?from&to`, `POST /tasks`, `PATCH /tasks/:id`,
+`POST /scheduleBlocks`, `PATCH /scheduleBlocks/:id` (version-checked) and
+`DELETE /scheduleBlocks/:id`. The composite resource `crm.tasks` gains a
+`schedule` action granting the schedule-block scopes; create, move and resize
+use idempotency keys or optimistic versions.
+
 ### Legal matters (`crmMatters`)
 
 A matter is the unit of legal work behind a client relationship. It stores a
@@ -246,7 +284,7 @@ pages.
 
 The main menu also answers digits: `1`–`8` open Home, Inbox (the leads review
 view), Leads, Companies, Contacts, Legal matters, Opportunities and Tasks, and
-`9` opens More with Legal deadlines, Mail and Knowledge. Numbers follow the
+`9` opens More with Planner, Legal deadlines, Mail and Knowledge. Numbers follow the
 permission-filtered menu, so a hidden entry is neither shown nor reachable and
 never shifts another number, and digits typed into a form, filter, search field
 or editor are left alone. The full specification is
@@ -263,22 +301,28 @@ action plus project create. The migration review queue is granted only through
 mutation receipts; duplicate business keys answer `ALREADY_EXISTS` (409) and
 lifecycle violations map to 400/409 as before.
 
+The Planner extends `crm.tasks` with a `schedule` action. Its policy covers
+`crmTasks` and `crmTaskScheduleBlocks` (and the company, contact and
+opportunity pickers); a role without it cannot read the board or change
+blocks, and even with it a user only ever sees and edits their own blocks.
+
 ## Data model summary
 
-| Collection                       | Change                                                                       |
-| -------------------------------- | ---------------------------------------------------------------------------- |
-| `crmCompanies`                   | + `nip` (unique), `krs` (indexed), `regon` (indexed), `legalForm`; − `email` |
-| `crmContacts`                    | `companyId` nullable; keeps `email`/`phone`                                  |
-| `crmCompanyEmailMigrationReview` | new: preserved legacy company emails and their resolution trail              |
-| `crmProjects`                    | new: title, status, unique `sourceOpportunityId`, client and owner links     |
-| `crmOpportunities`               | `companyId` nullable; company, contact, or both required                     |
-| `crmLeads`                       | + `intakeSource`, `intakeSummary`, `requestedOutcome`, `prospectStatus`      |
-| `crmClientRelationships`         | new: lead/opportunity × contact/company with `partyRole`                     |
-| `crmMatters`                     | new: matter number, status, client and lead/opportunity links                |
-| `crmTasks`                       | + `projectId` (nullable, delivery task link)                                 |
+| Collection                       | Change                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `crmCompanies`                   | + `nip` (unique), `krs` (indexed), `regon` (indexed), `legalForm`; − `email`                            |
+| `crmContacts`                    | `companyId` nullable; keeps `email`/`phone`                                                             |
+| `crmCompanyEmailMigrationReview` | new: preserved legacy company emails and their resolution trail                                         |
+| `crmProjects`                    | new: title, status, unique `sourceOpportunityId`, client and owner links                                |
+| `crmOpportunities`               | `companyId` nullable; company, contact, or both required                                                |
+| `crmLeads`                       | + `intakeSource`, `intakeSummary`, `requestedOutcome`, `prospectStatus`                                 |
+| `crmClientRelationships`         | new: lead/opportunity × contact/company with `partyRole`                                                |
+| `crmMatters`                     | new: matter number, status, client and lead/opportunity links                                           |
+| `crmTasks`                       | + `projectId` (nullable, delivery task link), `priority`, `timeEstimateMinutes`, `assigneeId` (indexed) |
+| `crmTaskScheduleBlocks`          | new: planned interval per task and user, UTC instants, `timezone`, `version`                            |
 
 Migrations: `202612150002_crm_person_and_organization_clients`,
-`202612170001_create_crm_matters`,
+`202612170001_create_crm_matters`, `202612180001_add_crm_planner`,
 `202612190001_remove_crm_company_email` and
 `202612190001_create_crm_projects` (up/down tested with retained data).
 
@@ -298,6 +342,13 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
   stays editable and visible by permission.
 - Legacy company emails are transferred or preserved for manual resolution
   with no silent loss; the review queue is administrative and keeps its trail.
+- Planner: a backlog task dragged onto a slot persists a block with the
+  estimate-derived duration; moves and both resize boundaries persist across a
+  reload; a slot click creates a task with its block and the plus action
+  creates one without; one task keeps two independent blocks; removing a block
+  keeps the task, deadline, status and time entries; a stale version rolls the
+  optimistic UI back with a message; another user's blocks are unreadable and
+  unwritable; the page is keyboard operable and does not overflow a phone.
 - The company preview lists its people and starts a lead; a project is
   possible only from a won opportunity.
 - A qualified lead converts to an opportunity; an unqualified one is refused
