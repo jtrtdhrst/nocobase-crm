@@ -221,7 +221,7 @@ test('records Won and Lost as outcomes and keeps the outcome filter in the URL',
   await page.getByRole('menuitem', { name: 'Mark as won' }).click();
   await expect(wonCard).toHaveCount(0);
 
-  await page.getByRole('button', { name: /^Won/ }).click();
+  await page.getByRole('button', { name: /^Won \d+$/ }).click();
   await expect(page).toHaveURL(
     (url) => url.searchParams.get('status') === 'won',
   );
@@ -236,7 +236,7 @@ test('records Won and Lost as outcomes and keeps the outcome filter in the URL',
 
   // A reload keeps the same outcome filter and the same row.
   await page.reload();
-  await expect(page.getByRole('button', { name: /^Won/ })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: /^Won \d+$/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -244,18 +244,23 @@ test('records Won and Lost as outcomes and keeps the outcome filter in the URL',
     page.getByRole('row').filter({ hasText: wonTitle }),
   ).toBeVisible();
 
-  await page.getByRole('button', { name: /^Open/ }).click();
+  await page.getByRole('button', { name: /^Open \d+$/ }).click();
+  await expect(
+    page.getByRole('button', { name: /^Open \d+$/ }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await page
     .getByRole('searchbox', { name: 'Search deals or companies' })
     .fill('');
+  await expect(page).toHaveURL((url) => !url.searchParams.get('q'));
   await page.getByRole('tab', { name: 'Kanban' }).click();
+  await expect(page.getByTestId('opportunities-kanban')).toBeVisible();
   const lostCard = inColumn(page, 'New', lostId);
   await lostCard
     .getByRole('button', { name: `Actions for ${lostTitle}` })
     .click();
   await page.getByRole('menuitem', { name: 'Lose' }).click();
   await expect(lostCard).toHaveCount(0);
-  await page.getByRole('button', { name: /^Lost/ }).click();
+  await page.getByRole('button', { name: /^Lost \d+$/ }).click();
   await expect(page).toHaveURL(
     (url) => url.searchParams.get('status') === 'lost',
   );
@@ -284,6 +289,7 @@ test('keeps the filters and the view in the URL across reload and the drawer', a
     name: 'Search deals or companies',
   });
   await search.fill(title);
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === title);
   await page.getByRole('tab', { name: 'List' }).click();
   await expect(page).toHaveURL(
     (url) =>
@@ -293,7 +299,7 @@ test('keeps the filters and the view in the URL across reload and the drawer', a
   );
 
   await page.reload();
-  await expect(page.locator('#crm-opportunities-stage-filter')).toHaveText(
+  await expect(page.locator('#crm-opportunities-stage-filter')).toContainText(
     'Proposal',
   );
   await expect(
@@ -314,7 +320,7 @@ test('keeps the filters and the view in the URL across reload and the drawer', a
       url.searchParams.get('q') === title &&
       url.searchParams.get('view') === 'list',
   );
-  await expect(page.locator('#crm-opportunities-stage-filter')).toHaveText(
+  await expect(page.locator('#crm-opportunities-stage-filter')).toContainText(
     'Proposal',
   );
 });
@@ -322,12 +328,15 @@ test('keeps the filters and the view in the URL across reload and the drawer', a
 test('creates and deletes an opportunity from the page', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signIn(page);
+  const company = await createCompany(page);
   const title = `Created deal ${randomUUID().slice(0, 8)}`;
   await page.goto(appPath('/crm/opportunities'));
   await page.getByRole('button', { name: 'New opportunity' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Title').fill(title);
   await dialog.getByLabel('Amount').fill('1500');
+  await dialog.getByRole('combobox', { name: 'Company' }).click();
+  await page.getByRole('option', { name: company.name }).click();
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog).toHaveCount(0);
 

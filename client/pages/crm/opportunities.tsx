@@ -637,21 +637,28 @@ export default function CrmOpportunitiesPage(): ReactElement {
     },
   ];
 
+  const [createError, setCreateError] = useState<string | null>(null);
   const submit = async (): Promise<void> => {
     const amount = Number.parseFloat(form.amount);
-    await createCrmRecord(api, 'crmOpportunities', {
-      title: form.title,
-      companyId: form.companyId || undefined,
-      contactId: form.contactId || undefined,
-      currency: form.currency || undefined,
-      amountCents: Number.isFinite(amount)
-        ? Math.round(amount * 100)
-        : undefined,
-      expectedCloseDate: form.expectedCloseDate || undefined,
-    });
-    setOpen(false);
-    setForm(EMPTY);
-    await reload();
+    try {
+      setCreateError(null);
+      await createCrmRecord(api, 'crmOpportunities', {
+        title: form.title,
+        companyId: form.companyId || undefined,
+        contactId: form.contactId || undefined,
+        currency: form.currency || undefined,
+        amountCents: Number.isFinite(amount)
+          ? Math.round(amount * 100)
+          : undefined,
+        expectedCloseDate: form.expectedCloseDate || undefined,
+      });
+      setOpen(false);
+      setForm(EMPTY);
+      await reload();
+    } catch (cause) {
+      // The dialog stays open with the typed values so the create can be retried.
+      setCreateError(cause instanceof Error ? cause.message : t('crm.failed'));
+    }
   };
 
   const stageLabel = (value: string): string =>
@@ -1025,10 +1032,18 @@ export default function CrmOpportunitiesPage(): ReactElement {
       )}
       <CrmFormDialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setCreateError(null);
+        }}
         title={t('crm.opportunities.new')}
         onSubmit={submit}
       >
+        {createError ? (
+          <Alert variant='destructive'>
+            <AlertDescription>{createError}</AlertDescription>
+          </Alert>
+        ) : null}
         <CrmTextField
           label={t('crm.opportunities.dealTitle')}
           name='title'
@@ -1065,6 +1080,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
         <CrmSelectField
           label={t('crm.opportunities.company')}
           name='companyId'
+          required
           value={form.companyId}
           onChange={set('companyId')}
           options={companyOptions}
