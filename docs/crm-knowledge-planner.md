@@ -1,6 +1,6 @@
 # CRM Knowledge tab update — Planner
 
-This file is the documentation to add to the CRM Knowledge tab (`/crm/knowledge`) in the deployed CRM application. The runner could not write to that tab (no authorized session or API key for the deployed CRM app was offered to this run), so the entry is delivered as a file here. Add it to the existing system documentation entry and append the PRD delta below to the PRD file.
+This file is the documentation to add to the CRM Knowledge tab (`/crm/knowledge`) in the deployed CRM application. The runner could not write to that tab (no authorized session or API key for the deployed CRM app was offered to this run), so the entry is delivered as a file here. Add it to the existing system documentation entry; the PRD delta below is already merged into `docs/crm-prd.md`, and both need copying into the Knowledge tab. The Planner is enabled at `/planner`.
 
 ## System documentation entry (add)
 

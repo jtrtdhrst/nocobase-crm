@@ -147,6 +147,22 @@ async function postApi(page: Page, path: string, data: unknown) {
   });
 }
 
+test('the Planner opens from the CRM navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  const navigation = page.getByRole('navigation', {
+    name: 'Application navigation',
+  });
+  await navigation.getByRole('button', { name: 'More' }).click();
+  await page
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Planner' })
+    .click();
+  await expect(page).toHaveURL(/\/planner$/);
+  await expect(page.getByRole('heading', { name: 'Planner' })).toBeVisible();
+  await expect(page.getByTestId('planner-backlog')).toBeVisible();
+});
+
 test('a backlog task drags onto the grid and the block moves and resizes persistently', async ({
   page,
 }) => {
@@ -379,9 +395,11 @@ test('a stale block save rolls back and explains the conflict', async ({
   // Friday is used by no other test, so the counts below only see this test's
   // block even though the tests share one application database.
   await dragToSlot(page, backlogItem(page, subject), slot(page, friday, 10));
-  const conflictBlock = dayColumn(page, friday).locator(
-    '[data-testid^="planner-block-"]',
-  );
+  // Identify this test's block by its task: another test may have left a
+  // block on Friday through its "today" schedule.
+  const conflictBlock = dayColumn(page, friday)
+    .locator('[data-testid^="planner-block-"]')
+    .filter({ hasText: subject });
   await expect(conflictBlock).toHaveCount(1);
   const conflictBlockId = (
     await conflictBlock.getAttribute('data-testid')
@@ -431,6 +449,41 @@ test('a stale block save rolls back and explains the conflict', async ({
     ).toHaveCount(0);
   } finally {
     await stale.close();
+  }
+});
+
+test('the Planner keeps the CRM frame at desktop and phone widths in both themes', async ({
+  page,
+}) => {
+  await signIn(page);
+  const evidence = process.env.PLANNER_EVIDENCE;
+  for (const width of [1440, 390] as const) {
+    for (const theme of ['light', 'dark'] as const) {
+      await page.addInitScript((mode) => {
+        localStorage.setItem('nocobase:main:theme:color-scheme', mode);
+      }, theme);
+      await page.setViewportSize({
+        width,
+        height: width === 1440 ? 1000 : 844,
+      });
+      await page.goto(new URL('planner', appRoot).toString());
+      await expect(
+        page.getByRole('heading', { name: 'Planner' }),
+      ).toBeVisible();
+      await expect(page.getByTestId('planner-backlog')).toBeVisible();
+      const overflows = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      );
+      expect(overflows).toBe(false);
+      if (evidence) {
+        await page.screenshot({
+          path: `${evidence}/planner-${width}-${theme}.png`,
+          fullPage: true,
+        });
+      }
+    }
   }
 });
 

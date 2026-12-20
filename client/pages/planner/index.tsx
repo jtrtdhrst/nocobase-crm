@@ -514,6 +514,7 @@ export default function PlannerPage(): ReactElement {
           contacts={options.contacts}
           error={createError}
           submitting={creating}
+          locale={locale}
           onSubmit={submitCreate}
         />
       ) : null}
@@ -551,6 +552,7 @@ export default function PlannerPage(): ReactElement {
           defaultStart={blockDialog.defaultStart}
           error={blockError}
           saving={blockSaving}
+          locale={locale}
           onSave={saveBlock}
           {...(blockDialog.block ? { onDelete: removeBlock } : {})}
         />

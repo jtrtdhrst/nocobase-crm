@@ -247,16 +247,6 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     path: '/crm/tasks',
   },
   {
-    // The Planner plans the existing CRM tasks: a backlog beside a week
-    // grid, with private `crmTaskScheduleBlocks` records scheduled into it.
-    auth: 'required',
-    authz: 'skip',
-    componentLoader: () => import('./pages/planner/index.js'),
-    name: 'planner',
-    navigation: { title: 'navigation.planner', icon: CalendarDays },
-    path: '/planner',
-  },
-  {
     // The legal deadline register. Its endpoints enforce the deadline
     // permissions; the page itself is open to every signed-in user, like the
     // other CRM pages.
@@ -266,6 +256,18 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     name: 'crmLegalDeadlines',
     navigation: { title: 'navigation.crmLegalDeadlines', icon: CalendarClock },
     path: '/crm/legal-deadlines',
+  },
+  {
+    // The Planner plans the existing CRM tasks: a backlog beside a week
+    // grid, with private `crmTaskScheduleBlocks` records scheduled into it.
+    // It is a first-class page but takes no main digit, so More lists it
+    // after the entries that were already there.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/planner/index.js'),
+    name: 'planner',
+    navigation: { title: 'navigation.planner', icon: CalendarDays },
+    path: '/planner',
   },
 ]);
 

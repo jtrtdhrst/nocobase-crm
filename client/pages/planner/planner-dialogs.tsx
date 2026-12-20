@@ -80,6 +80,7 @@ interface CreateTaskDialogProps {
   readonly contacts: readonly NamedOption[];
   readonly error: string | null;
   readonly submitting: boolean;
+  readonly locale: string;
   readonly onSubmit: (input: PlannerTaskInput) => Promise<void>;
 }
 
@@ -93,6 +94,7 @@ export function CreateTaskDialog({
   contacts,
   error,
   submitting,
+  locale,
   onSubmit,
 }: CreateTaskDialogProps): ReactElement {
   const { t } = useTranslation();
@@ -146,10 +148,7 @@ export function CreateTaskDialog({
       {slot ? (
         <p className='text-sm text-muted-foreground'>
           {t('crm.planner.newTaskAt', {
-            time: dateTimeLabel(
-              slot,
-              Intl.DateTimeFormat().resolvedOptions().locale,
-            ),
+            time: dateTimeLabel(slot, locale),
           })}
         </p>
       ) : null}
@@ -252,6 +251,7 @@ interface BlockDialogProps {
   readonly defaultStart: Date | null;
   readonly error: string | null;
   readonly saving: boolean;
+  readonly locale: string;
   readonly onSave: (start: Date, end: Date) => Promise<void>;
   readonly onDelete?: () => Promise<void>;
 }
@@ -264,6 +264,7 @@ export function BlockDialog({
   defaultStart,
   error,
   saving,
+  locale,
   onSave,
   onDelete,
 }: BlockDialogProps): ReactElement {
@@ -353,8 +354,7 @@ export function BlockDialog({
         </div>
         <p className='text-sm text-muted-foreground'>
           <Clock aria-hidden='true' className='mr-1 inline size-3.5' />
-          {formatTime(start, Intl.DateTimeFormat().resolvedOptions().locale)}–
-          {formatTime(end, Intl.DateTimeFormat().resolvedOptions().locale)}
+          {formatTime(start, locale)}–{formatTime(end, locale)}
         </p>
         {block && onDelete ? (
           <Button
