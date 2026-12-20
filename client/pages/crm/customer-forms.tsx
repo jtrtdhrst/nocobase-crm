@@ -1,4 +1,4 @@
-import { useApiClient } from '@nocobase/app-client';
+import { ApiClientError, useApiClient } from '@nocobase/app-client';
 import { useTranslation } from '@nocobase/i18n/client';
 import { useState, type ReactElement } from 'react';
 import { DatePicker } from '#components/date-picker';
@@ -49,6 +49,18 @@ const dateTo = (value: Date | undefined): string =>
     ? `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
     : '';
 
+/**
+ * One translated message for a failed write. The server's technical message is
+ * not shown; a refusal and an expired session say what the person can act on.
+ */
+function writeError(t: (key: string) => string, cause: unknown): string {
+  if (cause instanceof ApiClientError) {
+    if (cause.status === 403) return t('crm.forbidden');
+    if (cause.status === 401) return t('crm.customers.expired');
+  }
+  return t('crm.failed');
+}
+
 export interface NoteDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -96,7 +108,8 @@ export function NoteDialog({
       setError(t('crm.customers.form.titleRequired'));
       return;
     }
-    if (!date || !time) {
+    const occurredAt = new Date(`${date}T${time}`);
+    if (!date || !time || Number.isNaN(occurredAt.getTime())) {
       setError(t('crm.customers.form.timeRequired'));
       return;
     }
@@ -111,7 +124,7 @@ export function NoteDialog({
         kind,
         title: title.trim(),
         ...(body.trim() ? { body: body.trim() } : {}),
-        occurredAt: new Date(`${date}T${time}`).toISOString(),
+        occurredAt: occurredAt.toISOString(),
         ...(kind === 'email' ? { direction, address: address.trim() } : {}),
         ...(contactId ? { contactId } : {}),
         ...(matterId ? { matterId } : {}),
@@ -119,8 +132,8 @@ export function NoteDialog({
       reset();
       onOpenChange(false);
       await onSaved();
-    } catch {
-      setError(t('crm.failed'));
+    } catch (cause) {
+      setError(writeError(t, cause));
     } finally {
       setSaving(false);
     }
@@ -216,22 +229,28 @@ export function NoteDialog({
           />
         </>
       ) : null}
-      {customer.kind === 'company' && customer.contacts.length > 0 ? (
-        <CrmSelectField
-          label={t('crm.customers.form.contact')}
-          name='customer-note-contact'
-          value={contactId}
-          onChange={setContactId}
-          options={[
-            { value: '', label: t('crm.customers.form.noContact') },
-            ...customer.contacts.map((contact) => ({
-              value: contact.id,
-              label: [contact.firstName, contact.lastName]
-                .filter(Boolean)
-                .join(' '),
-            })),
-          ]}
-        />
+      {customer.kind === 'company' ? (
+        customer.contacts.length > 0 ? (
+          <CrmSelectField
+            label={t('crm.customers.form.contact')}
+            name='customer-note-contact'
+            value={contactId}
+            onChange={setContactId}
+            options={[
+              { value: '', label: t('crm.customers.form.noContact') },
+              ...customer.contacts.map((contact) => ({
+                value: contact.id,
+                label: [contact.firstName, contact.lastName]
+                  .filter(Boolean)
+                  .join(' '),
+              })),
+            ]}
+          />
+        ) : (
+          <p className='text-sm text-muted-foreground'>
+            {t('crm.customers.noContacts')}
+          </p>
+        )
       ) : null}
       {matters.length > 0 ? (
         <CrmSelectField
@@ -331,7 +350,7 @@ export function AttachmentDialog({
               });
             }
           }}
-          onError={(cause) => setError(cause.message)}
+          onError={(cause) => setError(writeError(t, cause))}
           maxSize={20 * 1024 * 1024}
         />
         {error ? (

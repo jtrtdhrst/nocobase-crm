@@ -25,6 +25,7 @@ import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
 import { StatusBadge } from '#components/status-badge';
+import { useListData } from '#hooks/use-list-data';
 import { AttachmentDialog, NoteDialog } from './customer-forms.js';
 import {
   AddContactDialog,
@@ -38,6 +39,8 @@ import {
   type CustomerKind,
   type CustomerTimelineEntry,
 } from './customer-model.js';
+import type { CrmProjectList } from './model.js';
+import { projectStatusTone } from './project-status.js';
 
 type Tone = 'neutral' | 'info' | 'warning' | 'success';
 
@@ -148,29 +151,47 @@ interface ProfileEntry {
   readonly meta?: ReactNode;
 }
 
+/**
+ * One relationship card. Each card owns its loading, error and empty state so
+ * a failed read stays visible as a failure instead of turning into "nothing
+ * recorded", and a slow read never makes the other cards wait.
+ */
 function ProfileSection({
   title,
   count,
   empty,
   children,
   className,
+  state = 'ready',
 }: {
   readonly title: string;
   readonly count: number;
   readonly empty: string;
   readonly children?: ReactNode;
   readonly className?: string;
+  readonly state?: SectionState;
 }): ReactElement {
+  const { t } = useTranslation();
   return (
     <Card className={className}>
       <CardHeader className='flex flex-row items-center justify-between gap-2 space-y-0'>
         <CardTitle className='flex min-w-0 items-center gap-2 text-base'>
           <span className='truncate'>{title}</span>
-          <StatusBadge tone='neutral'>{count}</StatusBadge>
+          {state === 'ready' ? (
+            <StatusBadge tone='neutral'>{count}</StatusBadge>
+          ) : null}
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {count === 0 ? (
+        {state === 'loading' ? (
+          <p className='text-sm text-muted-foreground' role='status'>
+            {t('crm.customers.sectionLoading')}
+          </p>
+        ) : state === 'error' ? (
+          <p className='text-sm text-destructive' role='alert'>
+            {t('crm.customers.sectionLoadFailed')}
+          </p>
+        ) : count === 0 ? (
           <p className='text-sm text-muted-foreground'>{empty}</p>
         ) : (
           <ul className='divide-y divide-border'>{children}</ul>
@@ -179,6 +200,8 @@ function ProfileSection({
     </Card>
   );
 }
+
+type SectionState = 'loading' | 'error' | 'ready';
 
 function EntryList({
   entries,
@@ -203,6 +226,22 @@ function EntryList({
         </li>
       ))}
     </>
+  );
+}
+
+/** A label and its value: side by side on wide screens, stacked on a phone. */
+function IdentityField({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <div className='grid gap-0.5 sm:grid-cols-[7rem_1fr] sm:gap-2'>
+      <dt className='text-sm text-muted-foreground'>{label}</dt>
+      <dd className='min-w-0 text-sm break-words'>{children}</dd>
+    </div>
   );
 }
 
@@ -395,6 +434,10 @@ export default function CrmCustomer360Page(): ReactElement {
     resource: { type: 'composite', id: 'crm.customers' },
     action: 'create',
   });
+  const { can: canViewProjects } = useCan({
+    resource: { type: 'composite', id: 'crm.projects' },
+    action: 'view',
+  });
   const [data, setData] = useState<Customer360 | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -516,61 +559,81 @@ export default function CrmCustomer360Page(): ReactElement {
     [customerId, customerType, data, t],
   );
 
-  if (loading && !data) {
-    return (
-      <PageContainer>
-        <Loading label={t('crm.customers.loading')} className='min-h-32' />
-      </PageContainer>
-    );
-  }
+  // Delivery projects are not part of the 360 payload, so this card reads the
+  // existing project list on its own and keeps its own loading and error state.
+  const projectsRequest = useListData<{ data: CrmProjectList }>(
+    '/crmProjects/list',
+    { scopes: ['crmProjects'], active: canViewProjects },
+  );
 
-  if (error || !data) {
-    return (
-      <PageContainer>
-        <Alert variant='destructive'>
-          <AlertDescription className='flex flex-col items-start gap-2'>
-            <p>
-              {t(
-                status === 404
-                  ? 'crm.customers.notFound'
-                  : status === 403
-                    ? 'crm.customers.denied'
-                    : status === 401
-                      ? 'crm.customers.expired'
-                      : 'crm.customers.loadFailed',
-              )}
-            </p>
-            <Button variant='outline' onClick={() => void reload()}>
-              {t('crm.customers.retry')}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      </PageContainer>
-    );
-  }
-
-  const { customer } = data;
-  const company = customer.company;
-  const contact = customer.contact;
+  const customer = data?.customer;
+  const company = customer?.company ?? null;
+  const contact = customer?.contact ?? null;
   const companyHref = company
     ? `/crm/customers/company/${encodeURIComponent(company.id)}`
     : '';
   const contactHref = contact
     ? `/crm/customers/contact/${encodeURIComponent(contact.id)}`
     : '';
+  // One profile request feeds most cards; a card reports the request's state
+  // instead of pretending an unread area is empty. Kept data stays visible when
+  // a later reload fails, and the banner above the cards carries the failure.
+  const profileState: SectionState = data
+    ? 'ready'
+    : loading
+      ? 'loading'
+      : error
+        ? 'error'
+        : 'loading';
+  const reloadFailed = Boolean(error && data);
+  const profileErrorMessage = t(
+    status === 404
+      ? 'crm.customers.notFound'
+      : status === 403
+        ? 'crm.customers.denied'
+        : status === 401
+          ? 'crm.customers.expired'
+          : 'crm.customers.loadFailed',
+  );
+  const customerProjects = useMemo(() => {
+    const rows = projectsRequest.data?.data.projects ?? [];
+    if (company) return rows.filter((row) => row.companyId === company.id);
+    if (contact) return rows.filter((row) => row.contactId === contact.id);
+    return [];
+  }, [company, contact, projectsRequest.data]);
+  const projectsState: SectionState = projectsRequest.error
+    ? 'error'
+    : projectsRequest.loading && !projectsRequest.data
+      ? 'loading'
+      : 'ready';
+  const opportunities = data?.opportunities ?? [];
+  const leads = data?.leads ?? [];
+  const attachments = data?.attachments ?? [];
+  const matters = data?.matters ?? [];
+  const allTimeline = data?.timeline ?? [];
 
   return (
     <PageContainer>
       <PageHeader
         eyebrow={t('crm.customers.title')}
-        title={customer.label || t('crm.customers.untitled')}
-        description={t(
-          customer.kind === 'company'
-            ? 'crm.customers.companyDescription'
-            : 'crm.customers.contactDescription',
-        )}
+        title={
+          customer
+            ? customer.label || t('crm.customers.untitled')
+            : profileState === 'loading'
+              ? t('crm.customers.loading')
+              : t('crm.customers.untitled')
+        }
+        description={
+          customer
+            ? t(
+                customer.kind === 'company'
+                  ? 'crm.customers.companyDescription'
+                  : 'crm.customers.contactDescription',
+              )
+            : undefined
+        }
         actions={
-          canCreate ? (
+          canCreate && data ? (
             <>
               <Button onClick={() => setNoteOpen(true)}>
                 {t('crm.customers.addNote')}
@@ -583,6 +646,17 @@ export default function CrmCustomer360Page(): ReactElement {
         }
       />
 
+      {reloadFailed ? (
+        <Alert variant='destructive'>
+          <AlertDescription className='flex flex-col items-start gap-2'>
+            <p>{profileErrorMessage}</p>
+            <Button variant='outline' onClick={() => void reload()}>
+              {t('crm.customers.retry')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <div className='grid gap-4 lg:grid-cols-3'>
         <Card className='lg:col-span-1'>
           <CardHeader>
@@ -591,75 +665,83 @@ export default function CrmCustomer360Page(): ReactElement {
             </CardTitle>
           </CardHeader>
           <CardContent className='space-y-4'>
-            {company ? (
-              <dl className='grid gap-2'>
-                <div className='grid grid-cols-[7rem_1fr] gap-2'>
-                  <dt className='text-sm text-muted-foreground'>
-                    {t('crm.companies.name')}
-                  </dt>
-                  <dd className='min-w-0 text-sm break-words'>
-                    <RecordLink to={companyHref}>
-                      {company.name || '—'}
-                    </RecordLink>
-                  </dd>
-                </div>
-                {(
-                  [
-                    ['crm.companies.industry', company.industry],
-                    ['crm.companies.phone', company.phone],
-                    ['crm.companies.website', company.website],
-                    ['crm.companies.address', company.address],
-                    ['crm.companies.nip', company.nip],
-                    ['crm.companies.regon', company.regon],
-                    ['crm.companies.krs', company.krs],
-                    ['crm.companies.vatStatus', company.vatStatus],
-                    ['crm.companies.workingAddress', company.workingAddress],
-                  ] as Array<[string, string | null | undefined]>
-                ).map(([key, value]) => (
-                  <div key={key} className='grid grid-cols-[7rem_1fr] gap-2'>
-                    <dt className='text-sm text-muted-foreground'>{t(key)}</dt>
-                    <dd className='min-w-0 text-sm break-words'>
-                      {value || '—'}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-            {contact ? (
-              <dl className='grid gap-2'>
-                <div className='grid grid-cols-[7rem_1fr] gap-2'>
-                  <dt className='text-sm text-muted-foreground'>
-                    {t('crm.contacts.name')}
-                  </dt>
-                  <dd className='min-w-0 text-sm break-words'>
-                    <RecordLink to={contactHref}>
-                      {[contact.firstName, contact.lastName]
-                        .filter(Boolean)
-                        .join(' ') || '—'}
-                    </RecordLink>
-                  </dd>
-                </div>
-                {(
-                  [
-                    ['crm.contacts.jobTitle', contact.title],
-                    ['crm.contacts.email', contact.email],
-                    ['crm.contacts.phone', contact.phone],
-                  ] as Array<[string, string | null | undefined]>
-                ).map(([key, value]) => (
-                  <div key={key} className='grid grid-cols-[7rem_1fr] gap-2'>
-                    <dt className='text-sm text-muted-foreground'>{t(key)}</dt>
-                    <dd className='min-w-0 text-sm break-words'>
-                      {value || '—'}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
-            {customer.kind === 'company' && company ? (
+            {profileState === 'loading' ? (
+              <Loading
+                label={t('crm.customers.loading')}
+                className='min-h-16'
+              />
+            ) : profileState === 'error' ? (
+              <div className='flex flex-col items-start gap-2'>
+                <p className='text-sm text-destructive' role='alert'>
+                  {profileErrorMessage}
+                </p>
+                <Button variant='outline' onClick={() => void reload()}>
+                  {t('crm.customers.retry')}
+                </Button>
+              </div>
+            ) : (
+              <>
+                {company ? (
+                  <dl className='grid gap-2'>
+                    <IdentityField label={t('crm.companies.name')}>
+                      <RecordLink to={companyHref}>
+                        {company.name || '—'}
+                      </RecordLink>
+                    </IdentityField>
+                    {(
+                      [
+                        ['crm.companies.industry', company.industry],
+                        ['crm.companies.phone', company.phone],
+                        ['crm.companies.website', company.website],
+                        ['crm.companies.address', company.address],
+                        ['crm.companies.nip', company.nip],
+                        ['crm.companies.regon', company.regon],
+                        ['crm.companies.krs', company.krs],
+                        ['crm.companies.vatStatus', company.vatStatus],
+                        [
+                          'crm.companies.workingAddress',
+                          company.workingAddress,
+                        ],
+                      ] as Array<[string, string | null | undefined]>
+                    ).map(([key, value]) => (
+                      <IdentityField key={key} label={t(key)}>
+                        {value || '—'}
+                      </IdentityField>
+                    ))}
+                  </dl>
+                ) : null}
+                {contact ? (
+                  <dl className='grid gap-2'>
+                    <IdentityField label={t('crm.contacts.name')}>
+                      <RecordLink to={contactHref}>
+                        {[contact.firstName, contact.lastName]
+                          .filter(Boolean)
+                          .join(' ') || '—'}
+                      </RecordLink>
+                    </IdentityField>
+                    {(
+                      [
+                        ['crm.contacts.jobTitle', contact.title],
+                        ['crm.contacts.email', contact.email],
+                        ['crm.contacts.phone', contact.phone],
+                      ] as Array<[string, string | null | undefined]>
+                    ).map(([key, value]) => (
+                      <IdentityField key={key} label={t(key)}>
+                        {value || '—'}
+                      </IdentityField>
+                    ))}
+                  </dl>
+                ) : null}
+              </>
+            )}
+            {customerType === 'company' ? (
               <ContactPersonsSection
-                companyId={company.id}
-                contacts={customer.contacts}
+                companyId={company?.id ?? customerId}
+                contacts={customer?.contacts ?? []}
+                loading={profileState === 'loading'}
+                error={profileState === 'error' ? 'failed' : null}
                 onAddContact={() => setContactOpen(true)}
+                onRetry={() => void reload()}
               />
             ) : null}
             {company ? (
@@ -687,7 +769,8 @@ export default function CrmCustomer360Page(): ReactElement {
               }
             >
               <SelectTrigger
-                className='w-44'
+                className='w-full sm:w-44'
+                disabled={profileState !== 'ready'}
                 aria-label={t('crm.customers.timelineFilter')}
               >
                 <SelectValue />
@@ -702,7 +785,15 @@ export default function CrmCustomer360Page(): ReactElement {
             </Select>
           </CardHeader>
           <CardContent>
-            {timeline.length === 0 ? (
+            {profileState === 'loading' ? (
+              <p className='text-sm text-muted-foreground' role='status'>
+                {t('crm.customers.sectionLoading')}
+              </p>
+            ) : profileState === 'error' ? (
+              <p className='text-sm text-destructive' role='alert'>
+                {t('crm.customers.sectionLoadFailed')}
+              </p>
+            ) : timeline.length === 0 ? (
               <p className='text-sm text-muted-foreground'>
                 {t('crm.customers.timelineEmpty')}
               </p>
@@ -723,11 +814,12 @@ export default function CrmCustomer360Page(): ReactElement {
 
         <ProfileSection
           title={t('crm.customers.opportunities')}
-          count={data.opportunities.length}
+          count={opportunities.length}
           empty={t('crm.customers.noOpportunities')}
+          state={profileState}
         >
           <EntryList
-            entries={data.opportunities.map((opportunity) => ({
+            entries={opportunities.map((opportunity) => ({
               id: opportunity.id,
               title: opportunity.title ?? opportunity.id,
               to: customerRecordPath(
@@ -761,13 +853,37 @@ export default function CrmCustomer360Page(): ReactElement {
           />
         </ProfileSection>
 
+        {canViewProjects ? (
+          <ProfileSection
+            title={t('crm.customers.projects')}
+            count={customerProjects.length}
+            empty={t('crm.customers.noProjects')}
+            state={projectsState}
+          >
+            <EntryList
+              entries={customerProjects.map((project) => ({
+                id: project.id,
+                title: project.title,
+                to: `/crm/projects/${encodeURIComponent(project.id)}`,
+                at: project.createdAt,
+                meta: (
+                  <StatusBadge tone={projectStatusTone(project.status)}>
+                    {t(`crm.projects.statuses.${project.status}`)}
+                  </StatusBadge>
+                ),
+              }))}
+            />
+          </ProfileSection>
+        ) : null}
+
         <ProfileSection
           title={t('crm.customers.leads')}
-          count={data.leads.length}
+          count={leads.length}
           empty={t('crm.customers.noLeads')}
+          state={profileState}
         >
           <EntryList
-            entries={data.leads.map((lead) => ({
+            entries={leads.map((lead) => ({
               id: lead.id,
               title: lead.title ?? lead.id,
               to: customerRecordPath(customerType, customerId, 'lead', lead.id),
@@ -802,6 +918,7 @@ export default function CrmCustomer360Page(): ReactElement {
           title={t('crm.customers.tasksAndMeetings')}
           count={taskEntries.length + meetings.length}
           empty={t('crm.customers.noTasks')}
+          state={profileState}
         >
           <EntryList entries={[...taskEntries, ...meetings]} />
         </ProfileSection>
@@ -810,17 +927,19 @@ export default function CrmCustomer360Page(): ReactElement {
           title={t('crm.customers.emails')}
           count={emails.length}
           empty={t('crm.customers.noEmails')}
+          state={profileState}
         >
           <EntryList entries={emails} />
         </ProfileSection>
 
         <ProfileSection
           title={t('crm.customers.attachments')}
-          count={data.attachments.length}
+          count={attachments.length}
           empty={t('crm.customers.noAttachments')}
+          state={profileState}
         >
           <EntryList
-            entries={data.attachments.map((attachment) => ({
+            entries={attachments.map((attachment) => ({
               id: attachment.id,
               title: attachment.filename,
               to: customerRecordPath(
@@ -839,29 +958,40 @@ export default function CrmCustomer360Page(): ReactElement {
           title={t('crm.customers.notesAndDecisions')}
           count={plainNotes.length + decisions.length}
           empty={t('crm.customers.noNotes')}
+          state={profileState}
         >
           <EntryList
-            entries={[...plainNotes, ...decisions].map((note) => ({
-              id: note.id,
-              title: note.title ?? note.id,
-              to: customerRecordPath(customerType, customerId, 'note', note.id),
-              at: note.occurredAt,
-              meta: (
-                <StatusBadge tone='neutral'>
-                  {t(`crm.customers.kinds.${note.kind ?? 'note'}`)}
-                </StatusBadge>
-              ),
-            }))}
+            entries={[...plainNotes, ...decisions]
+              .sort((left, right) =>
+                (right.occurredAt ?? '').localeCompare(left.occurredAt ?? ''),
+              )
+              .map((note) => ({
+                id: note.id,
+                title: note.title ?? note.id,
+                to: customerRecordPath(
+                  customerType,
+                  customerId,
+                  'note',
+                  note.id,
+                ),
+                at: note.occurredAt,
+                meta: (
+                  <StatusBadge tone='neutral'>
+                    {t(`crm.customers.kinds.${note.kind ?? 'note'}`)}
+                  </StatusBadge>
+                ),
+              }))}
           />
         </ProfileSection>
 
         <ProfileSection
           title={t('crm.customers.matters')}
-          count={data.matters.length}
+          count={matters.length}
           empty={t('crm.customers.noMatters')}
+          state={profileState}
         >
           <EntryList
-            entries={data.matters.map((matter) => ({
+            entries={matters.map((matter) => ({
               id: matter.id,
               title: matter.title ?? matter.id,
               to: customerRecordPath(
@@ -889,11 +1019,12 @@ export default function CrmCustomer360Page(): ReactElement {
 
         <ProfileSection
           title={t('crm.customers.recent')}
-          count={Math.min(data.timeline.length, 6)}
+          count={Math.min(allTimeline.length, 6)}
           empty={t('crm.customers.timelineEmpty')}
+          state={profileState}
         >
           <ol className='relative ml-1 border-l border-border'>
-            {data.timeline.slice(0, 6).map((entry) => (
+            {allTimeline.slice(0, 6).map((entry) => (
               <TimelineEntry
                 key={entry.id}
                 entry={entry}
@@ -905,13 +1036,15 @@ export default function CrmCustomer360Page(): ReactElement {
         </ProfileSection>
       </div>
 
-      <NoteDialog
-        open={noteOpen}
-        onOpenChange={setNoteOpen}
-        customer={customer}
-        matters={data.matters}
-        onSaved={reload}
-      />
+      {customer ? (
+        <NoteDialog
+          open={noteOpen}
+          onOpenChange={setNoteOpen}
+          customer={customer}
+          matters={matters}
+          onSaved={reload}
+        />
+      ) : null}
       <AttachmentDialog
         open={attachmentOpen}
         onOpenChange={setAttachmentOpen}
@@ -919,9 +1052,9 @@ export default function CrmCustomer360Page(): ReactElement {
         customerId={customerId}
         onUploaded={reload}
       />
-      {company ? (
+      {customerType === 'company' ? (
         <AddContactDialog
-          companyId={company.id}
+          companyId={company?.id ?? customerId}
           open={contactOpen}
           onOpenChange={setContactOpen}
           onCreated={reload}

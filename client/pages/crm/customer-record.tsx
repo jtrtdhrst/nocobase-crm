@@ -45,6 +45,23 @@ const dateTime = (value?: string | null): string => {
       }).format(date);
 };
 
+/** A readable file size; the stored value may arrive as a number or a string. */
+const fileSize = (value: number | string): string => {
+  const bytes = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(bytes) || bytes < 0) return String(value);
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'] as const;
+  let size = bytes / 1024;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: 1,
+  }).format(size)} ${units[unit]}`;
+};
+
 function Field({
   label,
   children,
@@ -53,7 +70,7 @@ function Field({
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <div className='grid grid-cols-[8rem_1fr] gap-2'>
+    <div className='grid gap-0.5 sm:grid-cols-[8rem_1fr] sm:gap-2'>
       <dt className='text-sm text-muted-foreground'>{label}</dt>
       <dd className='min-w-0 text-sm break-words'>{children}</dd>
     </div>
@@ -190,8 +207,12 @@ export default function CrmCustomerRecordPage(): ReactElement {
       }
       setConfirming(false);
       void navigate('..');
-    } catch {
-      setDeleteError(t('crm.customers.deleteFailed'));
+    } catch (cause) {
+      setDeleteError(
+        cause instanceof ApiClientError && cause.status === 403
+          ? t('crm.forbidden')
+          : t('crm.customers.deleteFailed'),
+      );
     } finally {
       setDeleting(false);
     }
@@ -212,14 +233,21 @@ export default function CrmCustomerRecordPage(): ReactElement {
         <Loading label={t('crm.customers.loading')} className='min-h-24' />
       ) : error || !loaded ? (
         <Alert variant='destructive'>
-          <AlertDescription>
-            {t(
-              status === 404
-                ? 'crm.customers.notFound'
-                : status === 403
-                  ? 'crm.customers.denied'
-                  : 'crm.customers.loadFailed',
-            )}
+          <AlertDescription className='flex flex-col items-start gap-2'>
+            <p>
+              {t(
+                status === 404
+                  ? 'crm.customers.notFound'
+                  : status === 403
+                    ? 'crm.customers.denied'
+                    : status === 401
+                      ? 'crm.customers.expired'
+                      : 'crm.customers.loadFailed',
+              )}
+            </p>
+            <Button variant='outline' onClick={() => void load()}>
+              {t('crm.customers.retry')}
+            </Button>
           </AlertDescription>
         </Alert>
       ) : !note && !matter && !attachment ? (
@@ -298,7 +326,7 @@ export default function CrmCustomerRecordPage(): ReactElement {
                 {attachment.mimeType}
               </Field>
               <Field label={t('crm.customers.form.size')}>
-                {String(attachment.size)} B
+                {fileSize(attachment.size)}
               </Field>
               <Field label={t('crm.customers.form.uploadedAt')}>
                 {dateTime(attachment.createdAt)}
