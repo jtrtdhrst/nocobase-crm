@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 // APP_PASSWORD. The CRM screens are driven as a signed-in administrator.
 const applicationUrl = process.env.APP_URL;
 test.skip(!applicationUrl, 'Set APP_URL to an isolated running application.');
+// The phone part of the flow taps its controls, as a touch screen does.
+test.use({ hasTouch: true });
 
 const appRoot = applicationUrl
   ? `${applicationUrl.replace(/\/$/, '')}/`
@@ -64,6 +66,20 @@ test('companies list: search, industry filter, registry filter, phone cards, pre
   await expect(page.getByRole('link', { name: beta })).toHaveCount(0);
   await page.getByLabel('Search companies').fill('');
 
+  // The search box works from the keyboard alone.
+  await page.getByLabel('Search companies').focus();
+  await page.keyboard.type(beta);
+  await expect(page.getByRole('link', { name: beta })).toBeVisible();
+  await expect(page.getByRole('link', { name: acme })).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  await expect(page.getByRole('link', { name: acme })).toBeVisible();
+
+  // The same content renders in the dark colour scheme.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.getByRole('link', { name: acme })).toBeVisible();
+  await page.emulateMedia({ colorScheme: 'light' });
+
   // The industry filter offers the industries the rows carry.
   await page.locator('#crm-companies-industry-filter').click();
   await page.getByRole('option', { name: 'Construction', exact: true }).click();
@@ -105,7 +121,12 @@ test('companies list: search, industry filter, registry filter, phone cards, pre
   await page.setViewportSize({ width: 390, height: 844 });
   const cards = page.locator('[data-slot="data-table-card"]');
   await expect(cards.first()).toBeVisible();
-  await expect(
-    cards.first().getByRole('button', { name: /Actions for/ }),
-  ).toBeVisible();
+  const cardActions = cards
+    .first()
+    .getByRole('button', { name: /Actions for/ });
+  await expect(cardActions).toBeVisible();
+  await cardActions.tap();
+  await expect(page.getByRole('menuitem', { name: 'View' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem', { name: 'View' })).toBeHidden();
 });
