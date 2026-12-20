@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const applicationUrl = process.env.APP_URL;
 test.skip(!applicationUrl, 'Set APP_URL to an isolated running application.');
@@ -28,9 +28,16 @@ async function hasHorizontalOverflow(page: Page): Promise<boolean> {
   );
 }
 
-async function heightOf(locator: ReturnType<Page['locator']>): Promise<number> {
+async function heightOf(locator: Locator): Promise<number> {
   const box = await locator.boundingBox();
   return box?.height ?? 0;
+}
+
+/** Waits out an opening animation, then checks the control's real height. */
+async function expectTouchTarget(locator: Locator): Promise<void> {
+  await expect
+    .poll(async () => heightOf(locator), { timeout: 5_000 })
+    .toBeGreaterThanOrEqual(32);
 }
 
 test('the shared form dialog validates, traps focus and returns it', async ({
@@ -86,25 +93,19 @@ test.describe('a coarse pointer', () => {
     expect(await hasHorizontalOverflow(page)).toBe(false);
 
     // A tab.
-    expect(
-      await heightOf(page.getByRole('tab', { name: 'Kanban' })),
-    ).toBeGreaterThanOrEqual(32);
+    await expectTouchTarget(page.getByRole('tab', { name: 'Kanban' }));
 
     // A filter control inside the phone's bottom filter sheet.
     await page.getByRole('button', { name: /^Filters/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Filters' });
     await expect(sheet).toBeVisible();
-    expect(
-      await heightOf(sheet.getByRole('combobox').first()),
-    ).toBeGreaterThanOrEqual(32);
+    await expectTouchTarget(sheet.getByRole('combobox').first());
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
 
     // A menu row.
     await page.getByRole('button', { name: 'Open account menu' }).click();
-    expect(
-      await heightOf(page.getByRole('menuitem').first()),
-    ).toBeGreaterThanOrEqual(32);
+    await expectTouchTarget(page.getByRole('menuitem').first());
     await page.keyboard.press('Escape');
 
     // A form field, in a dialog, on the narrow screen.
@@ -112,16 +113,16 @@ test.describe('a coarse pointer', () => {
     await page.getByRole('button', { name: 'New contact' }).click();
     const dialog = page.getByRole('dialog', { name: 'New contact' });
     await expect(dialog).toBeVisible();
-    expect(
-      await heightOf(dialog.getByRole('textbox', { name: 'First name' })),
-    ).toBeGreaterThanOrEqual(32);
+    await expectTouchTarget(
+      dialog.getByRole('textbox', { name: 'First name' }),
+    );
 
     // The same screen in dark mode keeps its layout and touch targets.
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveClass(/dark/);
-    expect(
-      await heightOf(dialog.getByRole('textbox', { name: 'First name' })),
-    ).toBeGreaterThanOrEqual(32);
+    await expectTouchTarget(
+      dialog.getByRole('textbox', { name: 'First name' }),
+    );
     expect(await hasHorizontalOverflow(page)).toBe(false);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
