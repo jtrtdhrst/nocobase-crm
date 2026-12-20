@@ -245,6 +245,9 @@ test('editing a closed matter keeps its closed date, and only a status change se
   expect(closedTime(closed)).toBe(new Date(closedAt).getTime());
 
   await openMatters(page);
+  // Let the first render and its data requests settle: a click that lands
+  // while the table is still re-rendering is lost with its DOM node.
+  await page.waitForLoadState('networkidle');
   await page.getByLabel('Search matters').fill(token);
   const row = page.getByRole('row').filter({ hasText: token });
   const openEdit = async (title: string): Promise<void> => {
