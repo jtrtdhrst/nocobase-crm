@@ -30,25 +30,40 @@ const demo: CrmOpportunity = {
   lifecycleVersion: 0,
 };
 
-function renderBoard(
-  onMove: (opportunity: CrmOpportunity, stage: string) => void,
-  onView: (opportunity: CrmOpportunity) => void = () => undefined,
-) {
+interface BoardOptions {
+  readonly rows?: readonly CrmOpportunity[];
+  readonly canMarkWon?: boolean;
+  readonly canMarkLost?: boolean;
+  readonly onMove?: (opportunity: CrmOpportunity, stage: string) => void;
+  readonly onView?: (opportunity: CrmOpportunity) => void;
+  readonly onWin?: (opportunity: CrmOpportunity) => void;
+  readonly onLose?: (opportunity: CrmOpportunity) => void;
+}
+
+function renderBoard({
+  rows = [demo],
+  canMarkWon = false,
+  canMarkLost = false,
+  onMove = () => undefined,
+  onView = () => undefined,
+  onWin = () => undefined,
+  onLose = () => undefined,
+}: BoardOptions = {}) {
   return renderKanban(
     <OpportunitiesKanban
-      rows={[demo]}
+      rows={rows}
       loading={false}
       companyNames={new Map([['company-1', 'Acme Kanban Ltd']])}
       movingId={null}
       tasksByOpportunity={new Map()}
       activityAccess='view'
       canCreateActivity={false}
-      canMarkWon={false}
-      canMarkLost={false}
+      canMarkWon={canMarkWon}
+      canMarkLost={canMarkLost}
       canDelete={false}
       onMove={onMove}
-      onWin={() => undefined}
-      onLose={() => undefined}
+      onWin={onWin}
+      onLose={onLose}
       onDelete={() => undefined}
       onView={onView}
     />,
@@ -57,7 +72,7 @@ function renderBoard(
 
 describe('opportunities kanban board', () => {
   it('shows one column per pipeline stage', async () => {
-    await renderBoard(() => undefined);
+    await renderBoard();
     for (const stage of ['New', 'Qualified', 'Proposal', 'Negotiation']) {
       expect(screen.getByRole('region', { name: stage })).toBeTruthy();
     }
@@ -67,9 +82,9 @@ describe('opportunities kanban board', () => {
     expect(screen.getByText('Acme Kanban Ltd')).toBeTruthy();
   });
 
-  it('reports the target stage when a card is dropped on another column', async () => {
+  it('reports the target stage when a card is dropped on a later column', async () => {
     const onMove = vi.fn();
-    await renderBoard(onMove);
+    await renderBoard({ onMove });
     const card = document.querySelector('[data-opportunity-id="opp-demo"]');
     expect(card).toBeTruthy();
     fireEvent.dragStart(card as Element, {
@@ -82,8 +97,22 @@ describe('opportunities kanban board', () => {
     expect(onMove).toHaveBeenCalledWith(demo, 'proposal');
   });
 
+  it('ignores a drop on an earlier stage, which the lifecycle forbids', async () => {
+    const onMove = vi.fn();
+    const qualified: CrmOpportunity = { ...demo, stage: 'qualified' };
+    await renderBoard({ rows: [qualified], onMove });
+    const card = document.querySelector('[data-opportunity-id="opp-demo"]');
+    fireEvent.dragStart(card as Element, {
+      dataTransfer: { setData: vi.fn(), effectAllowed: '' },
+    });
+    fireEvent.drop(screen.getByRole('region', { name: 'New' }), {
+      dataTransfer: { getData: () => 'opp-demo' },
+    });
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
   it('shows the stage only in the column header, not as a card pill or selector', async () => {
-    await renderBoard(() => undefined);
+    await renderBoard();
     const card = document.querySelector('[data-opportunity-id="opp-demo"]');
     expect(card).toBeTruthy();
     expect(
@@ -96,7 +125,7 @@ describe('opportunities kanban board', () => {
   it('opens the detail view from the card title without view or edit icon buttons', async () => {
     const onView = vi.fn();
     const user = userEvent.setup();
-    await renderBoard(() => undefined, onView);
+    await renderBoard({ onView });
     expect(
       screen.queryByRole('button', { name: 'View', exact: true }),
     ).toBeNull();
@@ -110,7 +139,7 @@ describe('opportunities kanban board', () => {
 
   it('does not move a card dropped back on its own column', async () => {
     const onMove = vi.fn();
-    await renderBoard(onMove);
+    await renderBoard({ onMove });
     const card = document.querySelector('[data-opportunity-id="opp-demo"]');
     fireEvent.dragStart(card as Element, {
       dataTransfer: { setData: vi.fn(), effectAllowed: '' },
@@ -121,16 +150,61 @@ describe('opportunities kanban board', () => {
     expect(onMove).not.toHaveBeenCalled();
   });
 
-  it('offers the card actions in a context menu and advances to the next stage', async () => {
+  it('offers one advance action on the card as the keyboard alternative to dragging', async () => {
     const onMove = vi.fn();
     const user = userEvent.setup();
-    await renderBoard(onMove);
+    await renderBoard({ onMove });
+    const advance = screen.getByRole('button', {
+      name: 'Advance to Qualified',
+    });
+    advance.focus();
+    expect(advance).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onMove).toHaveBeenCalledWith(demo, 'qualified');
+  });
+
+  it('has no advance action at Negotiation and offers both outcomes instead', async () => {
+    const negotiation: CrmOpportunity = { ...demo, stage: 'negotiation' };
+    const user = userEvent.setup();
+    await renderBoard({
+      rows: [negotiation],
+      canMarkWon: true,
+      canMarkLost: true,
+    });
+    expect(screen.queryByRole('button', { name: /^Advance to/ })).toBeNull();
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Kanban demo deal' }),
+    );
+    expect(
+      await screen.findByRole('menuitem', { name: 'Mark as won' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Lose' })).toBeTruthy();
+  });
+
+  it('runs the outcome actions through their callbacks', async () => {
+    const onWin = vi.fn();
+    const onLose = vi.fn();
+    const user = userEvent.setup();
+    const negotiation: CrmOpportunity = { ...demo, stage: 'negotiation' };
+    await renderBoard({
+      rows: [negotiation],
+      canMarkWon: true,
+      canMarkLost: true,
+      onWin,
+      onLose,
+    });
     await user.click(
       screen.getByRole('button', { name: 'Actions for Kanban demo deal' }),
     );
     await user.click(
-      await screen.findByRole('menuitem', { name: 'Advance to Qualified' }),
+      await screen.findByRole('menuitem', { name: 'Mark as won' }),
     );
-    expect(onMove).toHaveBeenCalledWith(demo, 'qualified');
+    expect(onWin).toHaveBeenCalledWith(negotiation);
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Kanban demo deal' }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: 'Lose' }));
+    expect(onLose).toHaveBeenCalledWith(negotiation);
   });
 });
