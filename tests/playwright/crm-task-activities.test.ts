@@ -129,7 +129,8 @@ test('manages sales tasks from the list and the kanban without time tracking', a
   await createDialog.getByLabel('Activity type').click();
   await page.getByRole('option', { name: 'Call' }).click();
   await expect(createDialog.locator('input[type="date"]')).toHaveCount(0);
-  await createDialog.getByRole('button', { name: 'Choose a due date' }).click();
+  // The label of the field is the trigger's accessible name.
+  await createDialog.getByRole('button', { name: 'Due date' }).click();
   const today = new Date();
   await page
     .locator(`[data-day="${today.toLocaleDateString('en-US')}"]`)
@@ -191,9 +192,11 @@ test('manages sales tasks from the list and the kanban without time tracking', a
   await editDialog.getByLabel('Activity type', { exact: true }).click();
   await page.getByRole('option', { name: 'Meeting' }).click();
   await editDialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(taskRow).toContainText('Meeting');
+  await expect(editDialog).toHaveCount(0);
+  // The activity filter still holds "Call", so the edited task is hidden until it is cleared.
   await activityFilter.click();
   await page.getByRole('option', { name: 'All activity types' }).click();
+  await expect(taskRow).toContainText('Meeting');
 
   // Kanban moves a task by keyboard, without drag and drop.
   await page.getByRole('tab', { name: 'Kanban' }).click();
