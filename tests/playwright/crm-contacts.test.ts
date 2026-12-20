@@ -284,6 +284,23 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
   ).toBe(true);
   await capture(page, 'contacts-phone-cards-dark');
 
+  // The same phone layout in light mode.
+  await setTheme(page, 'light');
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/light/u);
+  await expect(cards.first()).toBeVisible();
+  await capture(page, 'contacts-phone-cards-light');
+
+  // Desktop in dark mode.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await setTheme(page, 'dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/dark/u);
+  await expect(
+    page.getByRole('heading', { name: 'Contacts', level: 1 }),
+  ).toBeVisible();
+  await capture(page, 'contacts-list-desktop-dark');
+
   // Keyboard: a row action opens and closes without a pointer.
   await page.setViewportSize({ width: 1440, height: 1000 });
   await setTheme(page, 'light');
