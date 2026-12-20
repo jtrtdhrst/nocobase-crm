@@ -2,7 +2,7 @@ import { ApiClientError, useApiClient, useToaster } from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { useOutletContext, useParams } from 'react-router';
+import { useLocation, useOutletContext, useParams } from 'react-router';
 import { Loading } from '#components/loading';
 import { PendingButton } from '#components/pending-button';
 import { RouteDrawer } from '#components/route-drawer';
@@ -44,6 +44,7 @@ function DetailRow({
 export default function CrmProjectPreview(): ReactElement {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
+  const location = useLocation();
   const context = useOutletContext<ProjectPreviewContext>();
   const api = useApiClient();
   const toaster = useToaster();
@@ -144,7 +145,12 @@ export default function CrmProjectPreview(): ReactElement {
               <h3 className='text-sm font-medium'>
                 {t('crm.projects.overview')}
               </h3>
-              <RecordLink to={`/crm/projects/${encodeURIComponent(id)}`}>
+              <RecordLink
+                to={{
+                  pathname: `/crm/projects/${encodeURIComponent(id)}`,
+                  search: location.search,
+                }}
+              >
                 {t('crm.projects.openFullPage')}
               </RecordLink>
             </div>

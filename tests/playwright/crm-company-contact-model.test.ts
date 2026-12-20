@@ -253,7 +253,12 @@ test('company and contact persons: one email per person, previews, lead and proj
   await expect(
     page.getByRole('heading', { name: opportunityTitle }),
   ).toBeVisible();
-  await expect(page.getByText('Planned')).toBeVisible();
+  // The page shows the status in its header and again in the details card, so
+  // the assertion names the details card instead of matching both.
+  const projectDetails = page
+    .locator('[data-slot="card"]')
+    .filter({ hasText: 'Project details' });
+  await expect(projectDetails.getByText('Planned')).toBeVisible();
   const projectUrl = page.url();
 
   // Repeating the action opens the existing project instead of duplicating it.

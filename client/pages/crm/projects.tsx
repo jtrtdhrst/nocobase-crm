@@ -31,6 +31,7 @@ import {
   type CrmProject,
   type CrmProjectList,
 } from './model.js';
+import { projectClientFromNames } from './project-format.js';
 import { projectStatusTone } from './project-status.js';
 
 const ALL_STATUSES = 'all';
@@ -97,6 +98,16 @@ export default function CrmProjectsPage(): ReactElement {
       ),
     [request.data],
   );
+  const contactNames = useMemo(
+    () =>
+      new Map(
+        (request.data?.data.contacts ?? []).map((contact) => [
+          contact.id,
+          contact,
+        ]),
+      ),
+    [request.data],
+  );
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return rows.filter((project) => {
@@ -105,11 +116,12 @@ export default function CrmProjectsPage(): ReactElement {
       return [
         project.title,
         t(`crm.projects.statuses.${project.status}`),
-        project.companyId ? (companyNames.get(project.companyId) ?? '') : '',
+        projectClientFromNames(project, companyNames, contactNames)?.label ??
+          '',
         opportunityTitles.get(project.sourceOpportunityId) ?? '',
       ].some((value) => value.toLocaleLowerCase().includes(needle));
     });
-  }, [companyNames, opportunityTitles, query, rows, status, t]);
+  }, [companyNames, contactNames, opportunityTitles, query, rows, status, t]);
   const openPreview = (project: CrmProject): void => {
     void navigate({
       pathname: `${encodeURIComponent(project.id)}/drawer`,
@@ -154,15 +166,18 @@ export default function CrmProjectsPage(): ReactElement {
       id: 'client',
       header: t('crm.projects.client'),
       cell: ({ row }) => {
-        const companyId = row.original.companyId;
-        const name = companyId ? companyNames.get(companyId) : undefined;
-        return name && companyId ? (
+        const client = projectClientFromNames(
+          row.original,
+          companyNames,
+          contactNames,
+        );
+        return client ? (
           <RecordLink
-            to={`/crm/customers/company/${encodeURIComponent(companyId)}`}
+            to={client.to}
             className='block max-w-52 truncate'
-            title={name}
+            title={client.label}
           >
-            {name}
+            {client.label}
           </RecordLink>
         ) : (
           <span className='block max-w-52 truncate text-muted-foreground'>
@@ -288,9 +303,11 @@ export default function CrmProjectsPage(): ReactElement {
         }
         renderCard={(row, card) => {
           const project = row.original;
-          const companyName = project.companyId
-            ? companyNames.get(project.companyId)
-            : undefined;
+          const client = projectClientFromNames(
+            project,
+            companyNames,
+            contactNames,
+          );
           const opportunityTitle = opportunityTitles.get(
             project.sourceOpportunityId,
           );
@@ -312,9 +329,9 @@ export default function CrmProjectsPage(): ReactElement {
                   </StatusBadge>
                   <span
                     className='min-w-0 truncate text-sm text-muted-foreground'
-                    title={companyName ?? undefined}
+                    title={client?.label}
                   >
-                    {companyName ?? '—'}
+                    {client?.label ?? '—'}
                   </span>
                 </div>
                 {opportunityTitle ? (

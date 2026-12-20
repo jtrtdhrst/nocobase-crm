@@ -83,12 +83,44 @@ test('the projects workspace lists, opens and keeps one project consistent', asy
     expect(fired.ok).toBe(true);
   }
 
+  // A project whose client is only a contact person: the list names the
+  // person through the same fallback as the drawer and the full page.
+  const contactFirstName = 'Contact';
+  const contactLastName = `Only ${suffix}`;
+  const contact = await postApi(page, 'crmContacts/create', {
+    firstName: contactFirstName,
+    lastName: contactLastName,
+  });
+  expect(contact.ok).toBe(true);
+  const contactId = createdId(contact.body);
+  const contactOpportunityTitle = `Contact-only deal ${suffix}`;
+  const contactOpportunity = await postApi(page, 'crmOpportunities/create', {
+    title: contactOpportunityTitle,
+    contactId,
+  });
+  expect(contactOpportunity.ok).toBe(true);
+  const contactOpportunityId = createdId(contactOpportunity.body);
+  for (const transition of ['qualify', 'propose', 'negotiate', 'win']) {
+    const fired = await postApi(
+      page,
+      `crmOpportunities/${contactOpportunityId}/fire`,
+      { transition },
+    );
+    expect(fired.ok).toBe(true);
+  }
+
   // 1. The list shows the project with its client, source and written status.
   await page.goto(new URL('crm/projects', appRoot).toString());
   const row = page.getByRole('row').filter({ hasText: opportunityTitle });
   await expect(row).toBeVisible();
   await expect(row).toContainText('Planned');
   await expect(row).toContainText(companyName);
+  const contactRow = page
+    .getByRole('row')
+    .filter({ hasText: contactOpportunityTitle });
+  await expect(contactRow).toContainText(
+    `${contactFirstName} ${contactLastName}`,
+  );
 
   // 2. The status filter narrows the list and Clear filters restores it.
   await page.getByRole('combobox', { name: 'Status' }).click();

@@ -393,9 +393,15 @@ test(
   async ({ testApp }) => {
     const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
     const companyId = await createCompany(admin, 'Project company');
+    const contactId = await createContact(admin, {
+      companyId,
+      firstName: 'Project',
+      lastName: 'Contact',
+    });
     const opportunityId = await createdId(admin, '/crmOpportunities/create', {
       title: 'Winning deal',
       companyId,
+      contactId,
       amountCents: 100000,
     });
     const versionOf = async (id: string): Promise<number> => {
@@ -513,6 +519,31 @@ test(
       companyId,
       status: 'planned',
     });
+
+    // The list carries the contact names a project row needs for its client,
+    // so a project linked only to a contact shows that person, not a dash.
+    const projectList = await admin.fetch('/crmProjects/list', get());
+    expect(projectList.status).toBe(200);
+    const projectListBody = (await projectList.json()) as {
+      data: {
+        projects: Array<Record<string, unknown>>;
+        contacts: Array<Record<string, unknown>>;
+      };
+    };
+    expect(projectListBody.data.projects).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: project.id, contactId }),
+      ]),
+    );
+    expect(projectListBody.data.contacts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: contactId,
+          firstName: 'Project',
+          lastName: 'Contact',
+        }),
+      ]),
+    );
 
     // A lost or still active opportunity never produces a project.
     const activeId = await createdId(admin, '/crmOpportunities/create', {

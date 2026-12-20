@@ -89,6 +89,7 @@ const projectList = {
     { id: 'opportunity-2', title: 'Warehouse deal' },
   ],
   companies: [{ id: 'company-1', name: 'Acme Sp. z o.o.' }],
+  contacts: [{ id: 'contact-1', firstName: 'Ada', lastName: 'Nowak' }],
 };
 
 let listFailure: number | undefined;
@@ -196,7 +197,9 @@ function renderDetail(): Promise<void> {
   );
 }
 
-function renderPreview(): Promise<void> {
+function renderPreview(
+  route = '/crm/projects/project-1/drawer',
+): Promise<void> {
   return renderPage(
     <Routes>
       <Route
@@ -206,7 +209,7 @@ function renderPreview(): Promise<void> {
         <Route path=':id/drawer' element={<CrmProjectPreview />} />
       </Route>
     </Routes>,
-    '/crm/projects/project-1/drawer',
+    route,
   );
 }
 
@@ -239,6 +242,16 @@ describe('delivery projects workspace', () => {
       'href',
       '/crm/opportunities/opportunity-1/drawer',
     );
+  });
+
+  it('shows the contact person when a project has no company', async () => {
+    await renderList();
+
+    // project-3 has only a contactId: the list uses the same client fallback
+    // as the preview and the detail page instead of showing a dash.
+    expect(
+      await screen.findByRole('link', { name: 'Ada Nowak' }),
+    ).toHaveAttribute('href', '/crm/customers/contact/contact-1');
   });
 
   it('filters by status and clears the filter again', async () => {
@@ -357,6 +370,14 @@ describe('delivery projects workspace', () => {
     expect(
       await screen.findByRole('heading', { name: 'Office buildout' }),
     ).toBeVisible();
+  });
+
+  it('keeps the list filters when the preview opens the full page', async () => {
+    await renderPreview('/crm/projects/project-1/drawer?q=Acme&status=planned');
+
+    expect(
+      await screen.findByRole('link', { name: 'Open full page' }),
+    ).toHaveAttribute('href', '/crm/projects/project-1?q=Acme&status=planned');
   });
 
   it('adds the only form action, a delivery task, from the project preview', async () => {
