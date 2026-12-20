@@ -1,4 +1,8 @@
-import { ApiClientError, useApiClient } from '@nocobase/app-client';
+import {
+  ApiClientError,
+  useApiClient,
+  usePageBreadcrumb,
+} from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useTranslation } from '@nocobase/i18n/client';
 import {
@@ -25,6 +29,7 @@ import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
 import { StatusBadge } from '#components/status-badge';
+import { useAncestorSearch } from '../../routing/route-context.js';
 import { AttachmentDialog, NoteDialog } from './customer-forms.js';
 import {
   AddContactDialog,
@@ -515,6 +520,23 @@ export default function CrmCustomer360Page(): ReactElement {
       })),
     [customerId, customerType, data, t],
   );
+
+  // The profile is a detail reached from the company or contact list, outside that list's route
+  // tree; it declares the whole trail so the phone's back arrow returns to the list it came from.
+  const customerListPath =
+    customerType === 'contact' ? '/crm/contacts' : '/crm/companies';
+  const customerListSearch = useAncestorSearch(customerListPath, []);
+  usePageBreadcrumb([
+    {
+      label: t(
+        customerType === 'contact'
+          ? 'navigation.crmContacts'
+          : 'navigation.crmCompanies',
+      ),
+      to: { pathname: customerListPath, search: customerListSearch },
+    },
+    { label: data?.customer.label || t('crm.customers.untitled') },
+  ]);
 
   if (loading && !data) {
     return (

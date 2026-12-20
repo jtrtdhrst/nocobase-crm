@@ -148,6 +148,40 @@ describe('parent navigation', () => {
     ).toHaveAttribute('href', '/orders');
   });
 
+  it('links a declared detail parent back to the list with only its public filters', () => {
+    // The detail pages outside their list's route tree declare the trail themselves and take
+    // the list's public keys from the URL (useAncestorSearch) after a direct entry or reload.
+    function FilteredRecord() {
+      const search = useAncestorSearch('/orders', ['q', 'status']);
+      usePageBreadcrumb([
+        { label: 'Orders', to: { pathname: '/orders', search } },
+        { label: 'Record 42' },
+      ]);
+      return null;
+    }
+    render(
+      <TestI18nProvider runtime={runtime}>
+        <MemoryRouter
+          initialEntries={['/records/42?q=alpha&status=open&tab=notes']}
+        >
+          <RouteTreeProvider routes={routes} access={allowed}>
+            <PageBreadcrumbProvider>
+              <Breadcrumbs />
+              <FilteredRecord />
+            </PageBreadcrumbProvider>
+          </RouteTreeProvider>
+        </MemoryRouter>
+      </TestI18nProvider>,
+    );
+    expect(screen.getByRole('link', { name: 'Orders' })).toHaveAttribute(
+      'href',
+      '/orders?q=alpha&status=open',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Back to Orders' }),
+    ).toHaveAttribute('href', '/orders?q=alpha&status=open');
+  });
+
   it('uses the same source and state for the desktop breadcrumb and mobile parent link', () => {
     renderTrail();
     const desktop = screen.getByRole('link', { name: 'Completed' });
