@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
+import path from 'node:path';
 
 const applicationUrl = process.env.APP_URL;
 test.skip(!applicationUrl, 'Set APP_URL to an isolated running application.');
@@ -7,13 +8,33 @@ test.skip(!applicationUrl, 'Set APP_URL to an isolated running application.');
 const appRoot = applicationUrl
   ? `${applicationUrl.replace(/\/$/, '')}/`
   : 'http://localhost/';
-const adminUsername = process.env.APP_USERNAME ?? 'nocobase';
-const adminPassword = process.env.APP_PASSWORD ?? 'admin123';
+const adminCredentials =
+  process.env.E2E_USERNAME && process.env.E2E_PASSWORD
+    ? {
+        username: process.env.E2E_USERNAME,
+        password: process.env.E2E_PASSWORD,
+      }
+    : {
+        username: process.env.APP_USERNAME ?? 'nocobase',
+        password: process.env.APP_PASSWORD ?? 'admin123',
+      };
+const evidenceDirectory = process.env.CRM_UI_EVIDENCE;
+
+/** Keeps a screenshot of the state a check just accepted, when an evidence directory is configured. */
+async function capture(page: Page, name: string): Promise<void> {
+  if (!evidenceDirectory) return;
+  await page.screenshot({
+    path: path.join(evidenceDirectory, `${name}.png`),
+    fullPage: true,
+  });
+}
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(new URL('login', appRoot).toString());
-  await page.getByRole('textbox').first().fill(adminUsername);
-  await page.getByRole('textbox', { name: 'Password' }).fill(adminPassword);
+  await page.getByRole('textbox').first().fill(adminCredentials.username);
+  await page
+    .getByRole('textbox', { name: 'Password' })
+    .fill(adminCredentials.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
 }
@@ -30,6 +51,7 @@ test('appearance switches colour mode and preset, and is restored before the app
   ).toBeVisible();
   const preview = page.locator('.theme-preview');
   await expect(preview).toHaveAttribute('data-theme', 'compact');
+  await capture(page, 'appearance-1440-light');
 
   const mode = page.getByRole('group', { name: 'Color mode' });
   const preset = page.getByRole('group', { name: 'Theme' });
@@ -37,10 +59,20 @@ test('appearance switches colour mode and preset, and is restored before the app
   await mode.getByRole('radio', { name: 'Dark' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await expect(mode.getByRole('radio', { name: 'Dark' })).toBeChecked();
+  await capture(page, 'appearance-1440-dark');
 
   await preset.getByRole('radio', { name: 'Spacious' }).click();
   await expect(preview).toHaveAttribute('data-theme', 'default');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'default');
+
+  // The same choices stay usable on a phone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, 'appearance-390-dark');
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+  ).toBe(true);
 
   // Keyboard: arrows move between the colour modes like a native radio group.
   await page.emulateMedia({ colorScheme: 'light' });
@@ -48,6 +80,7 @@ test('appearance switches colour mode and preset, and is restored before the app
   await page.keyboard.press('ArrowRight');
   await expect(mode.getByRole('radio', { name: 'System' })).toBeChecked();
   await expect(page.locator('html')).toHaveClass(/light/);
+  await capture(page, 'appearance-390-light');
 
   // Reload keeps both choices.
   await page.reload();
@@ -95,6 +128,7 @@ test('System settings keeps one menu on desktop and on a phone', async ({
     'Database',
   ])
     await expect(navigation.getByRole('link', { name: entry })).toBeVisible();
+  await capture(page, 'settings-1440');
 
   // The business menu is replaced, not repeated under the settings menu.
   await expect(navigation.getByRole('link', { name: 'Leads' })).toHaveCount(0);
@@ -102,10 +136,13 @@ test('System settings keeps one menu on desktop and on a phone', async ({
   await navigation.getByRole('link', { name: 'Workflow management' }).click();
   await expect(page).toHaveURL(/\/settings\/workflows\/definitions$/);
   await expect(
-    page.getByRole('heading', { name: 'Workflow management' }),
+    page.getByRole('heading', { level: 1, name: 'Workflow management' }),
   ).toBeVisible();
+  // One tab bar: the module's own, not a second one from the page.
+  await expect(page.getByRole('tab', { name: 'Definitions' })).toBeVisible();
   await page.getByRole('tab', { name: 'Executions' }).click();
   await expect(page).toHaveURL(/\/settings\/workflows\/executions$/);
+  await capture(page, 'settings-workflows-1440');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Open navigation' }).click();
@@ -113,12 +150,14 @@ test('System settings keeps one menu on desktop and on a phone', async ({
   await expect(
     sheet.getByRole('navigation', { name: 'Settings navigation' }),
   ).toBeVisible();
+  await capture(page, 'settings-390-menu');
   await sheet.getByRole('link', { name: 'Database' }).click();
   await expect(page).toHaveURL(/\/settings\/database-explorer$/);
   await expect(
-    page.getByRole('heading', { name: 'Database', exact: true }),
+    page.getByRole('heading', { level: 1, name: 'Database', exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await capture(page, 'settings-database-390');
 });
 
 test('the Mail lead intake is readable on a phone', async ({ page }) => {
@@ -136,4 +175,5 @@ test('the Mail lead intake is readable on a phone', async ({ page }) => {
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     ),
   ).toBe(true);
+  await capture(page, 'leads-390-mail-intake');
 });
