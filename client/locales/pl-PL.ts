@@ -34,6 +34,7 @@ const plPL = {
   crm: {
     ...enUS.crm,
     requestFailedTitle: 'Nie udało się wykonać żądania',
+    failed: 'Nie udało się wykonać żądania. Spróbuj ponownie.',
     companies: {
       ...enUS.crm.companies,
       title: 'Firmy',

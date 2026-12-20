@@ -76,6 +76,50 @@ test('the shared form dialog validates, traps focus and returns it', async ({
   await expect(trigger).toBeFocused();
 });
 
+test('a server error in the dialog stays visible while a field is edited', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  await page.goto(new URL('crm/contacts', appRoot).toString());
+  await expect(page.getByRole('heading', { name: 'Contacts' })).toBeVisible();
+
+  const createPath = '**/api/crmContacts/create';
+  await page.route(createPath, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        errors: [{ message: 'The server rejected the contact.' }],
+      }),
+    }),
+  );
+
+  await page.getByRole('button', { name: 'New contact' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New contact' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'First name' }).fill('Ada');
+  await dialog.getByRole('textbox', { name: 'Last name' }).fill('Lovelace');
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+
+  // The failed request keeps the dialog open and shows its message.
+  const alert = dialog.getByRole('alert');
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText('The request failed');
+  await expect(alert).toContainText('The request failed. Please try again.');
+  await expect(dialog).toBeVisible();
+
+  // Editing a field does not hide the request error.
+  await dialog.getByRole('textbox', { name: 'First name' }).fill('Ada Maria');
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText('The request failed. Please try again.');
+
+  // The next attempt starts clean: the real request succeeds and closes it.
+  await page.unroute(createPath);
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(dialog).toBeHidden();
+});
+
 test.describe('a coarse pointer', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 

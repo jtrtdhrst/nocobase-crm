@@ -436,14 +436,18 @@ export function CrmFormDialog({
   const { t } = useTranslation();
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const busy = Boolean(pending || submitting);
+  // The host's message wins; a failed submit it did not report is kept here so
+  // the dialog never hides the failure.
+  const shownError = error ?? submitError;
 
   // A request error is announced by its alert; move focus there so a keyboard
   // user hears it instead of staying on the submit button.
   useEffect(() => {
-    if (error) errorRef.current?.focus();
-  }, [error]);
+    if (shownError) errorRef.current?.focus();
+  }, [shownError]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -468,11 +472,14 @@ export function CrmFormDialog({
       return;
     }
     setSubmitting(true);
+    setSubmitError(null);
     void (async () => {
       try {
         await onSubmit();
       } catch {
-        // The host owns the failure: it keeps the message and passes it as `error`.
+        // Never swallow a failed submit: a host that keeps its own message
+        // passes it as `error`, and every other host still gets one here.
+        setSubmitError(t('crm.failed'));
       } finally {
         setSubmitting(false);
       }
@@ -483,7 +490,10 @@ export function CrmFormDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) setValidationAttempted(false);
+        if (!next) {
+          setValidationAttempted(false);
+          setSubmitError(null);
+        }
         onOpenChange(next);
       }}
     >
@@ -496,7 +506,7 @@ export function CrmFormDialog({
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
-          {error ? (
+          {shownError ? (
             <Alert
               ref={errorRef}
               tabIndex={-1}
@@ -509,7 +519,7 @@ export function CrmFormDialog({
                   defaultValue: 'The request failed',
                 })}
               </AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>{shownError}</AlertDescription>
             </Alert>
           ) : null}
           <CrmFormValidationContext.Provider value={validationAttempted}>

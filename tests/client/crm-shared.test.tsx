@@ -151,6 +151,54 @@ describe('CRM shared form fields', () => {
     expect(screen.getByText('The server rejected this contact.')).toBeVisible();
   });
 
+  it('keeps a failed submit visible when the host passes no error', async () => {
+    function Harness() {
+      const [name, setName] = useState('Ada');
+      const [calls, setCalls] = useState(0);
+      return (
+        <CrmFormDialog
+          open
+          onOpenChange={() => undefined}
+          title='Edit contact'
+          onSubmit={() => {
+            setCalls((count) => count + 1);
+            return calls === 0
+              ? Promise.reject(new Error('Server rejected it.'))
+              : Promise.resolve();
+          }}
+        >
+          <CrmTextField
+            label='Name'
+            name='failed-contact-name'
+            value={name}
+            onChange={setName}
+          />
+        </CrmFormDialog>
+      );
+    }
+    const user = userEvent.setup();
+    await renderWithApp(<Harness />, options);
+
+    await user.click(screen.getByRole('button', { name: enUS.crm.create }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveAttribute('data-slot', 'crm-form-error');
+    expect(within(alert).getByText(enUS.crm.failed)).toBeVisible();
+    expect(alert).toHaveFocus();
+
+    // Editing the field must not hide the request error.
+    await user.type(screen.getByLabelText('Name'), ' Lovelace');
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.getByText(enUS.crm.failed)).toBeVisible();
+
+    // A new attempt starts clean: the retried request succeeds and the old
+    // error is gone.
+    await user.click(screen.getByRole('button', { name: enUS.crm.create }));
+    await waitFor(() =>
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument(),
+    );
+  });
+
   it('shows a field error under its field with the invalid state', async () => {
     await renderWithApp(
       <CrmTextField
