@@ -5,6 +5,9 @@ import { randomUUID } from 'node:crypto';
 const applicationUrl = process.env.APP_URL;
 test.skip(!applicationUrl, 'Set APP_URL to an isolated running application.');
 
+// The phone layout is also checked by touch, not only by a narrow window.
+test.use({ hasTouch: true });
+
 const appRoot = applicationUrl
   ? `${applicationUrl.replace(/\/$/, '')}/`
   : 'http://localhost/';
@@ -214,7 +217,10 @@ test('Customer 360: people and their emails, every section, and the project sequ
       body.data.version ?? body.data.record?.lifecycleVersion ?? version + 1;
   }
   await page.reload();
-  const projectLink = page.getByRole('link', { name: opportunityTitle });
+  const projectCard = page
+    .locator('[data-slot="card"]')
+    .filter({ hasText: 'Delivery projects' });
+  const projectLink = projectCard.getByRole('link', { name: opportunityTitle });
   await expect(projectLink).toBeVisible();
   await expect(projectLink).toHaveAttribute('href', /\/crm\/projects\//u);
   await expect(
@@ -235,6 +241,8 @@ test('Customer 360: 1440 and 390, light and dark, keyboard, note and record draw
   // Both viewports in both themes, each without sideways scrolling.
   for (const theme of ['dark', 'light'] as const) {
     await setTheme(page, theme);
+    // The reload re-reads the profile; screenshot the rendered page, not a blank one.
+    await expect(page.getByRole('link', { name: /Anna Nowak/u })).toBeVisible();
     for (const viewport of [
       { width: 1440, height: 1000 },
       { width: 390, height: 844 },
@@ -249,6 +257,13 @@ test('Customer 360: 1440 and 390, light and dark, keyboard, note and record draw
       });
     }
   }
+
+  // On the phone layout the actions answer a touch, not only a mouse.
+  await page.getByRole('button', { name: 'Add note' }).tap();
+  const touchDialog = page.getByRole('dialog', { name: 'Add note' });
+  await expect(touchDialog).toBeVisible();
+  await touchDialog.getByRole('button', { name: 'Cancel' }).tap();
+  await expect(touchDialog).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   // The page works from the keyboard: reach the note action, open it, and
@@ -274,7 +289,7 @@ test('Customer 360: 1440 and 390, light and dark, keyboard, note and record draw
   await noteLink.click();
   await expect(page).toHaveURL(/\/record\/note\//u);
   const drawer = page.getByRole('dialog');
-  await expect(drawer.getByText(noteTitle)).toBeVisible();
+  await expect(drawer.getByText(noteTitle).first()).toBeVisible();
   await drawer.getByRole('button', { name: 'Delete', exact: true }).click();
   await page
     .getByRole('alertdialog')

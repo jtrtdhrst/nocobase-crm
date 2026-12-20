@@ -25,6 +25,7 @@ import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
 import { StatusBadge } from '#components/status-badge';
+import { useDataChange } from '#hooks/use-data-changes';
 import { useListData } from '#hooks/use-list-data';
 import { AttachmentDialog, NoteDialog } from './customer-forms.js';
 import {
@@ -482,6 +483,12 @@ export default function CrmCustomer360Page(): ReactElement {
   const reload = useCallback(async () => {
     await load();
   }, [load]);
+
+  // A note, matter or attachment written or deleted in the record drawer
+  // changes what this profile shows; read it again without a page reload.
+  useDataChange(['crmNotes', 'crmMatters', 'crmAttachments'], () => {
+    void load();
+  });
 
   const timeline = useMemo(() => {
     const entries = data?.timeline ?? [];

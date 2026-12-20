@@ -19,8 +19,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '#components/ui/alert-dialog';
-import { Button } from '#components/ui/button';
 import { Loading } from '#components/loading';
+import { Button } from '#components/ui/button';
+import { announceDataChange } from '#hooks/use-data-changes';
 import { RouteDrawer } from '#components/route-drawer';
 import { StatusBadge } from '#components/status-badge';
 import {
@@ -206,6 +207,17 @@ export default function CrmCustomerRecordPage(): ReactElement {
         await deleteCustomerAttachment(api, customerType, customerId, recordId);
       }
       setConfirming(false);
+      // The profile stays mounted behind the drawer; tell it the record is gone
+      // so it reads again instead of showing a deleted note or file.
+      announceDataChange({
+        scopes: [
+          recordKind === 'note'
+            ? 'crmNotes'
+            : recordKind === 'attachment'
+              ? 'crmAttachments'
+              : 'crmMatters',
+        ],
+      });
       void navigate('..');
     } catch (cause) {
       setDeleteError(
