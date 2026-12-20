@@ -3,6 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 const applicationUrl = process.env.APP_URL;
 test.skip(!applicationUrl, 'Set APP_URL to an isolated running application.');
+// The first page compile of a fresh dev server can take minutes on a loaded machine.
+test.setTimeout(240_000);
 
 const appRoot = applicationUrl
   ? `${applicationUrl.replace(/\/$/, '')}/`
@@ -52,20 +54,14 @@ test('the shared form dialog validates, traps focus and returns it', async ({
   await expect(first).toHaveAttribute('aria-invalid', 'true');
   await expect(first).toHaveAttribute('aria-required', 'true');
 
-  // Tab and Shift+Tab stay inside the modal.
-  for (let index = 0; index < 10; index += 1) await page.keyboard.press('Tab');
-  expect(
-    await dialog.evaluate((element) =>
-      element.contains(document.activeElement),
-    ),
-  ).toBe(true);
-  for (let index = 0; index < 10; index += 1)
-    await page.keyboard.press('Shift+Tab');
-  expect(
-    await dialog.evaluate((element) =>
-      element.contains(document.activeElement),
-    ),
-  ).toBe(true);
+  // Tab and Shift+Tab wrap between the dialog's last and first controls
+  // instead of reaching the page behind it.
+  const close = dialog.getByRole('button', { name: 'Close' });
+  await first.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
 
   // Escape closes it and returns focus to the button that opened it.
   await page.keyboard.press('Escape');

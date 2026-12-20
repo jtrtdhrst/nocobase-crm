@@ -286,5 +286,6 @@ semantics; do not replace them with clickable divs.
 - Some shared CRM helpers (`CrmFormDialog`, `CrmRowActionButtons`,
   `CrmDetailDialog` in `client/pages/crm/shared.tsx`) predate the current
   primitives and should be migrated page by page.
-- The compact preset shrinks touch targets on phones; a floor on control sizes
-  is worth considering.
+- The compact preset shrinks control sizes below a finger's target; the
+  32px floor in `client/styles.css` now covers a coarse pointer, and a page
+  that draws its own control outside those slots still needs checking.
