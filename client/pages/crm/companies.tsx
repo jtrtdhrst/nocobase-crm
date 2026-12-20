@@ -327,6 +327,7 @@ export default function CrmCompaniesPage(): ReactElement {
         }}
         title={t('crm.companies.new')}
         onSubmit={submit}
+        error={createError}
       >
         <CrmTextField
           label={t('crm.companies.nip')}
@@ -343,11 +344,6 @@ export default function CrmCompaniesPage(): ReactElement {
           }}
         />
         <LookupStatus status={createLookup.status} />
-        {createError ? (
-          <p className='text-sm text-destructive' role='alert'>
-            {createError}
-          </p>
-        ) : null}
         <CrmTextField
           label={t('crm.companies.name')}
           name='name'
@@ -599,6 +595,7 @@ export default function CrmCompaniesPage(): ReactElement {
         title={t('crm.edit')}
         submitLabel={t('crm.save')}
         onSubmit={submitEdit}
+        error={editError}
       >
         <CrmTextField
           label={t('crm.companies.nip')}
@@ -615,11 +612,6 @@ export default function CrmCompaniesPage(): ReactElement {
           }}
         />
         <LookupStatus status={editLookup.status} />
-        {editError ? (
-          <p className='text-sm text-destructive' role='alert'>
-            {editError}
-          </p>
-        ) : null}
         <CrmTextField
           label={t('crm.companies.name')}
           name='edit-name'

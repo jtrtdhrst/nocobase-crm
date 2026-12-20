@@ -98,6 +98,12 @@ const enUS = {
       },
     },
   },
+  listFeedback: {
+    ...systemEnUS.listFeedback,
+    failedDescription: 'Check your connection and try again.',
+    forbiddenDescription: 'Your role cannot view this list.',
+    unauthenticatedDescription: 'Sign in again to continue.',
+  },
   'status.saving': 'Saving…',
   workflowManagement: {
     searchDefinitions: 'Search workflows',
@@ -124,6 +130,7 @@ const enUS = {
     save: 'Save',
     dismiss: 'Dismiss',
     failed: 'The request failed. Please try again.',
+    actionFailedTitle: 'Could not complete the action',
     forbidden: 'You do not have permission for this action.',
     validation: {
       required: 'This field is required.',

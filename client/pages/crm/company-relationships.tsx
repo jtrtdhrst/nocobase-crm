@@ -175,12 +175,8 @@ export function AddContactDialog({
       }}
       title={t('crm.companies.addContact')}
       onSubmit={submit}
+      error={error}
     >
-      {error ? (
-        <p className='text-sm text-destructive' role='alert'>
-          {error}
-        </p>
-      ) : null}
       <CrmTextField
         label={t('crm.contacts.firstName')}
         name='contact-firstName'

@@ -1,5 +1,5 @@
 import { useTranslation } from '@nocobase/i18n/client';
-import { Eye, Pencil } from 'lucide-react';
+import { CircleAlert, Eye, Pencil } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -8,6 +8,8 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { cn } from 'cn';
+import { Alert, AlertDescription, AlertTitle } from '#components/ui/alert';
 import { Button } from '#components/ui/button';
 import {
   Dialog,
@@ -16,8 +18,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '#components/ui/dialog';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '#components/ui/field';
 import { Input } from '#components/ui/input';
-import { Label } from '#components/ui/label';
+import { PendingButton } from '#components/pending-button';
 import { Textarea } from '#components/ui/textarea';
 import {
   Select,
@@ -28,6 +37,27 @@ import {
 } from '#components/ui/select';
 
 const CrmFormValidationContext = createContext(false);
+
+/** The `*` after a required field's label; the control carries `aria-required`. */
+function RequiredMark(): ReactElement {
+  return (
+    <span aria-hidden='true' className='text-destructive'>
+      *
+    </span>
+  );
+}
+
+/** The ids a control's `aria-describedby` points at: its hint and its error. */
+function describedBy(
+  name: string,
+  { hint, error }: { hint?: string; error?: string | null },
+): string | undefined {
+  const ids = [
+    hint ? `${name}-hint` : undefined,
+    error ? `${name}-error` : undefined,
+  ].filter(Boolean);
+  return ids.length ? ids.join(' ') : undefined;
+}
 
 export interface CrmTextFieldProps {
   readonly label: string;
@@ -58,41 +88,25 @@ export function CrmTextField({
   );
   const invalid = missingRequired || Boolean(error);
   return (
-    <div className='space-y-2'>
-      <Label htmlFor={name}>
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={name}>
         {label}
-        {required ? (
-          <span aria-hidden='true' className='text-destructive'>
-            *
-          </span>
-        ) : null}
-      </Label>
+        {required ? <RequiredMark /> : null}
+      </FieldLabel>
       <Input
         id={name}
         name={name}
         type={type}
         aria-required={required || undefined}
         aria-invalid={invalid || undefined}
-        aria-describedby={error ? `${name}-error` : undefined}
+        aria-describedby={describedBy(name, { error })}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onBlur={onBlur}
       />
-      {missingRequired ? (
-        <p className='text-sm text-destructive' role='alert'>
-          {t('crm.required')}
-        </p>
-      ) : null}
-      {error ? (
-        <p
-          id={`${name}-error`}
-          className='text-sm text-destructive'
-          role='alert'
-        >
-          {error}
-        </p>
-      ) : null}
-    </div>
+      {missingRequired ? <FieldError>{t('crm.required')}</FieldError> : null}
+      {error ? <FieldError id={`${name}-error`}>{error}</FieldError> : null}
+    </Field>
   );
 }
 
@@ -103,6 +117,8 @@ export interface CrmTextAreaFieldProps {
   readonly onChange: (value: string) => void;
   readonly hint?: string;
   readonly rows?: number;
+  readonly required?: boolean;
+  readonly error?: string | null;
 }
 
 export function CrmTextAreaField({
@@ -112,24 +128,37 @@ export function CrmTextAreaField({
   onChange,
   hint,
   rows = 3,
+  required,
+  error,
 }: CrmTextAreaFieldProps): ReactElement {
+  const { t } = useTranslation();
+  const validationAttempted = useContext(CrmFormValidationContext);
+  const missingRequired = Boolean(
+    required && validationAttempted && !value.trim(),
+  );
+  const invalid = missingRequired || Boolean(error);
   return (
-    <div className='space-y-2'>
-      <Label htmlFor={name}>{label}</Label>
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={name}>
+        {label}
+        {required ? <RequiredMark /> : null}
+      </FieldLabel>
       <Textarea
         id={name}
         name={name}
         rows={rows}
-        aria-describedby={hint ? `${name}-hint` : undefined}
+        aria-required={required || undefined}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy(name, { hint, error })}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
       {hint ? (
-        <p id={`${name}-hint`} className='text-xs text-muted-foreground'>
-          {hint}
-        </p>
+        <FieldDescription id={`${name}-hint`}>{hint}</FieldDescription>
       ) : null}
-    </div>
+      {missingRequired ? <FieldError>{t('crm.required')}</FieldError> : null}
+      {error ? <FieldError id={`${name}-error`}>{error}</FieldError> : null}
+    </Field>
   );
 }
 
@@ -145,6 +174,7 @@ export interface CrmSelectFieldProps {
   readonly onChange: (value: string) => void;
   readonly options: readonly CrmOption[];
   readonly required?: boolean;
+  readonly error?: string | null;
 }
 
 export function CrmSelectField({
@@ -154,20 +184,18 @@ export function CrmSelectField({
   onChange,
   options,
   required,
+  error,
 }: CrmSelectFieldProps): ReactElement {
   const { t } = useTranslation();
   const validationAttempted = useContext(CrmFormValidationContext);
   const missingRequired = Boolean(required && validationAttempted && !value);
+  const invalid = missingRequired || Boolean(error);
   return (
-    <div className='space-y-2'>
-      <Label htmlFor={name}>
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={name}>
         {label}
-        {required ? (
-          <span aria-hidden='true' className='text-destructive'>
-            *
-          </span>
-        ) : null}
-      </Label>
+        {required ? <RequiredMark /> : null}
+      </FieldLabel>
       <Select
         value={value}
         onValueChange={(next) => onChange(typeof next === 'string' ? next : '')}
@@ -175,7 +203,8 @@ export function CrmSelectField({
         <SelectTrigger
           id={name}
           aria-required={required || undefined}
-          aria-invalid={missingRequired || undefined}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy(name, { error })}
           data-required-value={required ? value : undefined}
         >
           <SelectValue>
@@ -192,12 +221,9 @@ export function CrmSelectField({
           ))}
         </SelectContent>
       </Select>
-      {missingRequired ? (
-        <p className='text-sm text-destructive' role='alert'>
-          {t('crm.required')}
-        </p>
-      ) : null}
-    </div>
+      {missingRequired ? <FieldError>{t('crm.required')}</FieldError> : null}
+      {error ? <FieldError id={`${name}-error`}>{error}</FieldError> : null}
+    </Field>
   );
 }
 
@@ -212,10 +238,14 @@ export function CrmRowActionButtons({
 }: CrmRowActionButtonsProps): ReactElement {
   const { t } = useTranslation();
   return (
-    <span className='flex gap-1'>
+    <span
+      role='group'
+      aria-label={t('crm.actions')}
+      className='flex items-center gap-1'
+    >
       <Button
         type='button'
-        size='sm'
+        size='icon-sm'
         variant='ghost'
         onClick={onView}
         aria-label={t('crm.view')}
@@ -225,7 +255,7 @@ export function CrmRowActionButtons({
       </Button>
       <Button
         type='button'
-        size='sm'
+        size='icon-sm'
         variant='ghost'
         onClick={onEdit}
         aria-label={t('crm.edit')}
@@ -266,14 +296,32 @@ export function CrmDetailDialog({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <dl className='grid gap-3'>
-          {fields.map((field) => (
-            <div key={field.label} className='grid grid-cols-[8rem_1fr] gap-2'>
-              <dt className='text-sm text-muted-foreground'>{field.label}</dt>
-              <dd className='text-sm whitespace-pre-line'>
-                {field.value || '—'}
-              </dd>
-            </div>
-          ))}
+          {(() => {
+            // A label may repeat; its occurrence number is then the identity.
+            const occurrences = new Map<string, number>();
+            return fields.map((field) => {
+              const occurrence = (occurrences.get(field.label) ?? 0) + 1;
+              occurrences.set(field.label, occurrence);
+              return (
+                <div
+                  key={`${field.label}-${occurrence}`}
+                  className='grid gap-0.5 sm:grid-cols-[minmax(7rem,10rem)_1fr] sm:items-baseline sm:gap-3'
+                >
+                  <dt className='text-sm text-muted-foreground'>
+                    {field.label}
+                  </dt>
+                  <dd
+                    className={cn(
+                      'text-sm break-words whitespace-pre-line',
+                      !field.value && 'text-muted-foreground',
+                    )}
+                  >
+                    {field.value || '—'}
+                  </dd>
+                </div>
+              );
+            });
+          })()}
         </dl>
         {children}
         <DialogFooter>
@@ -282,7 +330,7 @@ export function CrmDetailDialog({
             variant='outline'
             onClick={() => onOpenChange(false)}
           >
-            {t('crm.cancel')}
+            {t('actions.close', { defaultValue: 'Close' })}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -297,6 +345,10 @@ export interface CrmFormDialogProps {
   readonly submitLabel?: string;
   readonly children: ReactNode;
   readonly onSubmit: () => void | Promise<void>;
+  /** The request is running: the submit action says so and cannot run twice. */
+  readonly submitting?: boolean;
+  /** Trusted application copy for a failed request, shown above the fields. */
+  readonly error?: ReactNode;
 }
 
 export function CrmFormDialog({
@@ -306,6 +358,8 @@ export function CrmFormDialog({
   submitLabel,
   children,
   onSubmit,
+  submitting = false,
+  error,
 }: CrmFormDialogProps): ReactElement {
   const { t } = useTranslation();
   const [validationAttempted, setValidationAttempted] = useState(false);
@@ -313,16 +367,28 @@ export function CrmFormDialog({
     event.preventDefault();
     setValidationAttempted(true);
     const form = event.currentTarget;
-    const invalid = Array.from(
+    const requiredFields = Array.from(
       form.querySelectorAll<HTMLElement>('[aria-required="true"]'),
-    ).some((field) => {
+    ).filter(
+      (field) =>
+        !field.matches(
+          ':disabled, [aria-disabled="true"], [hidden], [aria-hidden="true"]',
+        ),
+    );
+    const isMissing = (field: HTMLElement): boolean => {
       const value =
-        field instanceof HTMLInputElement
+        field instanceof HTMLInputElement ||
+        field instanceof HTMLTextAreaElement ||
+        field instanceof HTMLSelectElement
           ? field.value
           : field.dataset.requiredValue;
       return !value?.trim();
-    });
-    if (invalid) return;
+    };
+    const firstMissing = requiredFields.find(isMissing);
+    if (firstMissing) {
+      firstMissing.focus();
+      return;
+    }
     void onSubmit();
   };
   return (
@@ -334,12 +400,23 @@ export function CrmFormDialog({
       }}
     >
       <DialogContent>
-        <form onSubmit={submit} className='space-y-4'>
+        <form onSubmit={submit} className='space-y-4' noValidate>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
+          {error ? (
+            <Alert variant='destructive'>
+              <CircleAlert aria-hidden='true' />
+              <AlertTitle>
+                {t('crm.actionFailedTitle', {
+                  defaultValue: 'Could not complete the action',
+                })}
+              </AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
           <CrmFormValidationContext.Provider value={validationAttempted}>
-            <div className='grid gap-4'>{children}</div>
+            <FieldGroup>{children}</FieldGroup>
           </CrmFormValidationContext.Provider>
           <DialogFooter>
             <Button
@@ -349,7 +426,9 @@ export function CrmFormDialog({
             >
               {t('crm.cancel')}
             </Button>
-            <Button type='submit'>{submitLabel ?? t('crm.create')}</Button>
+            <PendingButton type='submit' busy={submitting}>
+              {submitLabel ?? t('crm.create')}
+            </PendingButton>
           </DialogFooter>
         </form>
       </DialogContent>

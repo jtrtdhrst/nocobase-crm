@@ -87,6 +87,12 @@ const zhCN: AppResource = {
       },
     },
   },
+  listFeedback: {
+    ...systemZhCN.listFeedback,
+    failedDescription: '请检查网络连接后重试。',
+    forbiddenDescription: '你的角色无权查看此列表。',
+    unauthenticatedDescription: '请重新登录以继续。',
+  },
   'status.saving': '正在保存…',
   workflowManagement: {
     searchDefinitions: '搜索流程',
@@ -113,6 +119,7 @@ const zhCN: AppResource = {
     save: '保存',
     dismiss: '关闭',
     failed: '请求失败，请重试。',
+    actionFailedTitle: '操作未能完成',
     forbidden: '您没有执行此操作的权限。',
     validation: {
       required: '此字段为必填项。',

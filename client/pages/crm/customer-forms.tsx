@@ -75,7 +75,9 @@ export function NoteDialog({
   const [address, setAddress] = useState('');
   const [contactId, setContactId] = useState('');
   const [matterId, setMatterId] = useState('');
+  // Field validation stays next to the fields; a failed request goes to the dialog's alert.
   const [error, setError] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const reset = (): void => {
@@ -89,6 +91,7 @@ export function NoteDialog({
     setContactId('');
     setMatterId('');
     setError(null);
+    setRequestError(null);
   };
 
   const submit = async (): Promise<void> => {
@@ -106,6 +109,7 @@ export function NoteDialog({
     }
     setSaving(true);
     setError(null);
+    setRequestError(null);
     try {
       await createCustomerNote(api, customer.kind, customer.id, {
         kind,
@@ -120,7 +124,7 @@ export function NoteDialog({
       onOpenChange(false);
       await onSaved();
     } catch {
-      setError(t('crm.failed'));
+      setRequestError(t('crm.failed'));
     } finally {
       setSaving(false);
     }
@@ -134,8 +138,9 @@ export function NoteDialog({
         onOpenChange(next);
       }}
       title={t('crm.customers.addNote')}
-      submitLabel={saving ? t('crm.customers.saving') : t('crm.create')}
       onSubmit={submit}
+      submitting={saving}
+      error={requestError}
     >
       <CrmSelectField
         label={t('crm.customers.form.kind')}
