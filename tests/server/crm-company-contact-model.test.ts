@@ -143,6 +143,30 @@ test(
       }),
     ]);
 
+    // Moving the person to another company never rewrites their own email.
+    const otherCompanyId = await createCompany(admin, 'Other company');
+    const moved = await admin.fetch(
+      '/crmContacts/updateOne',
+      json({
+        filter: { id: contactId },
+        values: { companyId: otherCompanyId },
+      }),
+    );
+    expect(moved.status).toBe(200);
+    const contactRows = (
+      (await (await admin.fetch('/crmContacts/findMany', json({}))).json()) as {
+        data: Array<{
+          id: string;
+          companyId?: string | null;
+          email?: string | null;
+        }>;
+      }
+    ).data;
+    expect(contactRows.find((row) => row.id === contactId)).toMatchObject({
+      companyId: otherCompanyId,
+      email: 'jan.changed@example.test',
+    });
+
     // A private person without a company keeps their own email.
     const privateId = await createContact(admin, {
       firstName: 'Private',

@@ -141,7 +141,14 @@ const contactFields = [
   'title',
   'ownerId',
 ];
-const contactEditFields = ['firstName', 'lastName', 'email', 'phone', 'title'];
+const contactEditFields = [
+  'companyId',
+  'firstName',
+  'lastName',
+  'email',
+  'phone',
+  'title',
+];
 const opportunityFields = [
   'id',
   'companyId',
