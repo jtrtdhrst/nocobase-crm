@@ -326,6 +326,8 @@ test('planner blocks are private per user and need the schedule grant', async ({
   });
   const plainBoard = await plain.fetch(`/planner/board?${range()}`, get());
   expect(plainBoard.status).toBeGreaterThanOrEqual(400);
+  const plainOptions = await plain.fetch('/planner/options', get());
+  expect(plainOptions.status).toBeGreaterThanOrEqual(400);
   const plainPatch = await plain.fetch(
     `/planner/scheduleBlocks/${blockId}`,
     patch({
@@ -398,6 +400,20 @@ test('planner blocks are private per user and need the schedule grant', async ({
     true,
   );
   expect(plannerBoard.blocks).toEqual([]);
+
+  // The create dialog's pickers come from the same schedule grant.
+  const plannerOptions = await planner.fetch('/planner/options', get());
+  expect(plannerOptions.status).toBe(200);
+  const plannerOptionsBody = (await plannerOptions.json()) as {
+    data: {
+      companies: unknown[];
+      opportunities: unknown[];
+      contacts: unknown[];
+    };
+  };
+  expect(Array.isArray(plannerOptionsBody.data.companies)).toBe(true);
+  expect(Array.isArray(plannerOptionsBody.data.opportunities)).toBe(true);
+  expect(Array.isArray(plannerOptionsBody.data.contacts)).toBe(true);
 
   const foreignPatch = await planner.fetch(
     `/planner/scheduleBlocks/${blockId}`,
