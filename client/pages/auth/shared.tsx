@@ -2,7 +2,7 @@ import { useTranslation } from '@nocobase/i18n/client';
 import { Building2, ChartLine, CircleCheck } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 
-import { NocoCrmLogo } from '#components/brand-logo';
+import { LegalAiFirstLogo } from '#components/brand-logo';
 import { BrandWatermark } from '#components/brand-watermark';
 import { AuthSplitLayout } from '#extensions/nocobase-auth-split-layout/auth-split-layout';
 
@@ -29,7 +29,7 @@ export function AuthPage({
       className={['auth-page', className].filter(Boolean).join(' ')}
       description={description}
       name={
-        <NocoCrmLogo
+        <LegalAiFirstLogo
           role='img'
           aria-label={t('app.title')}
           className='h-6 w-auto'
@@ -64,7 +64,7 @@ function BrandPanel(): ReactElement {
       <BrandWatermark className='-top-8 right-0 w-96 text-white opacity-[0.035]' />
       <div className='relative w-full max-w-xl'>
         <div className='flex flex-wrap items-center justify-between gap-4'>
-          <NocoCrmLogo
+          <LegalAiFirstLogo
             aria-hidden='true'
             className='h-7 w-auto text-white'
           />

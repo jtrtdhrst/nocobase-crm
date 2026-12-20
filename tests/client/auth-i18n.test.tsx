@@ -110,7 +110,7 @@ describe('authentication translations', () => {
     expect(screen.getByRole('button', { name: '显示密码' })).toBeVisible();
     expect(screen.getByRole('link', { name: '注册' })).toBeVisible();
     expect(screen.getByText('NocoCRM · B2B 销售客户管理')).toBeVisible();
-    expect(screen.getByRole('img', { name: 'NocoCRM' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Legal AI First' })).toBeVisible();
     await act(() => value.changeLanguage('en-US'));
     expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   });

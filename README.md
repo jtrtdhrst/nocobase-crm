@@ -1,6 +1,8 @@
-# NocoCRM
+# Legal AI First
 
-NocoCRM is a sales CRM built on NocoBase 3.0.0-beta.1. Manage leads, companies, contacts, opportunities and follow-up tasks in one workspace.
+Legal AI First is the product identity for the full platform. CRM is one module in that platform, alongside legal work, deadlines, planning, knowledge and AI-assisted workflows.
+
+This repository contains the NocoBase application source. The current CRM module keeps its stable `/crm` routes and `crm.*` identifiers.
 
 ## Requirements
 
@@ -18,23 +20,6 @@ pnpm dev
 
 `config init` creates a local `config.yml`; it contains runtime secrets and must
 not be committed.
-
-## End-to-end tests
-
-`pnpm test:e2e:app` starts a disposable application (fresh SQLite database, free
-port), runs the Playwright suite in `tests/playwright/`, and stops it again.
-Pass test files to run only them:
-
-```sh
-pnpm test:e2e:app tests/playwright/crm-legal-deadline-risk.test.ts
-```
-
-`pnpm test:e2e` runs Playwright against an application you started yourself;
-set `APP_URL`, for example `APP_URL=http://127.0.0.1:13000/main pnpm test:e2e`.
-
-A machine whose Chromium is not the one Playwright installed can point the
-suite at it with `PLAYWRIGHT_CHROMIUM_EXECUTABLE` and add launch flags with
-`PLAYWRIGHT_CHROMIUM_ARGS`, for example `--disable-gpu`.
 
 ## Build for Studio
 

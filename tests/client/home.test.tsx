@@ -122,10 +122,10 @@ describe('CRM dashboard', () => {
     await renderHome();
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Sales overview' }),
+      screen.getByRole('heading', { level: 1, name: 'CRM overview' }),
     ).toBeVisible();
 
-    const metrics = screen.getByRole('region', { name: 'Sales metrics' });
+    const metrics = screen.getByRole('region', { name: 'CRM metrics' });
     expect(within(metrics).getByText('Open opportunities')).toBeVisible();
     expect(within(metrics).getByText('Leads to review')).toBeVisible();
     expect(within(metrics).getByText('Open tasks')).toBeVisible();

@@ -2,12 +2,7 @@ import { useTranslation } from '@nocobase/i18n/client';
 import type { ReactElement } from 'react';
 import { Link } from 'react-router';
 
-import { NocoCrmLogo } from '#components/brand-logo';
-import {
-  BRAND_MARK_PATH,
-  BRAND_MARK_TRANSLATE,
-  BRAND_MARK_VIEW_BOX,
-} from '#components/brand-mark-geometry';
+import { LegalAiFirstLogo } from '#components/brand-logo';
 
 export interface AppBrandProps {
   readonly compact?: boolean;
@@ -20,23 +15,21 @@ export function AppBrand(inputProps: AppBrandProps): ReactElement {
 
   return (
     <Link
-      aria-label={t('navigation.brandHome', { defaultValue: 'NocoCRM home' })}
+      aria-label={t('navigation.brandHome', { defaultValue: 'Legal AI First home' })}
       className='flex min-w-0 items-center text-foreground'
       to='/'
     >
       {compact ? (
-        <svg
+        <span
           aria-hidden='true'
-          className='h-6 w-auto shrink-0'
-          fill='currentColor'
-          viewBox={BRAND_MARK_VIEW_BOX}
+          className='grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-[10px] font-bold tracking-tight text-primary-foreground'
         >
-          <path transform={BRAND_MARK_TRANSLATE} d={BRAND_MARK_PATH} />
-        </svg>
+          LA
+        </span>
       ) : (
-        <NocoCrmLogo
+        <LegalAiFirstLogo
           aria-hidden='true'
-          className={`${small ? 'h-4 sm:h-5' : 'h-5'} w-auto max-w-full min-w-0`}
+          className={`${small ? 'text-sm sm:text-base' : 'text-base'} max-w-full min-w-0`}
         />
       )}
     </Link>

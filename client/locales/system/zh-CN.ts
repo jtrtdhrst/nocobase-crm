@@ -131,7 +131,7 @@ const systemZhCN: SystemResource = {
   'auth.or': '或使用以下方式继续',
   'auth.continueWith': '使用 {provider} 继续',
   'auth.about': '关于此应用',
-  'auth.platform': 'NocoCRM · B2B 销售客户管理',
+  'auth.platform': 'Legal AI First · 法律工作平台',
   'auth.marketingTitleFirst': '看清每一次销售机会',
   'auth.marketingTitleSecond': '从潜在线索到成功成交',
   'auth.marketingDescription':
@@ -150,7 +150,7 @@ const systemZhCN: SystemResource = {
   'status.reloadPage': '重新加载页面',
   'status.retryFailedDescription':
     '仍然无法加载。可以重新加载整个页面，但本页未保存的修改可能丢失。',
-  'navigation.brandHome': 'NocoCRM 首页',
+  'navigation.brandHome': 'Legal AI First 首页',
   'navigation.brandApps': 'NocoBase 应用',
   'routeOverlay.close': '关闭',
   'routeOverlay.discardTitle': '放弃修改？',
@@ -168,7 +168,7 @@ const systemZhCN: SystemResource = {
   home: {
     dashboardTitle: '销售总览',
     dashboardDescription: '集中查看销售管道、跟进任务和客户关系。',
-    keyMetrics: '销售指标',
+    keyMetrics: 'CRM 指标',
     refresh: '刷新',
     open: '打开',
     openOpportunities: '进行中的商机',
@@ -202,7 +202,7 @@ const systemZhCN: SystemResource = {
     footerNote: '统计仅包含您有权限查看的记录。',
   },
   app: {
-    title: 'NocoCRM',
+    title: 'Legal AI First',
   },
   actions: {
     close: '关闭',
