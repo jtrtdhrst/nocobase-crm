@@ -17,6 +17,7 @@ interface BacklogPanelProps {
   readonly tasks: readonly PlannerTask[];
   readonly search: string;
   readonly priority: string;
+  readonly canSchedule: boolean;
   readonly onSearch: (value: string) => void;
   readonly onPriority: (value: string) => void;
   readonly onOpenTask: (task: PlannerTask) => void;
@@ -29,6 +30,7 @@ export function BacklogPanel({
   tasks,
   search,
   priority,
+  canSchedule,
   onSearch,
   onPriority,
   onOpenTask,
@@ -116,17 +118,19 @@ export function BacklogPanel({
                 ) : null}
               </span>
             </Button>
-            <Button
-              type='button'
-              variant='outline'
-              size='icon-sm'
-              aria-label={t('crm.planner.scheduleTask')}
-              title={t('crm.planner.scheduleTask')}
-              data-testid={`planner-schedule-${task.id}`}
-              onClick={() => onScheduleTask(task)}
-            >
-              <CalendarPlus />
-            </Button>
+            {canSchedule ? (
+              <Button
+                type='button'
+                variant='outline'
+                size='icon-sm'
+                aria-label={t('crm.planner.scheduleTask')}
+                title={t('crm.planner.scheduleTask')}
+                data-testid={`planner-schedule-${task.id}`}
+                onClick={() => onScheduleTask(task)}
+              >
+                <CalendarPlus />
+              </Button>
+            ) : null}
           </li>
         ))}
       </ul>

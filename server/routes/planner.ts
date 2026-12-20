@@ -718,6 +718,17 @@ export default defineApiRoutes(async (app: Application) => {
           message: 'The task could not be found.',
         });
       }
+      // A request that edits and plans at once must satisfy both scopes on
+      // this record. The write uses the schedule policy (a superset of the
+      // edit fields), so the edit record scope is checked explicitly and is
+      // never widened by the schedule grant.
+      if (edit && schedule) {
+        const editable = await connection
+          .repository('crmTasks')
+          .withPolicy(edit.policies.crmTasks)
+          .findOne({ filter: { id } });
+        if (!editable) throw denied(edit.decision);
+      }
       const statusChanged =
         input.status !== undefined && input.status !== existing.status;
       const record = await repository.updateOne({
@@ -865,6 +876,9 @@ export default defineApiRoutes(async (app: Application) => {
           },
         });
       if (!visibleTask) throw blockNotFound();
+      // The same lifecycle policy as create: a finished task keeps its blocks
+      // as history (they can still be removed) but takes no new planned work.
+      assertSchedulable(visibleTask.status);
       if (Number(existing.version) !== input.version) throw versionConflict();
 
       const startAt =

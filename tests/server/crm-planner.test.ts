@@ -88,7 +88,7 @@ async function createTask(
 }
 
 async function board(session: Session): Promise<{
-  tasks: Array<{ id: string }>;
+  tasks: Array<{ id: string; dueAt?: string | null; status?: string }>;
   blocks: Array<Record<string, unknown>>;
 }> {
   const response = await session.fetch(`/planner/board?${range()}`, get());
@@ -148,12 +148,19 @@ test('planner scheduling persists, versions, and removes only the block', async 
 
   const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
 
-  // A backlog task without a slot.
+  // A backlog task without a slot, carrying a deadline and a status that
+  // scheduling must never touch.
   const backlog = await createTask(admin, {
     priority: 'high',
     timeEstimateMinutes: 45,
   });
   expect(backlog.block).toBeNull();
+  const dueAt = '2026-12-21T12:00:00.000Z';
+  const planned = await admin.fetch(
+    `/planner/tasks/${backlog.task.id}`,
+    patch({ dueAt, status: 'in_progress' }),
+  );
+  expect(planned.status).toBe(200);
   const firstBoard = await board(admin);
   expect(firstBoard.tasks.some((task) => task.id === backlog.task.id)).toBe(
     true,
@@ -205,6 +212,13 @@ test('planner scheduling persists, versions, and removes only the block', async 
   expect(block?.startAt).toBe('2026-12-16T11:00:00.000Z');
   expect(block?.endAt).toBe('2026-12-16T11:30:00.000Z');
   expect(block?.version).toBe(3);
+  // DoD 8: scheduling, moving and resizing changed neither the deadline nor
+  // the status of the task.
+  const plannedTask = reloaded.tasks.find(
+    (task) => task.id === backlog.task.id,
+  );
+  expect(plannedTask?.dueAt).toBe(dueAt);
+  expect(plannedTask?.status).toBe('in_progress');
 
   // DoD 9: a stale version is a 409 and changes nothing.
   const stale = await admin.fetch(
@@ -363,6 +377,12 @@ test('planner blocks are private per user and need the schedule grant', async ({
                 },
               },
             },
+            {
+              // Deliberately narrower than the schedule scope: the task in
+              // this test belongs to the admin.
+              action: 'edit',
+              policy: { type: 'composite', scopes: { tasks: 'recordsIOwn' } },
+            },
           ],
         },
       ],
@@ -412,18 +432,25 @@ test('planner blocks are private per user and need the schedule grant', async ({
     (ownBoard.blocks[0] as { id: string }).id,
   );
 
-  // Planning fields are written under the schedule grant, but a status
-  // change is a task edit and stays refused without it.
+  // A planning field alone is the schedule grant.
   const priorityEdit = await planner.fetch(
     `/planner/tasks/${scheduled.task.id}`,
     patch({ priority: 'high' }),
   );
   expect(priorityEdit.status).toBe(200);
+  // The edit grant is scoped to the user's own records, so a mixed request
+  // touching this admin-owned task is refused even though the schedule grant
+  // sees every task; the schedule scope never widens the edit scope.
+  const mixedEdit = await planner.fetch(
+    `/planner/tasks/${scheduled.task.id}`,
+    patch({ priority: 'low', status: 'in_progress' }),
+  );
+  expect(mixedEdit.status).toBe(403);
   const statusEdit = await planner.fetch(
     `/planner/tasks/${scheduled.task.id}`,
     patch({ status: 'done' }),
   );
-  expect(statusEdit.status).toBeGreaterThanOrEqual(400);
+  expect(statusEdit.status).toBe(404);
 });
 
 test('a completed task keeps its blocks as history but takes no new ones', async ({
@@ -459,9 +486,50 @@ test('a completed task keeps its blocks as history but takes no new ones', async
     ((await refused.json()) as { error: { reason: string } }).error.reason,
   ).toBe('CRM_TASK_NOT_SCHEDULABLE');
 
-  // The existing block stays visible as history and can still be removed.
+  // Moving or resizing an existing block is refused the same way.
+  const moved = await admin.fetch(
+    `/planner/scheduleBlocks/${scheduled.block!.id}`,
+    patch({
+      startAt: '2026-12-16T09:00:00.000Z',
+      endAt: '2026-12-16T10:00:00.000Z',
+      version: 1,
+    }),
+  );
+  expect(moved.status).toBe(400);
+  expect(
+    ((await moved.json()) as { error: { reason: string } }).error.reason,
+  ).toBe('CRM_TASK_NOT_SCHEDULABLE');
+
+  // A cancelled task follows the same policy.
+  const cancellable = await createTask(
+    admin,
+    {},
+    {
+      startAt: '2026-12-17T09:00:00.000Z',
+      endAt: '2026-12-17T10:00:00.000Z',
+    },
+  );
+  const cancelled = await admin.fetch(
+    `/planner/tasks/${cancellable.task.id}`,
+    patch({ status: 'cancelled' }),
+  );
+  expect(cancelled.status).toBe(200);
+  const cancelledResize = await admin.fetch(
+    `/planner/scheduleBlocks/${cancellable.block!.id}`,
+    patch({ endAt: '2026-12-17T10:30:00.000Z', version: 1 }),
+  );
+  expect(cancelledResize.status).toBe(400);
+  expect(
+    ((await cancelledResize.json()) as { error: { reason: string } }).error
+      .reason,
+  ).toBe('CRM_TASK_NOT_SCHEDULABLE');
+
+  // The existing blocks stay visible as history and can still be removed.
   const listed = await board(admin);
   expect(listed.blocks.some((row) => row.id === scheduled.block?.id)).toBe(
+    true,
+  );
+  expect(listed.blocks.some((row) => row.id === cancellable.block?.id)).toBe(
     true,
   );
   const removed = await admin.fetch(

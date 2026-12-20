@@ -437,6 +437,7 @@ export default function PlannerPage(): ReactElement {
           tasks={backlog}
           search={search}
           priority={priority}
+          canSchedule={canSchedule}
           onSearch={setSearch}
           onPriority={setPriority}
           onOpenTask={setPreviewTask}
