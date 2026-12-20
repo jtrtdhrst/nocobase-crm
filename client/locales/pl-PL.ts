@@ -81,6 +81,14 @@ const plPL = {
       taskCreateFailed: 'Nie udało się utworzyć zadania.',
       scheduleBlocks: 'Zaplanowane bloki',
     },
+    permissions: {
+      ...enUS.crm.permissions,
+      tasks: {
+        ...enUS.crm.permissions.tasks,
+        schedule:
+          'Planuj zadania w kalendarzu Planera i zarządzaj własnymi blokami harmonogramu.',
+      },
+    },
     companies: {
       ...enUS.crm.companies,
       title: 'Firmy',

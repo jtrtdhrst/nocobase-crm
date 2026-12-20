@@ -30,6 +30,8 @@ interface WeekGridProps {
   readonly now: Date;
   readonly blocks: readonly PlannerBlock[];
   readonly taskById: ReadonlyMap<string, PlannerTask>;
+  readonly canCreate: boolean;
+  readonly canSchedule: boolean;
   readonly onCreateAt: (start: Date) => void;
   readonly onOpenBlock: (block: PlannerBlock) => void;
   readonly onDropTask: (taskId: string, start: Date) => void;
@@ -46,6 +48,8 @@ export function WeekGrid({
   now,
   blocks,
   taskById,
+  canCreate,
+  canSchedule,
   onCreateAt,
   onOpenBlock,
   onDropTask,
@@ -180,6 +184,7 @@ export function WeekGrid({
                     style={{ height: HOUR_HEIGHT * 24 }}
                     data-testid={`planner-day-${dayKey(day)}`}
                     onDragOver={(event) => {
+                      if (!canSchedule) return;
                       if (
                         event.dataTransfer.types.includes(
                           'application/x-planner-task',
@@ -193,6 +198,7 @@ export function WeekGrid({
                     }}
                     onDrop={(event) => {
                       event.preventDefault();
+                      if (!canSchedule) return;
                       const rect = event.currentTarget.getBoundingClientRect();
                       const minutes = snapMinutes(
                         (event.clientY - rect.top) / PX_PER_MINUTE,
@@ -219,6 +225,7 @@ export function WeekGrid({
                         type='button'
                         variant='ghost'
                         tabIndex={-1}
+                        disabled={!canCreate}
                         aria-label={t('crm.planner.createAt', {
                           time: formatTime(
                             new Date(
@@ -273,11 +280,12 @@ export function WeekGrid({
                             type='button'
                             variant='secondary'
                             size='xs'
-                            draggable
+                            draggable={canSchedule}
                             className='size-full justify-start overflow-hidden rounded-md border border-border px-1 py-0 text-left'
                             data-testid={`planner-block-${block.id}`}
                             title={`${task?.subject ?? ''} ${formatTime(start, locale)}–${formatTime(end, locale)}`.trim()}
                             onDragStart={(event) => {
+                              if (!canSchedule) return;
                               event.dataTransfer.setData(
                                 'application/x-planner-block',
                                 block.id,
@@ -299,6 +307,7 @@ export function WeekGrid({
                             variant='ghost'
                             size='xs'
                             aria-label={t('crm.planner.resizeStart')}
+                            disabled={!canSchedule}
                             className='absolute inset-x-0 top-0 h-2 cursor-ns-resize rounded-none p-0 opacity-0 hover:opacity-100 focus-visible:opacity-100'
                             data-testid={`planner-resize-start-${block.id}`}
                             onPointerDown={(event) =>
@@ -313,6 +322,7 @@ export function WeekGrid({
                             variant='ghost'
                             size='xs'
                             aria-label={t('crm.planner.resizeEnd')}
+                            disabled={!canSchedule}
                             className='absolute inset-x-0 bottom-0 h-2 cursor-ns-resize rounded-none p-0 opacity-0 hover:opacity-100 focus-visible:opacity-100'
                             data-testid={`planner-resize-end-${block.id}`}
                             onPointerDown={(event) =>

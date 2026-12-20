@@ -1,4 +1,5 @@
 import { useTranslation } from '@nocobase/i18n/client';
+import { cn } from 'cn';
 import { CalendarPlus, Search } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { StatusBadge } from '#components/status-badge';
@@ -87,12 +88,16 @@ export function BacklogPanel({
         {tasks.map((task) => (
           <li
             key={task.id}
-            draggable
+            draggable={canSchedule}
             onDragStart={(event) => {
+              if (!canSchedule) return;
               event.dataTransfer.setData('application/x-planner-task', task.id);
               event.dataTransfer.effectAllowed = 'move';
             }}
-            className='flex min-w-0 cursor-grab items-center gap-1 rounded-md border border-border bg-background p-1'
+            className={cn(
+              'flex min-w-0 items-center gap-1 rounded-md border border-border bg-background p-1',
+              canSchedule && 'cursor-grab',
+            )}
             data-testid={`planner-backlog-item-${task.id}`}
           >
             <Button

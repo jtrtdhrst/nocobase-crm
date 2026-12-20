@@ -489,6 +489,8 @@ export default function PlannerPage(): ReactElement {
             now={now}
             blocks={weekBlocks}
             taskById={taskById}
+            canCreate={canCreate}
+            canSchedule={canSchedule}
             onCreateAt={openCreate}
             onOpenBlock={(block) => {
               // A block is a reference to its task: the click opens the task

@@ -15,6 +15,7 @@ This file is the documentation to add to the CRM Knowledge tab (`/crm/knowledge`
 - Bloki są prywatne dla osoby, która je zaplanowała. Inny użytkownik nie odczyta ich ani nie zmieni, nawet gdy ma szeroki scope uprawnień. Nakładające się bloki są dozwolone, ale aplikacja ostrzega o kolizji.
 - Zapis jest optymistyczny: nieudany zapis albo konflikt wersji przywraca poprzedni układ i pokazuje komunikat. Wersja bloku rośnie przy każdej zmianie, więc dwie karty przeglądarki nie nadpiszą się nawzajem.
 - Uprawnienia: akcja „Plan schedule” zasobu `crm.tasks` obejmuje zadania i bloki harmonogramu (oraz wybór firm, kontaktów i szans). Bez niej strona nie wczyta danych. Zakończone i anulowane zadania zachowują istniejące bloki jako historię, ale nie przyjmują nowych.
+- Bez uprawnienia do planowania backlog pozostaje tylko do odczytu (nie da się go przeciągnąć), a bloków nie można przesuwać ani zmieniać ich rozmiaru; bez uprawnienia do tworzenia pusty slot nie otwiera formularza nowego zadania.
 
 ## PRD delta (append to the PRD file in the Knowledge tab)
 
