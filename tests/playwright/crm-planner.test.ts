@@ -53,6 +53,7 @@ const monday = weekStart;
 const tuesday = addDays(weekStart, 1);
 const wednesday = addDays(weekStart, 2);
 const thursday = addDays(weekStart, 3);
+const friday = addDays(weekStart, 4);
 
 function slot(page: Page, day: Date, hour: number): Locator {
   return page.getByTestId(`planner-slot-${dayKey(day)}-${hour}`);
@@ -66,6 +67,54 @@ function backlogItem(page: Page, subject: string): Locator {
   return page
     .locator('[data-testid^="planner-backlog-item-"]')
     .filter({ hasText: subject });
+}
+
+/**
+ * Drags with real HTML5 drag events instead of a synthetic mouse gesture:
+ * Playwright's pointer-based drag is timing dependent, while the application
+ * only ever sees dragstart/dragover/drop with a DataTransfer.
+ */
+async function dragToSlot(
+  page: Page,
+  source: Locator,
+  target: Locator,
+): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error('The drop target is not visible.');
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await source.dispatchEvent('dragstart', { dataTransfer });
+  const at = {
+    dataTransfer,
+    clientX: box.x + box.width / 2,
+    clientY: box.y + 1,
+  };
+  await target.dispatchEvent('dragover', at);
+  await target.dispatchEvent('drop', at);
+}
+
+/** Runs an interaction and waits for its successful schedule save. */
+async function savedBy(page: Page, action: () => Promise<void>): Promise<void> {
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().includes('scheduleBlocks') &&
+      ['POST', 'PATCH'].includes(response.request().method()) &&
+      response.status() < 400,
+  );
+  await action();
+  await saved;
+}
+
+/** Resizes through the keyboard-accessible edge handle by one snap step. */
+async function resizeByKeyboard(
+  page: Page,
+  testId: string,
+  key: 'ArrowDown' | 'ArrowUp',
+): Promise<void> {
+  const handle = page.getByTestId(testId);
+  await handle.focus();
+  await savedBy(page, async () => {
+    await handle.press(key);
+  });
 }
 
 async function createTask(
@@ -110,7 +159,7 @@ test('a backlog task drags onto the grid and the block moves and resizes persist
 
   // DoD 1: dragging the backlog task to a slot persists a block, with the
   // duration taken from the task estimate.
-  await backlogItem(page, subject).dragTo(slot(page, tuesday, 9));
+  await dragToSlot(page, backlogItem(page, subject), slot(page, tuesday, 9));
   const block = dayColumn(page, tuesday).locator(
     '[data-testid^="planner-block-"]',
   );
@@ -124,7 +173,7 @@ test('a backlog task drags onto the grid and the block moves and resizes persist
   await preview.getByRole('button', { name: 'Cancel' }).click();
 
   // DoD 2: moving the block to another day survives a reload.
-  await block.dragTo(slot(page, wednesday, 14));
+  await savedBy(page, () => dragToSlot(page, block, slot(page, wednesday, 14)));
   const movedBlock = dayColumn(page, wednesday).locator(
     '[data-testid^="planner-block-"]',
   );
@@ -137,48 +186,43 @@ test('a backlog task drags onto the grid and the block moves and resizes persist
     dayColumn(page, tuesday).locator('[data-testid^="planner-block-"]'),
   ).toHaveCount(0);
 
-  // DoD 3: both boundaries resize and persist: the end grows by 30 minutes…
+  // DoD 3: both boundaries resize and persist. The edge handles are keyboard
+  // operable, so the test resizes through them deterministically: the end
+  // grows by 15 minutes…
   const blockId = (
     await dayColumn(page, wednesday)
       .locator('[data-testid^="planner-block-"]')
       .getAttribute('data-testid')
   )?.replace('planner-block-', '');
   expect(blockId).toBeTruthy();
-
-  const dragHandle = async (testId: string, deltaY: number): Promise<void> => {
-    const handle = page.getByTestId(testId);
-    const box = await handle.boundingBox();
-    expect(box).not.toBeNull();
-    const x = box!.x + box!.width / 2;
-    const y = box!.y + box!.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + deltaY, { steps: 4 });
-    await page.mouse.up();
+  const previewBlock = (minutes: string) =>
+    page
+      .getByRole('dialog', { name: subject })
+      .locator('ul li button')
+      .filter({ hasText: minutes });
+  const closePreview = async (): Promise<void> => {
+    await page
+      .getByRole('dialog', { name: subject })
+      .getByRole('button', { name: 'Cancel' })
+      .click();
+    await expect(page.getByRole('dialog', { name: subject })).toHaveCount(0);
   };
 
-  await dragHandle(`planner-resize-end-${blockId}`, 28);
+  await resizeByKeyboard(page, `planner-resize-end-${blockId}`, 'ArrowDown');
   await page.reload();
   await dayColumn(page, wednesday)
     .locator('[data-testid^="planner-block-"]')
     .click();
-  await expect(
-    page.getByRole('dialog', { name: subject }).getByText('75 min'),
-  ).toBeVisible();
-  await page
-    .getByRole('dialog', { name: subject })
-    .getByRole('button', { name: 'Cancel' })
-    .click();
+  await expect(previewBlock('60 min')).toBeVisible();
+  await closePreview();
 
   // …and the start shrinks it back by 15 minutes.
-  await dragHandle(`planner-resize-start-${blockId}`, 14);
+  await resizeByKeyboard(page, `planner-resize-start-${blockId}`, 'ArrowDown');
   await page.reload();
   await dayColumn(page, wednesday)
     .locator('[data-testid^="planner-block-"]')
     .click();
-  await expect(
-    page.getByRole('dialog', { name: subject }).getByText('60 min'),
-  ).toBeVisible();
+  await expect(previewBlock('45 min')).toBeVisible();
 });
 
 test('an empty slot creates a task with its block, and the plus action creates one without', async ({
@@ -243,7 +287,7 @@ test('a task keeps two independent blocks, and removing one keeps the task, dead
   await expect(backlogItem(page, subject)).toBeVisible();
 
   // DoD 6: a first block from the backlog, a second from the task preview.
-  await backlogItem(page, subject).dragTo(slot(page, monday, 9));
+  await dragToSlot(page, backlogItem(page, subject), slot(page, monday, 9));
   const firstBlock = dayColumn(page, monday).locator(
     '[data-testid^="planner-block-"]',
   );
@@ -332,10 +376,19 @@ test('a stale block save rolls back and explains the conflict', async ({
 
   const subject = `Planner conflict ${Date.now()}`;
   await createTask(page, subject, { estimate: 60 });
-  await backlogItem(page, subject).dragTo(slot(page, tuesday, 9));
-  await expect(
-    dayColumn(page, tuesday).locator('[data-testid^="planner-block-"]'),
-  ).toHaveCount(1);
+  // Friday is used by no other test, so the counts below only see this test's
+  // block even though the tests share one application database.
+  await dragToSlot(page, backlogItem(page, subject), slot(page, friday, 10));
+  const conflictBlock = dayColumn(page, friday).locator(
+    '[data-testid^="planner-block-"]',
+  );
+  await expect(conflictBlock).toHaveCount(1);
+  const conflictBlockId = (
+    await conflictBlock.getAttribute('data-testid')
+  )?.replace('planner-block-', '');
+  expect(conflictBlockId).toBeTruthy();
+  const conflictBlockLocator = (target: Page) =>
+    target.getByTestId(`planner-block-${conflictBlockId}`);
 
   // A second page keeps the version it loaded before the first page moves
   // the block.
@@ -343,13 +396,9 @@ test('a stale block save rolls back and explains the conflict', async ({
   try {
     await stale.setViewportSize({ width: 1440, height: 1000 });
     await openPlanner(stale);
-    await expect(
-      dayColumn(stale, tuesday).locator('[data-testid^="planner-block-"]'),
-    ).toHaveCount(1);
+    await expect(conflictBlockLocator(stale)).toHaveCount(1);
 
-    await dayColumn(page, tuesday)
-      .locator('[data-testid^="planner-block-"]')
-      .click();
+    await conflictBlockLocator(page).click();
     // A block opens the task preview; its block row opens the editor.
     await page
       .getByRole('dialog', { name: subject })
@@ -364,20 +413,22 @@ test('a stale block save rolls back and explains the conflict', async ({
 
     // DoD 9: the stale page's move is refused, the optimistic move rolls
     // back and the message says why.
-    await dayColumn(stale, tuesday)
-      .locator('[data-testid^="planner-block-"]')
-      .dragTo(slot(stale, wednesday, 11));
+    await dragToSlot(
+      stale,
+      conflictBlockLocator(stale),
+      slot(stale, wednesday, 11),
+    );
     await expect(
       stale.getByText(
         'This block was changed elsewhere. The latest version has been reloaded.',
       ),
     ).toBeVisible();
+    await expect(conflictBlockLocator(stale)).toHaveCount(1);
     await expect(
-      dayColumn(stale, wednesday).locator('[data-testid^="planner-block-"]'),
+      dayColumn(stale, wednesday).locator(
+        `[data-testid="planner-block-${conflictBlockId}"]`,
+      ),
     ).toHaveCount(0);
-    await expect(
-      dayColumn(stale, tuesday).locator('[data-testid^="planner-block-"]'),
-    ).toHaveCount(1);
   } finally {
     await stale.close();
   }

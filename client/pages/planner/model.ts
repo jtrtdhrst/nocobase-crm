@@ -77,11 +77,6 @@ export type PlannerApiClient = ReturnType<typeof useApiClient>;
 
 const operationKey = (): string => `${Date.now()}.${createUuid()}`;
 
-const jsonHeaders = (): Record<string, string> => ({
-  'Content-Type': 'application/json',
-  'Idempotency-Key': operationKey(),
-});
-
 async function request<T>(
   api: PlannerApiClient,
   options: {
@@ -91,12 +86,15 @@ async function request<T>(
     readonly idempotent?: boolean;
   },
 ): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  // A JSON body without its content type is not parsed by the server, which
+  // then reports every required field as missing.
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (options.idempotent) headers['Idempotency-Key'] = operationKey();
   const response = await api.request<{ data: T }>({
     path: options.path,
     method: options.method,
-    headers: options.idempotent
-      ? jsonHeaders()
-      : { Accept: 'application/json' },
+    headers,
     ...(options.body === undefined
       ? {}
       : { body: JSON.stringify(options.body) }),
