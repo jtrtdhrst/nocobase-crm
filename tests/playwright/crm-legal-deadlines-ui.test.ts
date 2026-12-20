@@ -123,7 +123,11 @@ async function setTheme(page: Page, mode: 'Light' | 'Dark') {
   await page.getByRole('button', { name: 'Open account menu' }).click();
   await page.getByRole('menuitem', { name: 'Theme' }).click();
   await page.getByRole('menuitemradio', { name: mode }).click();
+  // The mode items keep the menu open; close the submenu and the menu itself
+  // before the next interaction, or the next click races the closing menu.
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem', { name: 'Theme' })).toBeHidden();
   await expect
     .poll(() =>
       page.evaluate(() => document.documentElement.classList.contains('dark')),
@@ -226,10 +230,15 @@ test('reads risk without colour and stays usable on a 390 px calendar', async ({
   const dayBefore = await focusedDay.getAttribute('data-day');
   await focusedDay.focus();
   await page.keyboard.press('ArrowRight');
-  const dayAfter = await page.evaluate(
-    () => document.activeElement?.getAttribute('data-day') ?? '',
-  );
-  expect(dayAfter).not.toBe(dayBefore);
+  // The calendar moves focus in an effect after its re-render, so read the
+  // active day once it settles instead of in the same frame as the key press.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.activeElement?.getAttribute('data-day') ?? '',
+      ),
+    )
+    .not.toBe(dayBefore);
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('heading', { name: /^Deadlines on / }),
@@ -290,12 +299,26 @@ test('keeps loading, error and empty states, the second confirmation and Polish 
 
   // Loading: the read is held, so the list reports that it is working.
   await page.unroute(register);
+  let releaseRead = (): void => {};
+  const readReleased = new Promise<void>((resolve) => {
+    releaseRead = resolve;
+  });
+  let readContinued = (): void => {};
+  const readWasContinued = new Promise<void>((resolve) => {
+    readContinued = resolve;
+  });
   await page.route(register, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await readReleased;
     await route.continue();
+    readContinued();
   });
   await page.reload();
   await expect(page.getByRole('status', { name: 'Loading' })).toBeVisible();
+  // The held read is released and awaited before another route replaces it:
+  // unrouting a request still in flight leaves route.continue() with an
+  // already handled route.
+  releaseRead();
+  await readWasContinued;
   await expect(
     page.getByRole('searchbox', { name: 'Search deadlines' }),
   ).toBeVisible({ timeout: 60_000 });
@@ -323,7 +346,7 @@ test('keeps loading, error and empty states, the second confirmation and Polish 
   await page.getByRole('button', { name: `Actions for ${selfTitle}` }).click();
   await page.getByRole('menuitem', { name: 'View' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Verified' }).click();
+  await dialog.getByRole('button', { name: 'Verified', exact: true }).click();
   await expect(
     dialog.getByText(
       'A critical deadline needs confirmation by a second person before it can be verified.',
@@ -354,7 +377,7 @@ test('keeps loading, error and empty states, the second confirmation and Polish 
   await page.getByRole('menuitem', { name: 'View' }).click();
   const detail = page.getByRole('dialog');
   await expect(detail.getByText('Not confirmed')).toBeHidden();
-  await detail.getByRole('button', { name: 'Verified' }).click();
+  await detail.getByRole('button', { name: 'Verified', exact: true }).click();
   await expect(
     detail.getByText(/Verification · Unverified → Verified/),
   ).toBeVisible();
@@ -372,7 +395,9 @@ test('keeps loading, error and empty states, the second confirmation and Polish 
   await expect(page.getByRole('tab', { name: 'Zagrożone' })).toBeVisible();
   const polishSearch = page.getByRole('searchbox', { name: 'Szukaj terminów' });
   await polishSearch.fill(criticalTitle);
-  const polishRow = page.getByRole('row').filter({ hasText: criticalTitle });
+  const polishRow = page
+    .getByRole('row')
+    .filter({ has: page.getByText(criticalTitle, { exact: true }) });
   await expect(polishRow).toContainText('Krytyczny');
   await expect(polishRow).toContainText('Zbliża się');
   await expect(polishRow).toContainText('Zweryfikowany');
