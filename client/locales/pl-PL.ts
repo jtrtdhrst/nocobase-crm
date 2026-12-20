@@ -5,6 +5,7 @@ const plPL = {
   navigation: {
     ...enUS.navigation,
     crmCompanies: 'Firmy',
+    crmContacts: 'Kontakty',
   },
   home: {
     ...enUS.home,
@@ -155,6 +156,16 @@ const plPL = {
       vatFetching: 'Pobieranie danych firmy…',
       vatEnriched: 'Dane firmy zostały uzupełnione',
       vatFailed: 'Nie udało się pobrać danych VAT',
+    },
+    customers: {
+      ...enUS.crm.customers,
+      title: 'Klient 360',
+      untitled: 'Klient',
+    },
+    projects: {
+      ...enUS.crm.projects,
+      title: 'Projekty',
+      projectTitle: 'Projekt',
     },
   },
 };

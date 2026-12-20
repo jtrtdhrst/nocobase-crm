@@ -5,6 +5,7 @@ import { resolveLocalesContribution } from '@nocobase/i18n';
 import { describe, expect, it } from 'vitest';
 
 import enUS from '../../client/locales/en-US.ts';
+import plPL from '../../client/locales/pl-PL.ts';
 import zhCN from '../../client/locales/zh-CN.ts';
 import clientPlugins from '../../client/plugins.ts';
 
@@ -205,5 +206,36 @@ describe('application translations', () => {
   it('translates the key families the application completes at runtime', () => {
     expect(missingFamilies(english)).toEqual([]);
     expect(missingFamilies(chinese)).toEqual([]);
+  });
+
+  it('translates the shell breadcrumb copy into Polish instead of falling back to English', () => {
+    // Polish is written over the English resource, so a missing key still resolves: only a
+    // value that differs from the English one proves the key was actually translated.
+    const value = (resource: unknown, key: string): unknown =>
+      key
+        .split('.')
+        .reduce<unknown>(
+          (node, part) =>
+            node && typeof node === 'object'
+              ? (node as Record<string, unknown>)[part]
+              : undefined,
+          resource,
+        );
+    const keys = [
+      'navigation.crmCompanies',
+      'navigation.crmContacts',
+      'crm.projects.title',
+      'crm.projects.projectTitle',
+      'crm.customers.title',
+      'crm.customers.untitled',
+    ];
+    expect(
+      Object.fromEntries(keys.map((key) => [key, typeof value(plPL, key)])),
+    ).toEqual(Object.fromEntries(keys.map((key) => [key, 'string'])));
+    expect(
+      Object.fromEntries(
+        keys.map((key) => [key, value(plPL, key) !== value(enUS, key)]),
+      ),
+    ).toEqual(Object.fromEntries(keys.map((key) => [key, true])));
   });
 });
