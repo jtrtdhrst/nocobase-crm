@@ -27,6 +27,11 @@ scope: raw email storage (mail intake keeps its source identity in the
 mail-source columns; the CRM stores only a minimal intake summary), and any
 second data layer or orchestrator for client handling.
 
+Localization: the application interface is fully translated into Polish for
+every app-owned screen. `client/locales/pl-PL.ts` is an overlay on the English
+copy (`en-US`), so an untranslated term falls back instead of showing a raw key.
+Plugin- and extension-owned pages keep the copy of their own package.
+
 ## Functional requirements by module
 
 ### Companies (`crmCompanies`)
@@ -308,4 +313,7 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
 - A refused win (stale version) leaves the opportunity unchanged and writes
   no project.
 - A member without project grants cannot view, list or create projects.
+- The Polish locale translates every key an app-owned screen uses, with Polish
+  plural forms, interpolation placeholders preserved and English only as the
+  documented fallback for untranslated terms.
 - No regressions in the existing CRM test suites.
