@@ -316,10 +316,16 @@ describe('CRM shared form fields', () => {
     const user = userEvent.setup();
     await renderWithApp(<Harness />, options);
     const dialog = screen.getByRole('dialog', { name: 'Editor' });
-    for (let index = 0; index < 8; index += 1) await user.tab();
-    expect(dialog.contains(document.activeElement)).toBe(true);
-    for (let index = 0; index < 8; index += 1) await user.tab({ shift: true });
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    // The dialog's focus guards redirect on the next frame, so every step
+    // waits for the redirect instead of asserting while the guard has focus.
+    const tabStaysInside = async (shift: boolean): Promise<void> => {
+      await user.tab({ shift });
+      await waitFor(() =>
+        expect(dialog.contains(document.activeElement)).toBe(true),
+      );
+    };
+    for (let index = 0; index < 8; index += 1) await tabStaysInside(false);
+    for (let index = 0; index < 8; index += 1) await tabStaysInside(true);
   });
 });
 
