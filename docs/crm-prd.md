@@ -229,6 +229,36 @@ unique `matterNumber`, a `title`, an optional `description`, a `status`
   opportunity it references; an invisible record is denied like a missing one.
 - A duplicate `matterNumber` answers `ALREADY_EXISTS` (409).
 
+### Legal deadlines (`crmLegalDeadlines`)
+
+The register at `/crm/legal-deadlines` tracks court, contractual and statutory
+deadlines with their case, type, due date and time, source, calculation basis,
+responsible person, verification status, fulfillment status and notes.
+
+- Three views share one search and one set of filters (case, responsible
+  person, type, fulfillment status): the list, the calendar and the at-risk
+  view. A filtered empty result reads as "no results", not "no data".
+- The risk level and every risk condition always carry their text and an
+  icon; colour only reinforces them. Levels are on track, attention, warning
+  and critical; conditions are overdue, due soon, unfulfilled, unverified and
+  missing responsible person.
+- The calendar shows the deadlines of a month and of the selected day, moves
+  between months by button or keyboard, keeps every day focusable and works
+  at 390 px without horizontal scrolling and on touch.
+- A critical deadline needs a second-person confirmation, from someone other
+  than the responsible person, before it can be verified. The responsible
+  person can neither confirm their own deadline nor verify it without that
+  confirmation, and the interface explains the refusal. A confirmation records
+  its outcome, note, person and time.
+- The detail dialog shows the record, its risk, quick fulfillment and
+  verification changes, the confirmation and the status history (field,
+  previous → new value, person, time) with its own loading, empty and retry
+  states.
+- Reading states are shared by every view: loading, a failure with a retry
+  that keeps already loaded rows, no data and no results. A write failure is
+  shown next to the action that caused it.
+- Every visible string is complete in en-US, zh-CN and pl-PL.
+
 ### Workspace
 
 The sidebar groups the CRM into Leads, Clients (organizations and people),
@@ -308,4 +338,7 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
 - A refused win (stale version) leaves the opportunity unchanged and writes
   no project.
 - A member without project grants cannot view, list or create projects.
+- The legal deadline risk level and each risk condition read as text or icon, never by colour alone; the register, at-risk table and calendar share loading, error with retry, empty and no-results states.
+- A critical deadline cannot be verified by its responsible person or without a second-person confirmation; the confirmation and the status history are visible in the detail dialog.
+- The calendar navigates months and days by keyboard, works on touch at 390 px without horizontal scrolling, and every legal deadline string is complete in en-US, zh-CN and pl-PL.
 - No regressions in the existing CRM test suites.
