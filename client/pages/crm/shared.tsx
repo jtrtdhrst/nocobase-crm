@@ -8,6 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { PendingButton } from '#components/pending-button';
 import { Button } from '#components/ui/button';
 import {
   Dialog,
@@ -145,6 +146,9 @@ export interface CrmSelectFieldProps {
   readonly onChange: (value: string) => void;
   readonly options: readonly CrmOption[];
   readonly required?: boolean;
+  /** A translated note under the control: why it is disabled, or that there is nothing to choose. */
+  readonly hint?: string;
+  readonly disabled?: boolean;
 }
 
 export function CrmSelectField({
@@ -154,6 +158,8 @@ export function CrmSelectField({
   onChange,
   options,
   required,
+  hint,
+  disabled,
 }: CrmSelectFieldProps): ReactElement {
   const { t } = useTranslation();
   const validationAttempted = useContext(CrmFormValidationContext);
@@ -171,11 +177,13 @@ export function CrmSelectField({
       <Select
         value={value}
         onValueChange={(next) => onChange(typeof next === 'string' ? next : '')}
+        disabled={disabled}
       >
         <SelectTrigger
           id={name}
           aria-required={required || undefined}
           aria-invalid={missingRequired || undefined}
+          aria-describedby={hint ? `${name}-hint` : undefined}
           data-required-value={required ? value : undefined}
         >
           <SelectValue>
@@ -192,6 +200,11 @@ export function CrmSelectField({
           ))}
         </SelectContent>
       </Select>
+      {hint ? (
+        <p id={`${name}-hint`} className='text-xs text-muted-foreground'>
+          {hint}
+        </p>
+      ) : null}
       {missingRequired ? (
         <p className='text-sm text-destructive' role='alert'>
           {t('crm.required')}
@@ -239,7 +252,8 @@ export function CrmRowActionButtons({
 
 export interface CrmDetailField {
   readonly label: string;
-  readonly value: string;
+  /** Text, or a control such as a status badge that keeps the value's own semantics. */
+  readonly value: ReactNode;
 }
 
 export interface CrmDetailDialogProps {
@@ -297,6 +311,8 @@ export interface CrmFormDialogProps {
   readonly submitLabel?: string;
   readonly children: ReactNode;
   readonly onSubmit: () => void | Promise<void>;
+  /** The save is in flight: the submit control reports it and both buttons wait. */
+  readonly submitting?: boolean;
 }
 
 export function CrmFormDialog({
@@ -306,6 +322,7 @@ export function CrmFormDialog({
   submitLabel,
   children,
   onSubmit,
+  submitting,
 }: CrmFormDialogProps): ReactElement {
   const { t } = useTranslation();
   const [validationAttempted, setValidationAttempted] = useState(false);
@@ -329,6 +346,8 @@ export function CrmFormDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        // The save owns the dialog until it settles.
+        if (!next && submitting) return;
         if (!next) setValidationAttempted(false);
         onOpenChange(next);
       }}
@@ -345,11 +364,14 @@ export function CrmFormDialog({
             <Button
               type='button'
               variant='outline'
+              disabled={submitting}
               onClick={() => onOpenChange(false)}
             >
               {t('crm.cancel')}
             </Button>
-            <Button type='submit'>{submitLabel ?? t('crm.create')}</Button>
+            <PendingButton busy={Boolean(submitting)} type='submit'>
+              {submitLabel ?? t('crm.create')}
+            </PendingButton>
           </DialogFooter>
         </form>
       </DialogContent>

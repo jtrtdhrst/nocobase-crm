@@ -228,6 +228,18 @@ unique `matterNumber`, a `title`, an optional `description`, a `status`
 - Every create and link re-checks visibility of the client, lead and
   opportunity it references; an invisible record is denied like a missing one.
 - A duplicate `matterNumber` answers `ALREADY_EXISTS` (409).
+- The `/crm/matters` page lists matters with search (number, title, client,
+  lead or opportunity), status and client-type filters, and the shared list
+  states for loading, a failed read with retry, empty and no results. On a
+  phone each row is a card, and the row's actions stay in the same menu.
+- Create and edit cover the number, title, description, status, client
+  organization or person, lead, opportunity, owner and dates. The owner and the
+  opened date are assigned by the server; the closed date follows the status.
+  Choosing a lead or opportunity fills an empty client and never replaces one
+  the matter already has.
+- `open`, `pending` and `closed` show their translated text and a semantic
+  tone in the list, the phone cards and the detail. The matter copy is kept
+  complete in `en-US`, `zh-CN` and `pl-PL`.
 
 ### Workspace
 
@@ -292,6 +304,9 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
 - A lead can hold several matters; linking an existing matter inherits its
   client; the workspace reaches Leads, Clients, Legal matters, Opportunities
   and Tasks.
+- The matters page keeps its search, filters, phone cards, form and detail
+  states, reports a duplicate number as a readable error, and preserves a
+  matter's client when it is linked to a lead or an opportunity.
 - The numbered menu opens each section by digit, `9` toggles More, and digits
   typed into a field stay in the field.
 - `crmCompanies.email` is absent from schema, API, types and UI; contact email
