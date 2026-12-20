@@ -151,7 +151,7 @@ test('company and contact persons: one email per person, previews, lead and proj
     })
     .click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
-  const editDialog = page.getByRole('dialog', { name: 'Edit' });
+  const editDialog = page.getByRole('dialog', { name: 'Edit contact' });
   await editDialog.getByLabel('Email').fill(changedEmail);
   await editDialog.getByRole('button', { name: 'Save' }).click();
   await expect(personRow.getByText(changedEmail)).toBeVisible();
