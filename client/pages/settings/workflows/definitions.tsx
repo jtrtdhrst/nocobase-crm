@@ -1,9 +1,7 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import { useMemo, useState, type ReactElement } from 'react';
-import { useNavigate } from 'react-router';
 import { DataTableSearch } from '#components/data-table/search';
 import { WorkflowDefinitionList } from '#extensions/nocobase-workflow-management/definition-list';
-import { WorkflowManagementLayout } from '#extensions/nocobase-workflow-management/layout';
 import { SettingsModulePage } from '../settings-module-page.js';
 import { useWorkflowList } from './use-workflow-list.js';
 
@@ -17,7 +15,6 @@ interface WorkflowDefinitionRow {
 
 export default function WorkflowDefinitionsPage(): ReactElement {
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const { rows, state, loading, loaded, reload } =
     useWorkflowList<WorkflowDefinitionRow>('/workflows/definitions');
@@ -40,58 +37,44 @@ export default function WorkflowDefinitionsPage(): ReactElement {
   }));
 
   return (
-    <SettingsModulePage>
-      <WorkflowManagementLayout
-        title={t('settings.workflows.title')}
-        description={
-          <>
-            {t('settings.workflows.description')}{' '}
-            <span className='whitespace-normal'>
-              {t('settings.workflows.managementHint')}
-            </span>{' '}
-            <a
-              href={`https://docs.nocobase.com${i18n.language.startsWith('zh') ? '/zh-CN' : ''}/core/developing-apps/business-workflows/`}
-              target='_blank'
-              rel='noreferrer'
-              className='whitespace-nowrap'
-            >
-              {t('settings.workflows.documentation')}
-            </a>
-          </>
+    <SettingsModulePage
+      description={
+        <>
+          {t('settings.workflows.description')}{' '}
+          <span className='whitespace-normal'>
+            {t('settings.workflows.managementHint')}
+          </span>{' '}
+          <a
+            href={`https://docs.nocobase.com${i18n.language.startsWith('zh') ? '/zh-CN' : ''}/core/developing-apps/business-workflows/`}
+            target='_blank'
+            rel='noreferrer'
+            className='whitespace-nowrap'
+          >
+            {t('settings.workflows.documentation')}
+          </a>
+        </>
+      }
+    >
+      <WorkflowDefinitionList
+        rows={listRows}
+        listState={state}
+        loaded={loaded}
+        loading={loading}
+        empty={t('workflowManagement.emptyDefinitions')}
+        search={
+          <DataTableSearch
+            value={search}
+            onSearch={setSearch}
+            label={t('workflowManagement.searchDefinitions')}
+          />
         }
         labels={{
-          definitions: t('settings.workflows.definitions'),
-          executions: t('settings.workflows.executions'),
+          workflow: t('workflowManagement.workflow'),
+          executionCount: t('workflowManagement.executionCount'),
+          executionActivity: t('workflowManagement.executions'),
         }}
-        tab='definitions'
-        onTabChange={(tab) => {
-          void navigate(
-            tab === 'executions'
-              ? '/settings/workflows/executions'
-              : '/settings/workflows/definitions',
-          );
-        }}
-      >
-        <WorkflowDefinitionList
-          rows={listRows}
-          listState={state}
-          loaded={loaded}
-          loading={loading}
-          search={
-            <DataTableSearch
-              value={search}
-              onSearch={setSearch}
-              label={t('workflowManagement.searchDefinitions')}
-            />
-          }
-          labels={{
-            workflow: t('workflowManagement.workflow'),
-            executionCount: t('workflowManagement.executionCount'),
-            executionActivity: t('workflowManagement.executions'),
-          }}
-          onRefresh={() => void reload()}
-        />
-      </WorkflowManagementLayout>
+        onRefresh={() => void reload()}
+      />
     </SettingsModulePage>
   );
 }

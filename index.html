@@ -9,6 +9,67 @@
     <meta name="description" content="NocoBase administration console" />
     <meta data-rh="true" property="og:image" content="/assets/logo-mark.png" />
     <meta data-rh="true" name="twitter:image" content="/assets/logo-mark.png" />
+    <script>
+      // Restore the saved colour mode and density preset before the first paint, so the page never shows the default
+      // theme first. client/theme/theme-preferences.ts reads the same keys, in the same format, at client startup.
+      (function () {
+        try {
+          var prefix = 'nocobase:';
+          var suffixes = [':theme:color-scheme', ':theme:preset'];
+          var stored = {};
+          for (var index = 0; index < localStorage.length; index++) {
+            var key = localStorage.key(index);
+            if (!key || key.indexOf(prefix) !== 0) continue;
+            for (var position = 0; position < suffixes.length; position++) {
+              var suffix = suffixes[position];
+              if (key.slice(-suffix.length) !== suffix) continue;
+              var scope = key.slice(prefix.length, key.length - suffix.length);
+              var entry = stored[scope] || (stored[scope] = {});
+              entry[position === 0 ? 'mode' : 'preset'] =
+                localStorage.getItem(key);
+            }
+          }
+          // Each application on the origin keeps its own preference under its base path. The longest scope that
+          // contains this page wins, so a nested application never reads its parent's theme.
+          var pathname = location.pathname.replace(/\/+$/, '') + '/';
+          var best = '';
+          for (var candidate in stored) {
+            if (!Object.prototype.hasOwnProperty.call(stored, candidate))
+              continue;
+            var decoded;
+            try {
+              decoded = decodeURIComponent(candidate);
+            } catch (error) {
+              continue;
+            }
+            var base = decoded === '/' ? '/' : '/' + decoded + '/';
+            if (pathname.indexOf(base) === 0 && base.length > best.length)
+              best = candidate;
+          }
+          var values = stored[best] || {};
+          var mode = values.mode;
+          if (mode !== 'light' && mode !== 'dark' && mode !== 'system')
+            mode = 'system';
+          var resolved =
+            mode === 'system'
+              ? window.matchMedia &&
+                window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+              : mode;
+          // Keep in step with client/theme/theme-presets.ts; an unknown preset falls back to the first one.
+          var preset = values.preset;
+          if (preset !== 'compact' && preset !== 'default') preset = 'compact';
+          var root = document.documentElement;
+          root.classList.remove('light', 'dark');
+          root.classList.add(resolved);
+          root.setAttribute('data-theme', preset);
+          root.style.colorScheme = resolved;
+        } catch (error) {
+          // Preferences are optional: unavailable storage keeps the default appearance.
+        }
+      })();
+    </script>
     <style>
       .app-bootstrap-loading {
         display: flex;
@@ -51,8 +112,15 @@
         }
       }
 
+      /* The restore script above sets light or dark before this style applies. The media query stays as the fallback
+         for when storage or the script is unavailable. */
+      :root.dark .app-bootstrap-loading {
+        background: oklch(0.145 0 0);
+        color: #8ca9ff;
+      }
+
       @media (prefers-color-scheme: dark) {
-        .app-bootstrap-loading {
+        :root:not(.light) .app-bootstrap-loading {
           background: oklch(0.145 0 0);
           color: #8ca9ff;
         }
