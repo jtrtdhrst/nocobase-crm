@@ -23,6 +23,9 @@ permissions:
 
 env:
   NB_STUDIO_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/main'
+  # Preview Apps are served from the tunnel origin at /<appId>/ (their publicUrl pattern),
+  # not under the Studio basePath /main.
+  NB_STUDIO_ORIGIN: 'https://nocobase-git-hooks.kompaszbiorek.pl'
 
 concurrency:
   group: nb-studio-nocobase-crm-preview-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}
@@ -210,7 +213,9 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Run base branch browser tests against this PR preview
         env:
-          APP_URL: ${{ env.NB_STUDIO_URL }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci/crm
+          APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
+          # The Playwright suite signs in on <APP_URL>/login and calls <APP_URL>/api/*,
+          # so APP_URL is the preview App root; the app's own routes live under /crm.
           # These must be dedicated, least-privileged credentials for disposable PR preview Apps.
           APP_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
           APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
