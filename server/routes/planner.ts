@@ -219,6 +219,35 @@ async function requirePolicies(
   return { decision, policies: policies as Record<string, never> };
 }
 
+function recordId(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isSafeInteger(value)) {
+    return value.toString();
+  }
+  if (typeof value === 'bigint') return value.toString();
+  throw new Error('Expected a scalar CRM record identifier.');
+}
+
+function persistedDateTime(value: unknown): string {
+  const date =
+    value instanceof Date
+      ? value
+      : typeof value === 'string'
+        ? new Date(value)
+        : undefined;
+  if (!date || Number.isNaN(date.getTime())) {
+    throw new Error('Expected a valid persisted schedule date.');
+  }
+  return date.toISOString();
+}
+
+function persistedTimezone(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error('Expected a persisted schedule time zone.');
+  }
+  return value;
+}
+
 function invalidTimeRange(startAt: string, endAt: string): void {
   const duration = Date.parse(endAt) - Date.parse(startAt);
   if (!(duration > 0)) {
@@ -490,7 +519,7 @@ export default defineApiRoutes(async (app: Application) => {
           const visible = await connection
             .repository('crmTasks')
             .withPolicy(policies.crmTasks)
-            .findOne({ filter: { id: String(result.task.id) } });
+            .findOne({ filter: { id: recordId(result.task.id) } });
           if (!visible) throw denied({ effect: 'deny' });
         },
         execute: async (tx) => {
@@ -540,7 +569,7 @@ export default defineApiRoutes(async (app: Application) => {
             .createOne({
               values: {
                 id: randomUUID(),
-                taskId: String(task.record.id),
+                taskId: recordId(task.record.id),
                 userId: actorId,
                 startAt: new Date(input.block.startAt),
                 endAt: new Date(input.block.endAt),
@@ -637,7 +666,7 @@ export default defineApiRoutes(async (app: Application) => {
           const visible = await connection
             .repository('crmTasks')
             .withPolicy(policies.crmTasks)
-            .findOne({ filter: { id: String(result.taskId) } });
+            .findOne({ filter: { id: recordId(result.taskId) } });
           if (!visible) throw denied({ effect: 'deny' });
         },
         execute: async (tx) => {
@@ -683,7 +712,7 @@ export default defineApiRoutes(async (app: Application) => {
         policies.crmTaskScheduleBlocks,
         input.startAt,
         input.endAt,
-        String(run.data.id),
+        recordId(run.data.id),
       );
       c.header('Idempotency-Replayed', String(run.replayed));
       return c.json({ data: { block: run.data, overlaps } });
@@ -720,12 +749,12 @@ export default defineApiRoutes(async (app: Application) => {
       const visibleTask = await connection
         .repository('crmTasks')
         .withPolicy(policies.crmTasks)
-        .findOne({ filter: { id: String(existing.taskId) } });
+        .findOne({ filter: { id: recordId(existing.taskId) } });
       if (!visibleTask) throw blockNotFound();
       if (Number(existing.version) !== input.version) throw versionConflict();
 
-      const startAt = input.startAt ?? String(existing.startAt);
-      const endAt = input.endAt ?? String(existing.endAt);
+      const startAt = input.startAt ?? persistedDateTime(existing.startAt);
+      const endAt = input.endAt ?? persistedDateTime(existing.endAt);
       invalidTimeRange(startAt, endAt);
 
       const updatedAt = new Date();
@@ -734,7 +763,7 @@ export default defineApiRoutes(async (app: Application) => {
         values: {
           startAt: new Date(startAt),
           endAt: new Date(endAt),
-          timezone: input.timezone ?? String(existing.timezone),
+          timezone: input.timezone ?? persistedTimezone(existing.timezone),
           version: input.version + 1,
           updatedAt,
         },
