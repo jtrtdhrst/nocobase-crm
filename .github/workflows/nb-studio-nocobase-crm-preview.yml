@@ -1,6 +1,7 @@
 # Managed by NocoBase Studio (https://nocobase-git-hooks.kompaszbiorek.pl/main): deploys nocobase-crm on every pull request.
 # Build and browser-test PR code in jobs that never receive the Studio deployment key.
 # Store a dedicated least-privilege preview key as the repository secret NB_STUDIO_PREVIEW_API_KEY.
+# Local adaptation: identify the repository and exact PR head SHA for the CI preview publisher.
 name: NocoBase Studio nocobase-crm preview
 on:
   pull_request:
@@ -123,7 +124,7 @@ jobs:
           NODE
       - name: Deploy this PR archive to its preview App
         if: ${{ needs.build.outputs.runtime_changed == 'true' && steps.ensure.outputs.skip == '' }}
-        run: nb-studio deploy --app "$APP_ID" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/deploy.json"
+        run: nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "${{ github.event.pull_request.head.sha }}" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/deploy.json"
       - name: Report preview build succeeded
         if: ${{ needs.build.outputs.runtime_changed == 'true' && steps.ensure.outputs.skip == '' }}
         continue-on-error: true
