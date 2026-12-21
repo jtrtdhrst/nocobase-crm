@@ -208,7 +208,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Run base branch browser tests against this PR preview
         env:
-          APP_URL: https://nocobase-git-hooks.kompaszbiorek.pl/nocobase-crm-pr-${{ github.event.pull_request.number || inputs.pull_request_number }}-ci/crm
+          APP_URL: ${{ env.NB_STUDIO_URL }}/nocobase-crm-pr-${{ github.event.pull_request.number || inputs.pull_request_number }}-ci/crm
           # These must be dedicated, least-privileged credentials for disposable PR preview Apps.
           E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
