@@ -795,7 +795,9 @@ export default function CrmOpportunityPreview(): ReactElement {
             <OpportunityActivities
               opportunityId={opportunity.id}
               activities={activityQuery.activities}
-              loading={activityQuery.loading}
+              // While the task permission is still being checked, the
+              // section is loading, not empty.
+              loading={activityQuery.loading || taskRead.isPending}
               error={activityQuery.error}
               denied={!taskRead.can && !taskRead.isPending}
               formatDate={formatDate}
@@ -1552,7 +1554,7 @@ function ActivityForm({
     try {
       const saved = await submission.run(
         form.getValues(),
-        async (_key, _signal, input) => {
+        async (key, signal, input) => {
           let valid = false;
           await form.handleSubmit(() => {
             valid = true;
@@ -1562,26 +1564,38 @@ function ActivityForm({
             input.dueAtDate && input.dueAtTime
               ? new Date(`${input.dueAtDate}T${input.dueAtTime}`).toISOString()
               : null;
+          const write = { idempotencyKey: key, signal };
           if (activity) {
-            await updateCrmRecord(api, 'crmTasks', activity.id, {
-              subject: input.subject.trim(),
-              activityType: input.activityType,
-              description: input.description.trim() || null,
-              dueAt,
-              status: input.status,
-            });
+            await updateCrmRecord(
+              api,
+              'crmTasks',
+              activity.id,
+              {
+                subject: input.subject.trim(),
+                activityType: input.activityType,
+                description: input.description.trim() || null,
+                dueAt,
+                status: input.status,
+              },
+              write,
+            );
           } else {
-            await createCrmRecord(api, 'crmTasks', {
-              subject: input.subject.trim(),
-              activityType: input.activityType,
-              ...(input.description.trim()
-                ? { description: input.description.trim() }
-                : {}),
-              ...(dueAt ? { dueAt } : {}),
-              opportunityId,
-              ...(companyId ? { companyId } : {}),
-              ...(contactId ? { contactId } : {}),
-            });
+            await createCrmRecord(
+              api,
+              'crmTasks',
+              {
+                subject: input.subject.trim(),
+                activityType: input.activityType,
+                ...(input.description.trim()
+                  ? { description: input.description.trim() }
+                  : {}),
+                ...(dueAt ? { dueAt } : {}),
+                opportunityId,
+                ...(companyId ? { companyId } : {}),
+                ...(contactId ? { contactId } : {}),
+              },
+              write,
+            );
           }
           return { saved: true };
         },

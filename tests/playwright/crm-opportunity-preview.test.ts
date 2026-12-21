@@ -321,7 +321,16 @@ test('previews opportunity data from list and Kanban, persists activity and keep
     .locator(`[data-day="${scheduledFor.toLocaleDateString('en-US')}"]`)
     .click();
   await page.getByLabel('Time').fill('16:30');
+  // The activity write carries its submission's operation key, so a retry of
+  // the same input can be recognised instead of creating a second activity.
+  const activityCreate = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/crmTasks/create') && request.method() === 'POST',
+  );
   await page.getByRole('button', { name: 'Add activity' }).click();
+  expect((await activityCreate).headers()['idempotency-key']).toMatch(
+    /^\d{13}\.[0-9a-f-]{36}$/i,
+  );
   const focus = page.getByRole('region', { name: 'Focus' });
   await expect(focus.getByText('Review the revised proposal')).toBeVisible();
   await expect(focus.getByText(/^Scheduled for /)).toBeVisible();
@@ -342,7 +351,15 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await page.getByRole('option', { name: 'Call' }).click();
   await activityEdit.getByLabel('Status').click();
   await page.getByRole('option', { name: 'Done' }).click();
+  const activityUpdate = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/crmTasks/updateOne') &&
+      request.method() === 'POST',
+  );
   await activityEdit.getByRole('button', { name: 'Save' }).click();
+  expect((await activityUpdate).headers()['idempotency-key']).toMatch(
+    /^\d{13}\.[0-9a-f-]{36}$/i,
+  );
   const pastActivities = page.getByTestId('activity-history');
   await expect(
     pastActivities.getByText('Review the revised proposal'),
