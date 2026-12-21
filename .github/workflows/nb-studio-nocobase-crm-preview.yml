@@ -1,7 +1,7 @@
 # Managed by NocoBase Studio (https://nocobase-git-hooks.kompaszbiorek.pl/main): deploys nocobase-crm on every pull request.
 # Build and browser-test PR code in jobs that never receive the Studio deployment key.
-# Store a dedicated least-privilege preview key as the repository secret NB_STUDIO_PREVIEW_API_KEY.
-# Local adaptation: identify the repository and exact PR head SHA for the CI preview publisher.
+# CI preview deployments require this repository's CI key, NB_STUDIO_API_KEY.
+# Only this isolated deployment job receives the key; it never checks out or executes PR code.
 name: NocoBase Studio nocobase-crm preview
 on:
   pull_request:
@@ -88,7 +88,7 @@ jobs:
         run: test -s "$RUNNER_TEMP/artifact/dist.tar.gz"
       - name: Install and authenticate nb-studio
         env:
-          NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_PREVIEW_API_KEY }}
+          NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
         run: |
           test -n "$NB_STUDIO_API_KEY"
           NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
