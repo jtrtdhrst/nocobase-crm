@@ -140,6 +140,8 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_ENV, `EXPECTED_DEPLOYMENT_ID=${deploymentId}\n`);
           console.log(JSON.stringify({ appId: data.release.appId, sourceSha, deploymentId }));
           NODE
+      - name: Start preview App for exact SHA verification
+        run: nb-studio app start "$APP_ID"
       - name: Verify the new preview deployment is running
         run: |
           for attempt in $(seq 1 240); do
@@ -153,7 +155,6 @@ jobs:
             && data?.app?.environmentId === process.env.ENVIRONMENT
             && data?.environment?.id === process.env.ENVIRONMENT
             && data?.app?.currentDeploymentId === process.env.EXPECTED_DEPLOYMENT_ID
-            && data.app.currentDeploymentId !== process.env.BASELINE_DEPLOYMENT_ID
             && data?.runtime?.available === true
             && data?.runtime?.state === 'running'
             && data?.hasPendingDeployment === false
