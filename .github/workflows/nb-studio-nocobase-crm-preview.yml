@@ -92,10 +92,21 @@ jobs:
           path: ${{ runner.temp }}/artifact
       - name: Verify the preview archive
         run: test -s "$RUNNER_TEMP/artifact/dist.tar.gz"
-      - name: Deploy the exact PR archive
+      - name: Deploy and verify the exact PR archive was accepted
         run: |
           nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/deploy.json"
-          node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/deploy.json","utf8")); if(!r.ok) throw Error("Studio deploy failed"); console.log(JSON.stringify(r.result?.data ?? r.result));'
+          node <<'NODE'
+          const fs = require('node:fs');
+          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/deploy.json', 'utf8'));
+          const data = response.result?.data ?? response.result;
+          const sourceSha = data?.release?.sourceCommit ?? data?.release?.labels?.sha ?? data?.build?.sha;
+          const deploymentId = data?.deployed?.deployment?.id;
+          if (!response.ok || sourceSha !== process.env.PR_SHA || !deploymentId) {
+            throw new Error('Studio did not accept a deployment for the exact PR head SHA.');
+          }
+          fs.appendFileSync(process.env.GITHUB_ENV, `EXPECTED_DEPLOYMENT_ID=${deploymentId}\\n`);
+          console.log(JSON.stringify({ appId: data.release.appId, sourceSha, deploymentId }));
+          NODE
       - name: Verify the new preview deployment is running
         run: |
           for attempt in $(seq 1 36); do
@@ -108,7 +119,7 @@ jobs:
             && data?.app?.id === process.env.APP_ID
             && data?.app?.environmentId === process.env.ENVIRONMENT
             && data?.environment?.id === process.env.ENVIRONMENT
-            && data?.app?.currentDeploymentId
+            && data?.app?.currentDeploymentId === process.env.EXPECTED_DEPLOYMENT_ID
             && data.app.currentDeploymentId !== process.env.BASELINE_DEPLOYMENT_ID
             && data?.runtime?.available === true
             && data?.runtime?.state === 'running'
