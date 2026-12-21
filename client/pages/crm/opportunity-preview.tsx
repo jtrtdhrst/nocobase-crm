@@ -21,6 +21,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { Link, useOutletContext, useParams } from 'react-router';
 import { Loading } from '#components/loading';
 import { PendingButton } from '#components/pending-button';
+import { RecordLink } from '#components/record-link';
 import { RouteDrawer } from '#components/route-drawer';
 import { StatusBadge } from '#components/status-badge';
 import { Alert, AlertDescription } from '#components/ui/alert';
@@ -32,17 +33,28 @@ import {
   FieldLabel,
 } from '#components/ui/field';
 import { Input } from '#components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#components/ui/select';
 import { Textarea } from '#components/ui/textarea';
 import { FeedbackForm } from '#components/feedback-form';
 import { DatePicker } from '#components/date-picker';
 import { announceDataChange } from '#hooks/use-data-changes';
 import { useListData } from '#hooks/use-list-data';
 import {
+  createCrmRecord,
   createProjectFromOpportunity,
+  CRM_TASK_ACTIVITY_TYPES,
+  CRM_TASK_STATUSES,
   fireOpportunity,
   getOpportunityProject,
   dateToDateOnly,
   parseDateOnly,
+  updateCrmRecord,
   type CrmCompany,
   type CrmContact,
   type CrmOpportunity,
@@ -54,6 +66,7 @@ import {
   formatDateOnly,
   formatMoney,
   isOpenActivity,
+  normalizeActivityType,
 } from './opportunity-board-utils.js';
 import { opportunityStageVisual } from './opportunity-stage.js';
 
@@ -88,16 +101,15 @@ interface OpportunityHistoryEntry {
   readonly at: string | null;
   readonly actorId: string | null;
   readonly label: string;
-  readonly description?: string | null;
-  readonly status?: string;
-  readonly dueAt?: string | null;
 }
 
 interface ActivityFormValues {
   subject: string;
+  activityType: string;
   description: string;
   dueAtDate: string;
   dueAtTime: string;
+  status: string;
 }
 
 interface DetailFormValues {
@@ -109,9 +121,11 @@ interface DetailFormValues {
 
 const EMPTY_ACTIVITY: ActivityFormValues = {
   subject: '',
+  activityType: 'task',
   description: '',
   dueAtDate: '',
   dueAtTime: '',
+  status: 'open',
 };
 const TASK_STATUS_TONES: Readonly<
   Record<string, 'neutral' | 'info' | 'warning' | 'success'>
@@ -146,6 +160,7 @@ function responseRecord<T>(body: unknown): T | null {
 
 interface ScopedCrmRecordState<T> {
   readonly id: string;
+  readonly revision: number;
   readonly record: T | null;
   readonly error?: unknown;
 }
@@ -155,7 +170,9 @@ function useScopedCrmRecord<T>(
   id: string | null | undefined,
 ) {
   const api = useApiClient();
+  const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<ScopedCrmRecordState<T> | null>(null);
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
     if (!id) return;
@@ -171,23 +188,26 @@ function useScopedCrmRecord<T>(
       })
       .then((body) => {
         if (!controller.signal.aborted) {
-          setResult({ id, record: responseRecord<T>(body) });
+          setResult({ id, revision, record: responseRecord<T>(body) });
         }
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          setResult({ id, record: null, error });
+          setResult({ id, revision, record: null, error });
         }
       });
 
     return () => controller.abort();
-  }, [api, id, repository]);
+  }, [api, id, repository, revision]);
 
-  const matchesCurrentRequest = Boolean(id && result?.id === id);
+  const matchesCurrentRequest = Boolean(
+    id && result?.id === id && result.revision === revision,
+  );
   return {
     record: matchesCurrentRequest ? (result?.record ?? null) : null,
     loading: Boolean(id && !matchesCurrentRequest),
     error: matchesCurrentRequest ? result?.error : undefined,
+    reload,
   };
 }
 
@@ -307,6 +327,55 @@ function formatDateTime(
   }).format(date);
 }
 
+/** The local date and time inputs for a stored due instant. */
+function splitDueAt(value: string | null | undefined): {
+  date: string;
+  time: string;
+} {
+  if (!value) return { date: '', time: '' };
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return { date: '', time: '' };
+  return {
+    date: dateToDateOnly(date),
+    time: `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`,
+  };
+}
+
+function activityFormValues(activity: CrmTask): ActivityFormValues {
+  const due = splitDueAt(activity.dueAt);
+  return {
+    subject: activity.subject,
+    activityType: normalizeActivityType(activity.activityType),
+    description: activity.description ?? '',
+    dueAtDate: due.date,
+    dueAtTime: due.time,
+    status: activity.status,
+  };
+}
+
+/** Open activities first by due instant, then closed ones by their last status change. */
+function sortActivities(activities: readonly CrmTask[]): CrmTask[] {
+  const time = (value: string | null | undefined): number => {
+    const parsed = value ? Date.parse(value) : Number.NaN;
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  return [...activities].sort((left, right) => {
+    const open = Number(!isOpenActivity(left)) - Number(!isOpenActivity(right));
+    if (open !== 0) return open;
+    if (isOpenActivity(left)) {
+      return (
+        (activityDueInstant(left) ?? Number.POSITIVE_INFINITY) -
+          (activityDueInstant(right) ?? Number.POSITIVE_INFINITY) ||
+        left.subject.localeCompare(right.subject)
+      );
+    }
+    return (
+      time(right.statusChangedAt) - time(left.statusChangedAt) ||
+      left.subject.localeCompare(right.subject)
+    );
+  });
+}
+
 function FieldList({
   items,
   className,
@@ -329,6 +398,62 @@ function FieldList({
       ))}
     </dl>
   );
+}
+
+/**
+ * One section's own loading, refusal, failure and empty state. A section never
+ * borrows another's: a failed client lookup leaves the deal details usable.
+ */
+function SectionState({
+  loading,
+  loadingLabel,
+  error,
+  deniedLabel,
+  failedLabel,
+  empty,
+  emptyLabel,
+  onRetry,
+  retryLabel,
+  children,
+}: {
+  readonly loading: boolean;
+  readonly loadingLabel: string;
+  readonly error?: unknown;
+  readonly deniedLabel: string;
+  readonly failedLabel: string;
+  readonly empty?: boolean;
+  readonly emptyLabel?: string;
+  readonly onRetry?: () => void;
+  readonly retryLabel: string;
+  readonly children?: ReactNode;
+}): ReactElement {
+  if (loading) {
+    return (
+      <p className='text-sm text-muted-foreground' role='status'>
+        {loadingLabel}
+      </p>
+    );
+  }
+  if (error) {
+    const status = error instanceof ApiClientError ? error.status : undefined;
+    const denied = status === 403;
+    return (
+      <div className='flex min-w-0 flex-col items-start gap-2'>
+        <p className='text-sm text-muted-foreground' role='alert'>
+          {denied ? deniedLabel : failedLabel}
+        </p>
+        {denied || status === 401 || !onRetry ? null : (
+          <Button type='button' variant='outline' size='sm' onClick={onRetry}>
+            {retryLabel}
+          </Button>
+        )}
+      </div>
+    );
+  }
+  if (empty) {
+    return <p className='text-sm text-muted-foreground'>{emptyLabel}</p>;
+  }
+  return <>{children}</>;
 }
 
 export default function CrmOpportunityPreview(): ReactElement {
@@ -397,10 +522,10 @@ export default function CrmOpportunityPreview(): ReactElement {
     (value: string | null | undefined) => formatDateTime(value, i18n.language),
     [i18n.language],
   );
-  const historyEntries = useMemo<readonly OpportunityHistoryEntry[]>(
+  const stageHistory = useMemo<readonly OpportunityHistoryEntry[]>(
     () =>
-      [
-        ...(opportunityView?.history.transitions.map((entry) => ({
+      (opportunityView?.history.transitions ?? [])
+        .map((entry) => ({
           id: `stage-${entry.id}`,
           at: entry.at,
           actorId: entry.actorId,
@@ -412,31 +537,13 @@ export default function CrmOpportunityPreview(): ReactElement {
             : t('crm.opportunities.historyCreated', {
                 stage: t(`crm.stage.${entry.to}`),
               }),
-        })) ?? []),
-        ...(taskRead.can
-          ? activityQuery.activities.map((activity) => ({
-              id: `activity-${activity.id}`,
-              at: activity.statusChangedAt ?? null,
-              actorId: activity.ownerId ?? null,
-              label: t('crm.opportunities.activityHistory', {
-                subject: activity.subject,
-              }),
-              description: activity.description,
-              status: activity.status,
-              dueAt: activity.dueAt,
-            }))
-          : []),
-      ].sort(
-        (left, right) =>
-          (left.at ? Date.parse(left.at) : 0) -
-          (right.at ? Date.parse(right.at) : 0),
-      ),
-    [
-      activityQuery.activities,
-      opportunityView?.history.transitions,
-      t,
-      taskRead.can,
-    ],
+        }))
+        .sort(
+          (left, right) =>
+            (left.at ? Date.parse(left.at) : 0) -
+            (right.at ? Date.parse(right.at) : 0),
+        ),
+    [opportunityView?.history.transitions, t],
   );
   return (
     <RouteDrawer
@@ -552,70 +659,6 @@ export default function CrmOpportunityPreview(): ReactElement {
               )}
             </section>
 
-            {contact ? (
-              <section
-                className='min-w-0 border-t pt-5'
-                aria-labelledby='opportunity-contact-heading'
-              >
-                <h3
-                  id='opportunity-contact-heading'
-                  className='mb-3 text-sm font-medium'
-                >
-                  {t('crm.opportunities.person')}
-                </h3>
-                <h4 className='mb-3 break-words font-medium'>
-                  {contact.firstName} {contact.lastName}
-                </h4>
-                <FieldList
-                  className='grid-cols-1'
-                  items={[
-                    {
-                      label: t('crm.contacts.jobTitle'),
-                      value: contact.title,
-                    },
-                    {
-                      label: t('crm.contacts.email'),
-                      value: contact.email,
-                    },
-                    {
-                      label: t('crm.contacts.phone'),
-                      value: contact.phone,
-                    },
-                  ]}
-                />
-              </section>
-            ) : null}
-
-            {company ? (
-              <section
-                className='min-w-0 border-t pt-5'
-                aria-labelledby='opportunity-company-heading'
-              >
-                <h3
-                  id='opportunity-company-heading'
-                  className='mb-3 text-sm font-medium'
-                >
-                  {t('crm.opportunities.organization')}
-                </h3>
-                <h4 className='mb-3 truncate font-medium' title={company.name}>
-                  {company.name}
-                </h4>
-                <FieldList
-                  className='grid-cols-1'
-                  items={[
-                    {
-                      label: t('crm.companies.industry'),
-                      value: company.industry,
-                    },
-                    {
-                      label: t('crm.companies.phone'),
-                      value: company.phone,
-                    },
-                  ]}
-                />
-              </section>
-            ) : null}
-
             <OpportunityProgression
               opportunity={opportunity}
               view={opportunityView}
@@ -624,6 +667,120 @@ export default function CrmOpportunityPreview(): ReactElement {
                 await context.onOpportunityChanged();
               }}
             />
+
+            <section
+              className='min-w-0 border-t pt-5'
+              aria-labelledby='opportunity-contact-heading'
+            >
+              <h3
+                id='opportunity-contact-heading'
+                className='mb-3 text-sm font-medium'
+              >
+                {t('crm.opportunities.person')}
+              </h3>
+              <SectionState
+                loading={contactQuery.loading}
+                loadingLabel={t('crm.opportunities.clientLoading')}
+                error={contactQuery.error}
+                deniedLabel={t('crm.opportunities.clientDenied')}
+                failedLabel={t('crm.opportunities.clientFailed')}
+                empty={!contact}
+                emptyLabel={
+                  opportunity.contactId
+                    ? t('crm.opportunities.clientUnavailable')
+                    : t('crm.opportunities.noPerson')
+                }
+                onRetry={contactQuery.reload}
+                retryLabel={t('crm.opportunities.retry')}
+              >
+                {contact ? (
+                  <div className='flex min-w-0 flex-col gap-3'>
+                    <h4 className='break-words font-medium'>
+                      <RecordLink
+                        className='underline'
+                        to={`/crm/customers/contact/${encodeURIComponent(contact.id)}`}
+                      >
+                        {contact.firstName} {contact.lastName}
+                      </RecordLink>
+                    </h4>
+                    <FieldList
+                      className='grid-cols-1'
+                      items={[
+                        {
+                          label: t('crm.contacts.jobTitle'),
+                          value: contact.title,
+                        },
+                        {
+                          label: t('crm.contacts.email'),
+                          value: contact.email,
+                        },
+                        {
+                          label: t('crm.contacts.phone'),
+                          value: contact.phone,
+                        },
+                      ]}
+                    />
+                  </div>
+                ) : null}
+              </SectionState>
+            </section>
+
+            <section
+              className='min-w-0 border-t pt-5'
+              aria-labelledby='opportunity-company-heading'
+            >
+              <h3
+                id='opportunity-company-heading'
+                className='mb-3 text-sm font-medium'
+              >
+                {t('crm.opportunities.organization')}
+              </h3>
+              <SectionState
+                loading={companyQuery.loading}
+                loadingLabel={t('crm.opportunities.clientLoading')}
+                error={companyQuery.error}
+                deniedLabel={t('crm.opportunities.clientDenied')}
+                failedLabel={t('crm.opportunities.clientFailed')}
+                empty={!company}
+                emptyLabel={
+                  opportunity.companyId
+                    ? t('crm.opportunities.clientUnavailable')
+                    : t('crm.opportunities.noOrganization')
+                }
+                onRetry={companyQuery.reload}
+                retryLabel={t('crm.opportunities.retry')}
+              >
+                {company ? (
+                  <div className='flex min-w-0 flex-col gap-3'>
+                    <h4
+                      className='break-words font-medium'
+                      title={company.name}
+                    >
+                      <RecordLink
+                        className='underline'
+                        to={`/crm/customers/company/${encodeURIComponent(company.id)}`}
+                      >
+                        {company.name}
+                      </RecordLink>
+                    </h4>
+                    <FieldList
+                      className='grid-cols-1'
+                      items={[
+                        {
+                          label: t('crm.companies.industry'),
+                          value: company.industry,
+                        },
+                        {
+                          label: t('crm.companies.phone'),
+                          value: company.phone,
+                        },
+                      ]}
+                    />
+                  </div>
+                ) : null}
+              </SectionState>
+            </section>
+
             <OpportunityProject
               opportunity={opportunity}
               view={opportunityView}
@@ -635,26 +792,28 @@ export default function CrmOpportunityPreview(): ReactElement {
           </aside>
 
           <div className='min-w-0 space-y-8'>
-            {taskRead.can || taskCreate.can ? (
-              <>
-                <OpportunityFocus
-                  activities={activityQuery.activities}
-                  loading={activityQuery.loading}
-                  error={activityQuery.error}
-                  formatDate={formatDate}
-                  ownerNames={people}
-                  onReload={activityQuery.reload}
-                  form={
-                    taskCreate.can ? (
-                      <ActivityForm
-                        opportunityId={opportunity.id}
-                        onCreated={activityQuery.reload}
-                      />
-                    ) : null
-                  }
-                />
-              </>
-            ) : null}
+            <OpportunityActivities
+              opportunityId={opportunity.id}
+              activities={activityQuery.activities}
+              loading={activityQuery.loading}
+              error={activityQuery.error}
+              denied={!taskRead.can && !taskRead.isPending}
+              formatDate={formatDate}
+              ownerNames={people}
+              onReload={activityQuery.reload}
+              companyId={opportunity.companyId ?? null}
+              contactId={opportunity.contactId ?? null}
+              createForm={
+                taskRead.can && taskCreate.can ? (
+                  <ActivityForm
+                    opportunityId={opportunity.id}
+                    companyId={opportunity.companyId ?? null}
+                    contactId={opportunity.contactId ?? null}
+                    onSaved={activityQuery.reload}
+                  />
+                ) : null
+              }
+            />
 
             <section
               className='flex min-w-0 flex-col gap-3 border-t pt-5'
@@ -664,32 +823,16 @@ export default function CrmOpportunityPreview(): ReactElement {
                 id='opportunity-history-heading'
                 className='text-sm font-medium'
               >
-                {t('crm.opportunities.history')}
+                {t('crm.opportunities.stageHistory')}
               </h3>
-              {historyEntries.length ? (
+              {stageHistory.length ? (
                 <ol
                   className='flex min-w-0 flex-col gap-4 border-l pl-4'
                   data-testid='opportunity-history'
                 >
-                  {historyEntries.map((entry) => (
+                  {stageHistory.map((entry) => (
                     <li key={entry.id} className='flex min-w-0 flex-col gap-1'>
-                      <div className='flex min-w-0 flex-wrap items-center gap-2'>
-                        <p className='min-w-0 flex-1 break-words'>
-                          {entry.label}
-                        </p>
-                        {entry.status ? (
-                          <StatusBadge
-                            tone={TASK_STATUS_TONES[entry.status] ?? 'neutral'}
-                          >
-                            {t(`crm.status.${entry.status}`)}
-                          </StatusBadge>
-                        ) : null}
-                      </div>
-                      {entry.description ? (
-                        <p className='break-words text-sm text-muted-foreground'>
-                          {entry.description}
-                        </p>
-                      ) : null}
+                      <p className='min-w-0 break-words'>{entry.label}</p>
                       <div className='flex min-w-0 flex-wrap gap-x-2 text-sm text-muted-foreground'>
                         {formatDate(entry.at) ? (
                           <time dateTime={entry.at ?? undefined}>
@@ -702,19 +845,12 @@ export default function CrmOpportunityPreview(): ReactElement {
                           <span>{people[entry.actorId]}</span>
                         ) : null}
                       </div>
-                      {entry.dueAt && formatDate(entry.dueAt) ? (
-                        <p className='break-words text-sm text-muted-foreground'>
-                          {t('crm.opportunities.activityScheduledFor', {
-                            date: formatDate(entry.dueAt),
-                          })}
-                        </p>
-                      ) : null}
                     </li>
                   ))}
                 </ol>
               ) : (
                 <p className='text-sm text-muted-foreground'>
-                  {t('crm.opportunities.historyEmpty')}
+                  {t('crm.opportunities.stageHistoryEmpty')}
                 </p>
               )}
             </section>
@@ -958,20 +1094,29 @@ function OpportunityProgression({
     resource: { type: 'composite', id: 'crm.projects' },
     action: 'create',
   });
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState(false);
-  const transition = view.available.find(
-    (candidate) =>
-      candidate.allowed &&
-      candidate.name !== 'lose' &&
-      candidate.to.some((stage) => stage !== view.state),
+  const transitions = useMemo(
+    () =>
+      view.available.flatMap((candidate) => {
+        if (!candidate.allowed) return [];
+        const target = candidate.to.find((stage) => stage !== view.state);
+        if (!target) return [];
+        // Winning opens the delivery project, so it needs the project permission too.
+        if (candidate.name === 'win' && !projectPermission.can) return [];
+        return [{ name: candidate.name, target }];
+      }),
+    [projectPermission.can, view.available, view.state],
   );
-  if (!transition || !permission.can) return null;
-  if (transition.name === 'win' && !projectPermission.can) return null;
+  if (!permission.can || transitions.length === 0) return null;
+  const forward = transitions.find((candidate) => candidate.name !== 'lose');
+  const lose = transitions.find((candidate) => candidate.name === 'lose');
 
-  const targetStage = transition.to[0];
-  const advance = async (): Promise<void> => {
-    setPending(true);
+  const run = async (transition: {
+    readonly name: string;
+    readonly target: string;
+  }): Promise<void> => {
+    setPending(transition.name);
     setError(false);
     try {
       await fireOpportunity(
@@ -986,33 +1131,60 @@ function OpportunityProgression({
       await onChanged();
       toaster.show({
         type: 'success',
-        title: t('crm.opportunities.stageAdvanced', {
-          stage: t(`crm.stage.${targetStage}`),
-        }),
+        title:
+          transition.name === 'win'
+            ? t('crm.opportunities.stageWon')
+            : transition.name === 'lose'
+              ? t('crm.opportunities.stageLost')
+              : t('crm.opportunities.stageAdvanced', {
+                  stage: t(`crm.stage.${transition.target}`),
+                }),
       });
     } catch {
       setError(true);
     } finally {
-      setPending(false);
+      setPending(null);
     }
   };
 
   return (
     <section
-      className='flex flex-wrap items-center gap-3 border-t pt-4'
-      aria-label={t('crm.opportunities.stage')}
+      className='flex min-w-0 flex-col gap-3 border-t pt-4'
+      aria-labelledby='opportunity-progression-heading'
     >
-      <Button
-        data-testid='opportunity-progress'
-        disabled={pending}
-        onClick={() => void advance()}
-      >
-        {pending
-          ? t('crm.opportunities.saving')
-          : t('crm.opportunities.advanceTo', {
-              stage: t(`crm.stage.${targetStage}`),
-            })}
-      </Button>
+      <h3 id='opportunity-progression-heading' className='text-sm font-medium'>
+        {t('crm.opportunities.stage')}
+      </h3>
+      <div className='flex flex-wrap items-center gap-2'>
+        {forward ? (
+          <Button
+            data-testid='opportunity-progress'
+            disabled={pending !== null}
+            onClick={() => void run(forward)}
+          >
+            {pending === forward.name
+              ? t('crm.opportunities.saving')
+              : forward.name === 'win'
+                ? t('crm.opportunities.markWon')
+                : t('crm.opportunities.advanceTo', {
+                    stage: t(`crm.stage.${forward.target}`),
+                  })}
+          </Button>
+        ) : null}
+        {lose ? (
+          <Button
+            data-testid='opportunity-lose'
+            variant='outline'
+            className='text-destructive'
+            disabled={pending !== null}
+            onClick={() => void run(lose)}
+          >
+            {pending === lose.name
+              ? t('crm.opportunities.saving')
+              : t('crm.opportunities.markLost')}
+          </Button>
+        ) : null}
+      </div>
       {error ? (
         <p className='text-sm text-destructive' role='alert'>
           {t('crm.opportunities.stageAdvanceFailed')}
@@ -1053,6 +1225,7 @@ function OpportunityProject({
   const [project, setProject] = useState<CrmProject | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
   const won = view.state === 'won';
 
   useEffect(() => {
@@ -1075,10 +1248,16 @@ function OpportunityProject({
     return () => {
       active = false;
     };
-  }, [api, opportunity.id, view.version, viewPermission.can, won]);
+  }, [api, opportunity.id, revision, view.version, viewPermission.can, won]);
 
   if (!won) return null;
-  const loading = viewPermission.can && !loaded && !failed;
+  const loading =
+    viewPermission.isPending || (viewPermission.can && !loaded && !failed);
+  const retry = (): void => {
+    setLoaded(false);
+    setFailed(false);
+    setRevision((value) => value + 1);
+  };
 
   const create = async (): Promise<void> => {
     try {
@@ -1110,7 +1289,11 @@ function OpportunityProject({
       <h3 id='opportunity-project-heading' className='text-sm font-medium'>
         {t('crm.projects.delivery')}
       </h3>
-      {project ? (
+      {!viewPermission.can && !viewPermission.isPending ? (
+        <p className='text-sm text-muted-foreground' role='alert'>
+          {t('crm.projects.denied')}
+        </p>
+      ) : project ? (
         <Link
           to={`/crm/projects/${encodeURIComponent(project.id)}/drawer`}
           className='w-fit underline'
@@ -1121,151 +1304,244 @@ function OpportunityProject({
         <p className='text-sm text-muted-foreground'>
           {t('crm.projects.loading')}
         </p>
-      ) : createPermission.can ? (
+      ) : failed ? (
+        <div className='flex flex-col items-start gap-2'>
+          <p className='text-sm text-muted-foreground' role='alert'>
+            {t('crm.projects.loadFailed')}
+          </p>
+          <Button variant='outline' size='sm' onClick={retry}>
+            {t('crm.opportunities.retry')}
+          </Button>
+        </div>
+      ) : (
         <>
           <p className='text-sm text-muted-foreground'>
             {t('crm.projects.createHint')}
           </p>
-          <PendingButton
-            type='button'
-            busy={submission.submitting}
-            onClick={() => void create()}
-          >
-            {t('crm.projects.create')}
-          </PendingButton>
+          {createPermission.can ? (
+            <PendingButton
+              type='button'
+              busy={submission.submitting}
+              onClick={() => void create()}
+            >
+              {t('crm.projects.create')}
+            </PendingButton>
+          ) : null}
         </>
-      ) : failed ? (
-        <p className='text-sm text-muted-foreground'>
-          {t('crm.projects.loadFailed')}
-        </p>
-      ) : null}
+      )}
     </section>
   );
 }
 
-function OpportunityFocus({
+function OpportunityActivities({
+  opportunityId,
   activities,
   loading,
   error,
+  denied,
   formatDate,
   ownerNames,
   onReload,
-  form,
+  companyId,
+  contactId,
+  createForm,
 }: {
+  readonly opportunityId: string;
   readonly activities: readonly CrmTask[];
   readonly loading: boolean;
   readonly error: unknown;
+  readonly denied: boolean;
   readonly formatDate: (value: string | null | undefined) => string | null;
   readonly ownerNames: Readonly<Record<string, string>>;
   readonly onReload: () => void;
-  readonly form: ReactNode;
+  readonly companyId: string | null;
+  readonly contactId: string | null;
+  readonly createForm: ReactNode;
 }): ReactElement {
   const { t } = useTranslation();
-  const upcoming = useMemo(
-    () =>
-      activities
-        .filter(isOpenActivity)
-        .sort(
-          (left, right) =>
-            (activityDueInstant(left) ?? Number.POSITIVE_INFINITY) -
-            (activityDueInstant(right) ?? Number.POSITIVE_INFINITY),
-        ),
-    [activities],
+  const taskEdit = useCan({
+    resource: { type: 'composite', id: 'crm.tasks' },
+    action: 'edit',
+  });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const sorted = useMemo(() => sortActivities(activities), [activities]);
+  const open = sorted.filter(isOpenActivity);
+  const past = sorted.filter((activity) => !isOpenActivity(activity));
+
+  const item = (activity: CrmTask): ReactElement => (
+    <li
+      key={activity.id}
+      className='flex min-w-0 flex-col gap-2 rounded-lg border p-3'
+      data-testid='opportunity-activity'
+    >
+      {editingId === activity.id ? (
+        <ActivityForm
+          opportunityId={opportunityId}
+          companyId={companyId}
+          contactId={contactId}
+          activity={activity}
+          onCancel={() => setEditingId(null)}
+          onSaved={() => {
+            setEditingId(null);
+            onReload();
+          }}
+        />
+      ) : (
+        <>
+          <div className='flex min-w-0 flex-wrap items-center justify-between gap-2'>
+            <p className='min-w-0 flex-1 break-words font-medium'>
+              <span className='font-normal text-muted-foreground'>
+                {t(
+                  `crm.tasks.activityTypes.${normalizeActivityType(activity.activityType)}`,
+                )}
+                {' · '}
+              </span>
+              {activity.subject}
+            </p>
+            <StatusBadge tone={TASK_STATUS_TONES[activity.status] ?? 'neutral'}>
+              {t(`crm.status.${activity.status}`)}
+            </StatusBadge>
+          </div>
+          <p className='break-words text-sm text-muted-foreground'>
+            {activityDueInstant(activity) === null
+              ? t('crm.opportunities.activityNoDueDate')
+              : t('crm.opportunities.activityScheduledFor', {
+                  date: formatDate(activity.dueAt) ?? '—',
+                })}
+            {activity.ownerId && ownerNames[activity.ownerId]
+              ? ` · ${ownerNames[activity.ownerId]}`
+              : ''}
+          </p>
+          {activity.description ? (
+            <p className='break-words text-sm text-muted-foreground'>
+              {activity.description}
+            </p>
+          ) : null}
+          {taskEdit.can ? (
+            <Button
+              type='button'
+              size='sm'
+              variant='outline'
+              className='self-start'
+              onClick={() => setEditingId(activity.id)}
+            >
+              {t('crm.edit')}
+            </Button>
+          ) : null}
+        </>
+      )}
+    </li>
   );
 
   return (
     <section
-      className='flex min-w-0 flex-col gap-3 border-t pt-4'
+      className='flex min-w-0 flex-col gap-3 border-t pt-5'
       aria-labelledby='opportunity-activities-heading'
     >
       <h3 id='opportunity-activities-heading' className='text-sm font-medium'>
         {t('crm.opportunities.activities')}
       </h3>
-      <section
-        className='flex min-w-0 flex-col gap-3'
-        aria-labelledby='opportunity-focus-heading'
-      >
-        <h4 id='opportunity-focus-heading' className='font-medium'>
-          {t('crm.opportunities.focus')}
-        </h4>
-        {loading ? (
-          <Loading
-            label={t('crm.opportunities.loading')}
-            className='min-h-12'
-          />
-        ) : error ? (
-          <Alert variant='destructive'>
-            <AlertDescription className='flex flex-col items-start gap-2'>
-              <p>
-                {error instanceof ApiClientError && error.status === 403
-                  ? t('crm.opportunities.activitiesDenied')
-                  : t('crm.opportunities.activitiesFailed')}
+      {denied ? (
+        <p className='text-sm text-muted-foreground' role='alert'>
+          {t('crm.opportunities.activitiesDenied')}
+        </p>
+      ) : loading ? (
+        <Loading label={t('crm.opportunities.loading')} className='min-h-12' />
+      ) : error ? (
+        <Alert variant='destructive'>
+          <AlertDescription className='flex flex-col items-start gap-2'>
+            <p>
+              {error instanceof ApiClientError && error.status === 403
+                ? t('crm.opportunities.activitiesDenied')
+                : t('crm.opportunities.activitiesFailed')}
+            </p>
+            <Button variant='outline' size='sm' onClick={onReload}>
+              {t('crm.opportunities.retry')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : activities.length === 0 ? (
+        <p className='text-sm text-muted-foreground'>
+          {t('crm.opportunities.activitiesEmpty')}
+        </p>
+      ) : (
+        <>
+          <section
+            className='flex min-w-0 flex-col gap-3'
+            aria-labelledby='opportunity-focus-heading'
+          >
+            <h4 id='opportunity-focus-heading' className='font-medium'>
+              {t('crm.opportunities.focus')}
+            </h4>
+            {open.length ? (
+              <ol className='flex min-w-0 flex-col gap-3'>{open.map(item)}</ol>
+            ) : (
+              <p className='text-sm text-muted-foreground'>
+                {t('crm.opportunities.focusEmpty')}
               </p>
-              <Button variant='outline' size='sm' onClick={onReload}>
-                {t('crm.opportunities.retry')}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : upcoming.length ? (
-          <ol className='flex min-w-0 flex-col gap-3'>
-            {upcoming.map((activity) => (
-              <li
-                key={activity.id}
-                className='flex min-w-0 flex-col gap-2 rounded-lg border p-3'
+            )}
+          </section>
+          {past.length ? (
+            <section
+              className='flex min-w-0 flex-col gap-3'
+              aria-labelledby='opportunity-activity-history-heading'
+            >
+              <h4
+                id='opportunity-activity-history-heading'
+                className='font-medium'
               >
-                <div className='flex min-w-0 flex-wrap items-center justify-between gap-2'>
-                  <p className='min-w-0 flex-1 break-words font-medium'>
-                    {activity.subject}
-                  </p>
-                  <StatusBadge
-                    tone={TASK_STATUS_TONES[activity.status] ?? 'neutral'}
-                  >
-                    {t(`crm.status.${activity.status}`)}
-                  </StatusBadge>
-                </div>
-                <p className='break-words text-sm text-muted-foreground'>
-                  {t('crm.opportunities.activityScheduledFor', {
-                    date: formatDate(activity.dueAt) ?? '—',
-                  })}
-                  {activity.ownerId && ownerNames[activity.ownerId]
-                    ? ` · ${ownerNames[activity.ownerId]}`
-                    : ''}
-                </p>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className='text-sm text-muted-foreground'>
-            {t('crm.opportunities.focusEmpty')}
-          </p>
-        )}
-        {form}
-      </section>
+                {t('crm.opportunities.activityHistoryTitle')}
+              </h4>
+              <ol
+                className='flex min-w-0 flex-col gap-3'
+                data-testid='activity-history'
+              >
+                {past.map(item)}
+              </ol>
+            </section>
+          ) : null}
+        </>
+      )}
+      {createForm}
     </section>
   );
 }
 
 function ActivityForm({
   opportunityId,
-  onCreated,
+  companyId,
+  contactId,
+  activity,
+  onSaved,
+  onCancel,
 }: {
   readonly opportunityId: string;
-  readonly onCreated: () => void;
+  readonly companyId: string | null;
+  readonly contactId: string | null;
+  /** Present when an existing activity is edited instead of a new one created. */
+  readonly activity?: CrmTask;
+  readonly onSaved: () => void;
+  readonly onCancel?: () => void;
 }): ReactElement | null {
   const { t } = useTranslation();
   const api = useApiClient();
   const toaster = useToaster();
   const { session } = useAuthentication();
+  const editing = Boolean(activity);
   const permission = useCan({
     resource: { type: 'composite', id: 'crm.tasks' },
-    action: 'create',
+    action: editing ? 'edit' : 'create',
   });
   const formId = useId();
   const submission = useSubmission({
-    scope: `${session?.user.id}:crm:opportunity-activity:${opportunityId}`,
+    scope: `${session?.user.id}:crm:opportunity-activity:${opportunityId}${activity ? `:${activity.id}` : ''}`,
   });
+  const savedValues = useMemo(
+    () => (activity ? activityFormValues(activity) : EMPTY_ACTIVITY),
+    [activity],
+  );
   const form = useForm<ActivityFormValues>({
-    defaultValues: EMPTY_ACTIVITY,
+    defaultValues: savedValues,
     shouldFocusError: false,
   });
   const [error, setError] = useState<unknown>();
@@ -1276,58 +1552,85 @@ function ActivityForm({
     try {
       const saved = await submission.run(
         form.getValues(),
-        async (key, signal, input) => {
+        async (_key, _signal, input) => {
           let valid = false;
           await form.handleSubmit(() => {
             valid = true;
           })();
           if (!valid) return;
-          return api.request<{ data: CrmTask }>({
-            path: `/crmOpportunities/${encodeURIComponent(opportunityId)}/activities`,
-            method: 'POST',
-            headers: { 'Idempotency-Key': key },
-            signal,
-            json: {
+          const dueAt =
+            input.dueAtDate && input.dueAtTime
+              ? new Date(`${input.dueAtDate}T${input.dueAtTime}`).toISOString()
+              : null;
+          if (activity) {
+            await updateCrmRecord(api, 'crmTasks', activity.id, {
               subject: input.subject.trim(),
+              activityType: input.activityType,
+              description: input.description.trim() || null,
+              dueAt,
+              status: input.status,
+            });
+          } else {
+            await createCrmRecord(api, 'crmTasks', {
+              subject: input.subject.trim(),
+              activityType: input.activityType,
               ...(input.description.trim()
                 ? { description: input.description.trim() }
                 : {}),
-              ...(input.dueAtDate && input.dueAtTime
-                ? {
-                    dueAt: new Date(
-                      `${input.dueAtDate}T${input.dueAtTime}`,
-                    ).toISOString(),
-                  }
-                : {}),
-            },
-          });
+              ...(dueAt ? { dueAt } : {}),
+              opportunityId,
+              ...(companyId ? { companyId } : {}),
+              ...(contactId ? { contactId } : {}),
+            });
+          }
+          return { saved: true };
         },
       );
       if (!saved) return;
       announceDataChange({ scopes: [`crmTasks/opportunity/${opportunityId}`] });
-      form.reset(EMPTY_ACTIVITY);
-      onCreated();
+      form.reset(activity ? savedValues : EMPTY_ACTIVITY);
+      onSaved();
       toaster.show({
         type: 'success',
-        title: t('crm.opportunities.activityCreated'),
+        title: t(
+          activity
+            ? 'crm.opportunities.activitySaved'
+            : 'crm.opportunities.activityCreated',
+        ),
       });
     } catch (cause) {
       setError(cause);
     }
   };
 
+  const activityTypeOptions = CRM_TASK_ACTIVITY_TYPES.map((activityType) => ({
+    value: activityType,
+    label: t(`crm.tasks.activityTypes.${activityType}`),
+  }));
+  const statusOptions = CRM_TASK_STATUSES.map((status) => ({
+    value: status,
+    label: t(`crm.status.${status}`),
+  }));
+
   return (
     <FeedbackForm
       id={formId}
+      data-testid={
+        editing
+          ? 'opportunity-activity-edit-form'
+          : 'opportunity-activity-create-form'
+      }
       className='flex min-w-0 flex-col gap-3 rounded-lg border p-3'
       values={form.getValues}
-      savedValues={EMPTY_ACTIVITY}
+      savedValues={savedValues}
       error={error}
       errorContent={
         submission.pending
           ? t('crm.opportunities.activityUncertain')
           : error instanceof ApiClientError && error.status === 403
-            ? t('crm.opportunities.activityDenied')
+            ? editing
+              ? t('crm.forbidden')
+              : t('crm.opportunities.activityDenied')
             : undefined
       }
       validationErrors={form.formState.errors}
@@ -1364,6 +1667,40 @@ function ActivityForm({
                   aria-required='true'
                   aria-invalid={fieldState.invalid}
                 />
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
+          <Controller
+            control={form.control}
+            name='activityType'
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor={`${formId}-activity-type`}>
+                  {t('crm.tasks.activityType')}
+                </FieldLabel>
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger
+                    id={`${formId}-activity-type`}
+                    className='w-full'
+                    aria-invalid={fieldState.invalid}
+                  >
+                    <SelectValue>
+                      {(selected: unknown) =>
+                        activityTypeOptions.find(
+                          (option) => option.value === selected,
+                        )?.label ?? ''
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activityTypeOptions.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <FieldError errors={[fieldState.error]} />
               </Field>
             )}
@@ -1444,18 +1781,65 @@ function ActivityForm({
               )}
             />
           </div>
+          {editing ? (
+            <Controller
+              control={form.control}
+              name='status'
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor={`${formId}-status`}>
+                    {t('crm.tasks.status')}
+                  </FieldLabel>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger
+                      id={`${formId}-status`}
+                      className='w-full'
+                      aria-invalid={fieldState.invalid}
+                    >
+                      <SelectValue>
+                        {(selected: unknown) =>
+                          statusOptions.find(
+                            (option) => option.value === selected,
+                          )?.label ?? ''
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {statusOptions.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FieldError errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+          ) : null}
         </FieldGroup>
       </fieldset>
-      <PendingButton
-        type='submit'
-        form={formId}
-        busy={submission.submitting}
-        pendingLabel={t('crm.opportunities.saving')}
-        disabled={!session}
-        className='self-start'
-      >
-        {t('crm.opportunities.addActivity')}
-      </PendingButton>
+      <div className='flex flex-wrap gap-2'>
+        <PendingButton
+          type='submit'
+          form={formId}
+          busy={submission.submitting}
+          pendingLabel={t('crm.opportunities.saving')}
+          disabled={!session}
+        >
+          {editing ? t('crm.save') : t('crm.opportunities.addActivity')}
+        </PendingButton>
+        {onCancel ? (
+          <Button
+            type='button'
+            variant='outline'
+            disabled={submission.submitting}
+            onClick={onCancel}
+          >
+            {t('crm.cancel')}
+          </Button>
+        ) : null}
+      </div>
     </FeedbackForm>
   );
 }

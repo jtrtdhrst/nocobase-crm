@@ -238,6 +238,24 @@ test('previews opportunity data from list and Kanban, persists activity and keep
     preview.getByRole('heading', { name: 'Organization' }),
   ).toBeVisible();
 
+  // Dark mode keeps the same content, and the activity field works by keyboard.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(preview.getByText('$8,250', { exact: true })).toBeVisible();
+  await capture(page, 'opportunity-preview-desktop-dark-en');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveClass(/light/);
+  const subjectField = page.getByRole('textbox', {
+    name: 'Activity',
+    exact: true,
+  });
+  await subjectField.focus();
+  await expect(subjectField).toBeFocused();
+  await page.keyboard.type('Keyboard note');
+  await expect(subjectField).toHaveValue('Keyboard note');
+  await page.keyboard.press('Tab');
+  await expect(subjectField).not.toBeFocused();
+
   await page.getByTestId('opportunity-edit').click();
   const editForm = page.getByTestId('opportunity-edit-form');
   await expect(editForm).toBeVisible();
@@ -291,7 +309,9 @@ test('previews opportunity data from list and Kanban, persists activity and keep
     /\S+/,
   );
 
-  await page.getByLabel('Activity').fill('Review the revised proposal');
+  await page
+    .getByRole('textbox', { name: 'Activity', exact: true })
+    .fill('Review the revised proposal');
   await page
     .getByLabel('Description')
     .fill('Confirm the updated commercial terms with Morgan.');
@@ -302,28 +322,36 @@ test('previews opportunity data from list and Kanban, persists activity and keep
     .click();
   await page.getByLabel('Time').fill('16:30');
   await page.getByRole('button', { name: 'Add activity' }).click();
-  await expect(
-    page
-      .getByTestId('opportunity-history')
-      .getByText('Activity: Review the revised proposal'),
-  ).toBeVisible();
-  await expect(
-    page
-      .getByTestId('opportunity-history')
-      .getByText('Confirm the updated commercial terms with Morgan.'),
-  ).toBeVisible();
-  const activityHistory = page
-    .getByTestId('opportunity-history')
-    .locator('li')
-    .filter({ hasText: 'Activity: Review the revised proposal' });
-  await expect(activityHistory).toContainText(opportunity.ownerName);
-  await expect(activityHistory.locator('time')).toBeVisible();
   const focus = page.getByRole('region', { name: 'Focus' });
   await expect(focus.getByText('Review the revised proposal')).toBeVisible();
   await expect(focus.getByText(/^Scheduled for /)).toBeVisible();
   await expect(
+    focus.getByText('Confirm the updated commercial terms with Morgan.'),
+  ).toBeVisible();
+  await expect(focus).toContainText(opportunity.ownerName);
+  // An activity is not a stage change: the stage history keeps its two entries.
+  await expect(
     page.getByTestId('opportunity-history').locator('li'),
-  ).toHaveCount(3);
+  ).toHaveCount(2);
+
+  // Edit the activity through the shared CRM task helpers: a call, then done.
+  await focus.getByRole('button', { name: 'Edit' }).click();
+  const activityEdit = page.getByTestId('opportunity-activity-edit-form');
+  await expect(activityEdit).toBeVisible();
+  await activityEdit.getByLabel('Activity type').click();
+  await page.getByRole('option', { name: 'Call' }).click();
+  await activityEdit.getByLabel('Status').click();
+  await page.getByRole('option', { name: 'Done' }).click();
+  await activityEdit.getByRole('button', { name: 'Save' }).click();
+  const pastActivities = page.getByTestId('activity-history');
+  await expect(
+    pastActivities.getByText('Review the revised proposal'),
+  ).toBeVisible();
+  await expect(pastActivities).toContainText('Call');
+  await expect(pastActivities).toContainText('Done');
+  await expect(page.getByTestId('opportunity-activity-edit-form')).toHaveCount(
+    0,
+  );
 
   await page.reload();
   const reloadedDrawer = page.getByRole('dialog');
@@ -332,11 +360,8 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   ).toBeVisible();
   await expect(
     reloadedDrawer
-      .getByTestId('opportunity-history')
-      .getByText('Activity: Review the revised proposal'),
-  ).toBeVisible();
-  await expect(
-    reloadedDrawer.getByText('Review the revised proposal', { exact: true }),
+      .getByTestId('activity-history')
+      .getByText('Review the revised proposal'),
   ).toBeVisible();
   await capture(page, 'opportunity-preview-desktop-with-close-date-en');
 
@@ -374,7 +399,7 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   ).toBeVisible();
   await expect(
     page
-      .getByTestId('opportunity-history')
+      .getByTestId('activity-history')
       .getByText('Review the revised proposal'),
   ).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
@@ -393,8 +418,8 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   expect(viewportHasOverflow).toBe(false);
   await capture(page, 'opportunity-preview-phone-en');
   await page
-    .getByTestId('opportunity-history')
-    .getByText('Activity: Review the revised proposal')
+    .getByTestId('activity-history')
+    .getByText('Review the revised proposal')
     .scrollIntoViewIfNeeded();
   await capture(page, 'opportunity-preview-phone-activity-en');
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
@@ -481,6 +506,14 @@ test('hides and rejects progression without its permission and shows an empty cl
     await expect(deniedPage.getByTestId('opportunity-stage')).toHaveText('New');
     await expect(deniedPage.getByTestId('opportunity-progress')).toHaveCount(0);
     await expect(deniedPage.getByTestId('opportunity-edit')).toHaveCount(0);
+    await expect(
+      deniedPage.getByText(
+        'Your role cannot view activities for this opportunity.',
+      ),
+    ).toBeVisible();
+    await expect(
+      deniedPage.getByText('Your role cannot view this client record.'),
+    ).toHaveCount(2);
     const deniedUpdate = await deniedContext.request.post(
       apiPath('/crmOpportunities/updateOne'),
       {
@@ -511,6 +544,47 @@ async function newBrowserContext(browser: Browser) {
   return browser.newContext({ locale: 'en-US' });
 }
 
+test('Escape closes the preview immediately and guards unsaved activity input', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page, adminCredentials);
+  const title = `Escape deal ${randomUUID().slice(0, 8)}`;
+  const opportunity = await createOpportunity(page, title);
+  const drawerPath = appPath(
+    `/crm/opportunities/${encodeURIComponent(opportunity.id)}/drawer`,
+  );
+
+  await page.goto(drawerPath);
+  await expect(
+    page.getByRole('dialog').getByRole('heading', { name: title }),
+  ).toBeVisible();
+  // Nothing typed: Escape closes at once, without a question.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+  await page.goto(drawerPath);
+  await expect(
+    page.getByRole('dialog').getByRole('heading', { name: title }),
+  ).toBeVisible();
+  const subject = page.getByRole('textbox', {
+    name: 'Activity',
+    exact: true,
+  });
+  await subject.fill('Unsaved call notes');
+  await page.keyboard.press('Escape');
+  const question = page.getByRole('alertdialog');
+  await expect(question).toBeVisible();
+  await expect(question).toContainText('Discard changes?');
+  await question.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(subject).toHaveValue('Unsaved call notes');
+  await page.keyboard.press('Escape');
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
 
 test('uses outcome filters instead of Won/Lost columns and exposes deal activity/actions', async ({
   page,
@@ -529,27 +603,30 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
   const taskDeal = await createOpportunity(page, taskTitle);
 
   // Drive the real lifecycle to Negotiation; the UI then performs the Win transition.
-  for (const [index, transition] of ['qualify', 'propose', 'negotiate'].entries()) {
-    const response = await page.context().request.post(
-      apiPath(`/crmOpportunities/${wonDeal.id}/fire`),
-      {
+  for (const [index, transition] of [
+    'qualify',
+    'propose',
+    'negotiate',
+  ].entries()) {
+    // Creating the record already writes version 1, so the i-th transition expects i + 1.
+    const response = await page
+      .context()
+      .request.post(apiPath(`/crmOpportunities/${wonDeal.id}/fire`), {
         headers: writeHeaders(),
-        data: { transition, expectVersion: index },
-      },
-    );
+        data: { transition, expectVersion: index + 1 },
+      });
     expect(response.status()).toBe(200);
   }
 
-  const activityResponse = await page.context().request.post(
-    apiPath(`/crmOpportunities/${taskDeal.id}/activities`),
-    {
+  const activityResponse = await page
+    .context()
+    .request.post(apiPath(`/crmOpportunities/${taskDeal.id}/activities`), {
       headers: writeHeaders(),
       data: {
         subject: 'Send pricing follow-up',
         dueAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       },
-    },
-  );
+    });
   expect(activityResponse.status()).toBe(200);
 
   await page.goto(appPath('/crm/opportunities'));
@@ -562,27 +639,52 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
   await expect(page.getByRole('region', { name: 'Lost' })).toHaveCount(0);
 
   const taskCard = page.locator(`[data-opportunity-id="${taskDeal.id}"]`);
-  await expect(taskCard.getByText('Send pricing follow-up')).toBeVisible();
-  await expect(taskCard).toContainText('Upcoming');
+  // The card exposes the activity through its health indicator; the subject
+  // and the due state live in the indicator's popover.
+  const taskIndicator = taskCard.getByRole('button', {
+    name: /Next activity scheduled/,
+  });
+  await expect(taskIndicator).toHaveAttribute(
+    'data-activity-health',
+    'scheduled',
+  );
+  await taskIndicator.click();
+  await expect(page.getByText('Send pricing follow-up')).toBeVisible();
+  await page.keyboard.press('Escape');
 
   const wonCard = page.locator(`[data-opportunity-id="${wonDeal.id}"]`);
-  await wonCard.getByRole('button', { name: `Actions for ${wonTitle}` }).click();
+  await wonCard
+    .getByRole('button', { name: `Actions for ${wonTitle}` })
+    .click();
   await page.getByRole('menuitem', { name: 'Mark as won' }).click();
   await expect(wonCard).toHaveCount(0);
   await page.getByRole('button', { name: /Won/ }).click();
-  await expect(page.getByRole('link', { name: wonTitle, exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: wonTitle, exact: true }),
+  ).toBeVisible();
 
-  await page.getByRole('button', { name: /Open/ }).click();
+  // The outcome filter button reads "Open <count>"; "Open Agent" and
+  // "Open account menu" are different buttons in the shell. Choosing an
+  // outcome filter switches to the list view, so the cards need Kanban again.
+  await page.getByRole('button', { name: /^Open \d+$/ }).click();
+  await page.getByRole('tab', { name: 'Kanban' }).click();
   const lostCard = page.locator(`[data-opportunity-id="${lostDeal.id}"]`);
-  await lostCard.getByRole('button', { name: `Actions for ${lostTitle}` }).click();
-  await page.getByRole('menuitem', { name: 'Mark as lost' }).click();
+  await lostCard
+    .getByRole('button', { name: `Actions for ${lostTitle}` })
+    .click();
+  await page.getByRole('menuitem', { name: 'Lose' }).click();
   await expect(lostCard).toHaveCount(0);
   await page.getByRole('button', { name: /Lost/ }).click();
-  await expect(page.getByRole('link', { name: lostTitle, exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: lostTitle, exact: true }),
+  ).toBeVisible();
 
-  await page.getByRole('button', { name: /Open/ }).click();
+  await page.getByRole('button', { name: /^Open \d+$/ }).click();
+  await page.getByRole('tab', { name: 'Kanban' }).click();
   const deleteCard = page.locator(`[data-opportunity-id="${deleteDeal.id}"]`);
-  await deleteCard.getByRole('button', { name: `Actions for ${deleteTitle}` }).click();
+  await deleteCard
+    .getByRole('button', { name: `Actions for ${deleteTitle}` })
+    .click();
   await page.getByRole('menuitem', { name: 'Delete opportunity' }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog.getByText(deleteTitle)).toBeVisible();
