@@ -13,13 +13,16 @@ The delivery pipeline is Issue → PR → CI → Review → Merge → Staging �
 | PR preview deploy and browser E2E                                                   | `pull_request_target` workflow uses trusted base-branch YAML; unprivileged build checks out exact PR SHA, isolated deploy job uses the repo CI key without PR checkout, trusted base tests run against app `nocobase-crm-pr-<n>` in `preview`                                                                                                                           | GitHub Actions + Studio CI setup            |
 | Staging deploy                                                                      | Push to `main` runs `.github/workflows/nb-studio-crm-test.yml`: `Test and build CRM` (typecheck, test, build `--tar`), then `Deploy CRM to Test` deploys `storage/exports/dist.tar.gz` to app `crm`, environment `test`, only when runtime files changed                                                                                                                | GitHub Actions + `nb-studio deploy`         |
 
-## Lead Agent routing
-
-Studio keeps Iceman as first choice and Subq as fallback after 45 s, with a 180 s delegation queue timeout. Project-manager principles route implementation work to Subq and read-only review to Iceman. Keep existing agent and model assignments unchanged.
 
 | Runner diagnosis                                                                    | `nocobase-runner status/logs --run <run-id>`; a stuck worker is stopped by server-side release, never by killing the worker process                                                                                                                                                                                                                                     | WSL runner (`~/.local/bin/nocobase-runner`) |
 | Release                                                                             | `v*` tag on a verified `main` commit and the artifact built from the same SHA (CI artifact `crm-test-<sha>`, retention 1 day, or local `pnpm build --target linux-x64 --node-version 24 --tar`)                                                                                                                                                                         | git tags + GitHub Actions                   |
 | Production                                                                          | Coolify app `nocobase-v3-beta` rebuilds from git source `https://github.com/jtrtdhrst/nocobase-crm` at the release tag (dockerfile build pack, port 13000, health check `/main/api/healthz`). After verification, record the deployed release with `nb-studio release mark-production`; recording marks the release as production in Studio and never deploys by itself | Coolify + `nb-studio release`               |
+
+
+## Lead Agent routing
+
+Studio keeps Iceman as first choice and Subq as fallback after 45 s, with a 180 s delegation queue timeout. Project-manager principles route implementation work to Subq and read-only review to Iceman. Keep existing agent and model assignments unchanged.
+
 
 The required context runs repository lint, changed-file formatting checks,
 typecheck, unit/integration tests, two browser E2E flows and the deployment
