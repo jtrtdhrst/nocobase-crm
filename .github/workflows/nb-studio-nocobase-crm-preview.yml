@@ -1,4 +1,4 @@
-# The workflow definition comes from the trusted base branch.
+﻿# The workflow definition comes from the trusted base branch.
 # Build checks out PR source without credentials; deploy does not check out PR source.
 # The E2E job runs the base branch's tests against the deployed PR preview.
 name: NocoBase Studio nocobase-crm preview
@@ -25,7 +25,7 @@ env:
   NB_STUDIO_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/main'
 
 concurrency:
-  group: nb-studio-nocobase-crm-preview-${{ github.event.pull_request.number || inputs.pull_request_number }}
+  group: nb-studio-nocobase-crm-preview-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}
   cancel-in-progress: true
 
 jobs:
@@ -33,15 +33,15 @@ jobs:
     name: Build preview archive without secrets
     runs-on: ubuntu-latest
     env:
-      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pull_request_number }}
-      PR_SHA: ${{ github.event.pull_request.head.sha || inputs.head_sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}
+      PR_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.head_sha }}
     steps:
       - name: Verify the selected PR head for manual dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ inputs.pull_request_number }}
-          PR_SHA: ${{ inputs.head_sha }}
+          PR_NUMBER: ${{ github.event.inputs.pull_request_number }}
+          PR_SHA: ${{ github.event.inputs.head_sha }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pull-request.json"
           node <<'NODE'
@@ -56,7 +56,7 @@ jobs:
           NODE
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || inputs.head_sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.event.inputs.head_sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -69,7 +69,7 @@ jobs:
       - name: Upload preview archive
         uses: actions/upload-artifact@v4
         with:
-          name: nocobase-crm-preview-${{ github.event.pull_request.number || inputs.pull_request_number }}-${{ github.event.pull_request.head.sha || inputs.head_sha }}
+          name: nocobase-crm-preview-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-${{ github.event.pull_request.head.sha || github.event.inputs.head_sha }}
           path: storage/exports/dist.tar.gz
           if-no-files-found: error
           retention-days: 1
@@ -80,12 +80,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
-      group: nb-studio-nocobase-crm-preview-deploy-${{ github.event.pull_request.number || inputs.pull_request_number }}
+      group: nb-studio-nocobase-crm-preview-deploy-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}
       cancel-in-progress: true
     env:
-      APP_ID: nocobase-crm-pr-${{ github.event.pull_request.number || inputs.pull_request_number }}-ci
+      APP_ID: nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
       ENVIRONMENT: preview
-      PR_SHA: ${{ github.event.pull_request.head.sha || inputs.head_sha }}
+      PR_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.head_sha }}
       LOGS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Install and authenticate nb-studio
@@ -121,7 +121,7 @@ jobs:
       - name: Download the exact PR build artifact
         uses: actions/download-artifact@v4
         with:
-          name: nocobase-crm-preview-${{ github.event.pull_request.number || inputs.pull_request_number }}-${{ github.event.pull_request.head.sha || inputs.head_sha }}
+          name: nocobase-crm-preview-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-${{ github.event.pull_request.head.sha || github.event.inputs.head_sha }}
           path: ${{ runner.temp }}/artifact
       - name: Verify the preview archive
         run: test -s "$RUNNER_TEMP/artifact/dist.tar.gz"
@@ -211,8 +211,10 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Run base branch browser tests against this PR preview
         env:
-          APP_URL: ${{ env.NB_STUDIO_URL }}/nocobase-crm-pr-${{ github.event.pull_request.number || inputs.pull_request_number }}-ci/crm
+          APP_URL: ${{ env.NB_STUDIO_URL }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci/crm
           # These must be dedicated, least-privileged credentials for disposable PR preview Apps.
+          APP_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
+          APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
           E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
         run: pnpm test:e2e
