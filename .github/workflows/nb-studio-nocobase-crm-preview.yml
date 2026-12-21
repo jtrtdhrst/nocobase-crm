@@ -1,4 +1,4 @@
-# The workflow definition comes from the trusted base branch.
+﻿# The workflow definition comes from the trusted base branch.
 # Build checks out PR source without credentials; deploy does not check out PR source.
 # The E2E job runs the base branch's tests against the deployed PR preview.
 name: NocoBase Studio nocobase-crm preview
@@ -141,7 +141,7 @@ jobs:
           NODE
       - name: Verify the new preview deployment is running
         run: |
-          for attempt in $(seq 1 36); do
+          for attempt in $(seq 1 120); do
             nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-after.json"
             if node <<'NODE'
           const fs = require('node:fs');
