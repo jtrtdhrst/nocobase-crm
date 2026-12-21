@@ -35,7 +35,7 @@ The application-owned login, registration, password-recovery and device pages
 share a token-based responsive frame. The brand panel stays dark in both
 themes through existing auth-brand tokens. English, Chinese and Polish cover
 labels, validation and result/error states. Keyboard focus is visible and
-actions have at least 44 px touch targets at the standard root font size.
+actions have at least 44 CSS px touch targets, including in Compact density.
 Registration and recovery follow server capabilities; no endpoint, guard or
 authentication policy changes are part of this presentation work. See
 [authentication screens](auth-ui.md) for user guidance and verification limits.

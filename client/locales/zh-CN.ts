@@ -6,6 +6,7 @@ const zhCN: AppResource = {
   // The template's own copy; see `./en-US.ts`.
   ...systemZhCN,
   ...fileUi,
+  'auth.marketingTitleSecond': '构建可靠的业务系统',
   'auth.invalidCredentials': '用户名、邮箱或密码不正确。请检查后重试。',
   'auth.resumeDescription':
     '请登录以继续。如果会话已结束，请重新输入账户信息。',

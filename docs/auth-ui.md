@@ -27,7 +27,7 @@ unchanged.
 
 All Auth and device copy is available in English, Chinese and Polish, including
 validation and failure states. Controls have labels, visible keyboard focus and
-at least 44 px touch targets at the standard root font size. The brand panel
+at least 44 CSS px touch targets, including in Compact density. The brand panel
 uses the theme's existing `--auth-brand-*` tokens and stays dark in both modes;
 forms use the application palette rather than a local hard-coded palette.
 

@@ -14,6 +14,7 @@ import enUS from '../../client/locales/en-US.js';
 import zhCN from '../../client/locales/zh-CN.js';
 import plPL from '../../client/locales/pl-PL.js';
 import { authErrorKey } from '../../client/pages/auth/error-message.js';
+import DevicePage from '../../client/pages/auth/device.js';
 
 const resetState = vi.hoisted(() => ({
   success: false,
@@ -22,8 +23,21 @@ const resetState = vi.hoisted(() => ({
   failed: false,
   retry: vi.fn(),
 }));
+const deviceState = vi.hoisted(() => ({
+  client: {
+    $fetch: vi.fn(async () => ({
+      data: { client_id: 'nocobase-cli', status: 'approved' },
+      error: null,
+    })),
+  },
+}));
 
 vi.mock('@nocobase/app-plugin-authentication/client', () => ({
+  useAuthentication: () => ({
+    session: { user: { id: 'test-user' } },
+    isPending: false,
+    client: deviceState.client,
+  }),
   useSignUpAvailable: () => true,
   usePasswordResetCapability: () => ({
     data: { passwordResetAvailable: resetState.available },
@@ -65,6 +79,20 @@ function renderPage(value: I18nRuntime, page: ReactElement) {
   );
 }
 describe('authentication translations', () => {
+  it('renders the device approval result in Polish through the existing device component', async () => {
+    const value = await runtime();
+    await value.changeLanguage('pl-PL');
+    render(
+      <I18nProvider runtime={value}>
+        <MemoryRouter initialEntries={['/device?user_code=ABCD-EFGH']}>
+          <DevicePage />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Urządzenie zatwierdzone. Wróć do terminala',
+    );
+  });
   it('has explicit Polish copy for every authentication and device key', () => {
     for (const key of Object.keys(enUS).filter((key) =>
       /^(auth|deviceApproval)\./u.test(key),
@@ -100,7 +128,9 @@ describe('authentication translations', () => {
         '密码已重置，请用新密码登录。',
       );
       await act(() => value.changeLanguage('pl-PL'));
-      expect(screen.getByRole('status')).toHaveTextContent('Hasło zostało zmienione.');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Hasło zostało zmienione.',
+      );
       expect(screen.queryByLabelText('Nowe hasło')).not.toBeInTheDocument();
     } finally {
       resetState.success = false;
@@ -178,5 +208,16 @@ describe('authentication translations', () => {
     expect(screen.getByText('此密码重置链接无效或已过期。')).toBeVisible();
     expect(screen.getByText('如果账户存在，重置链接已发送。')).toBeVisible();
     expect(await screen.findByRole('status', { name: '加载中' })).toBeVisible();
+    await act(() => value.changeLanguage('pl-PL'));
+    expect(
+      screen.getByText(
+        'Ten link do zmiany hasła jest nieprawidłowy lub wygasł.',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        'Jeśli konto istnieje, link do zmiany hasła został wysłany.',
+      ),
+    ).toBeVisible();
   });
 });
