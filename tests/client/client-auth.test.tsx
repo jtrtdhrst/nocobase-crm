@@ -19,7 +19,7 @@ import ForgotPasswordPage from '../../client/pages/auth/forgot-password.tsx';
 import RegisterPage from '../../client/pages/auth/register.tsx';
 
 const passwordLoginAction = vi.hoisted(() => ({
-  error: undefined as { message: string } | undefined,
+  error: undefined as { message: string; code?: string } | undefined,
   isPending: false,
   submit: vi.fn(),
 }));
@@ -113,10 +113,13 @@ describe('application authentication pages', () => {
   });
 
   it('shows the action error', () => {
-    passwordLoginAction.error = { message: 'Invalid username or password.' };
+    passwordLoginAction.error = {
+      message: 'Invalid username or password.',
+      code: 'INVALID_USERNAME_OR_PASSWORD',
+    };
     renderAt('/', <LoginPage />);
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Invalid username or password.',
+      'Invalid username, email or password.',
     );
     passwordLoginAction.error = undefined;
   });

@@ -6,6 +6,19 @@ const zhCN: AppResource = {
   // The template's own copy; see `./en-US.ts`.
   ...systemZhCN,
   ...fileUi,
+  'auth.invalidCredentials': '用户名、邮箱或密码不正确。请检查后重试。',
+  'auth.resumeDescription':
+    '请登录以继续。如果会话已结束，请重新输入账户信息。',
+  'auth.sessionExpired': '会话已结束，请重新登录以继续。',
+  'auth.accountDisabled': '此账户已停用，请联系管理员。',
+  'auth.rateLimited': '尝试次数过多，请稍后重试。',
+  'auth.networkError': '无法连接，请检查网络后重试。',
+  'auth.passwordRequirements': '密码不符合配置的长度要求，请选择其他密码。',
+  'auth.loginFailed': '无法登录。请检查账户信息后重试，或联系管理员。',
+  'auth.registrationFailed':
+    '无法使用这些信息注册。请检查用户名、邮箱和密码，或登录已有账户。',
+  'auth.resetRequestFailed': '无法申请重置链接，请重试或联系管理员。',
+  'auth.resetFailed': '无法重置密码，请申请新链接或联系管理员。',
   navigation: {
     ...systemZhCN.navigation,
     crmLeads: '线索',

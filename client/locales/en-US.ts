@@ -8,6 +8,25 @@ const enUS = {
   // `./system/` so a template upgrade can replace it without touching the application's copy below.
   ...systemEnUS,
   ...fileUi,
+  'auth.invalidCredentials':
+    'Invalid username, email or password. Check your details and try again.',
+  'auth.resumeDescription':
+    'Sign in to continue. If your session has ended, use your account details again.',
+  'auth.sessionExpired': 'Your session has ended. Sign in again to continue.',
+  'auth.accountDisabled': 'This account is disabled. Contact an administrator.',
+  'auth.rateLimited': 'Too many attempts. Wait a moment and try again.',
+  'auth.networkError':
+    'Unable to connect. Check your connection and try again.',
+  'auth.passwordRequirements':
+    'The password does not meet the configured length requirements. Choose a different password.',
+  'auth.loginFailed':
+    'Unable to sign in. Check your details and try again, or contact an administrator.',
+  'auth.registrationFailed':
+    'Unable to register with these details. Check your username, email and password, or sign in to an existing account.',
+  'auth.resetRequestFailed':
+    'Unable to request a reset link. Try again or contact an administrator.',
+  'auth.resetFailed':
+    'Unable to reset the password. Request a new link or contact an administrator.',
   // The application's copy goes here, one group per feature. A shared group such as `navigation` is extended by
   // spreading the system one first, `navigation: { ...systemEnUS.navigation, orders: 'Orders' }`, since a group
   // written here replaces the system group of the same name rather than merging with it.

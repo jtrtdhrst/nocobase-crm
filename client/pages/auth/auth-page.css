@@ -7,10 +7,6 @@
   );
 }
 
-.dark .auth-page > aside {
-  border-color: transparent;
-}
-
 .dark .auth-page [data-slot='input'],
 .dark .auth-page [data-slot='input-group'] {
   background-color: var(--card);
@@ -29,8 +25,36 @@
   gap: calc(var(--spacing) * 4);
 }
 
-.auth-login-page form [data-slot='input'],
-.auth-login-page form [data-slot='input-group'],
-.auth-login-page form button[type='submit'] {
-  height: calc(var(--spacing) * 10);
+.auth-page main {
+  min-width: 0;
+}
+
+/* Preserve the shared forms while making every action usable by touch, including recovery links. */
+.auth-page main [data-slot='input'],
+.auth-page main [data-slot='input-group'],
+.auth-page main button {
+  min-height: max(2.75rem, calc(var(--spacing) * 11));
+}
+
+.auth-page main [data-slot='input-group'] button {
+  min-width: max(2.75rem, calc(var(--spacing) * 11));
+}
+
+.auth-page main a {
+  display: inline-flex;
+  align-items: center;
+  min-height: max(2.75rem, calc(var(--spacing) * 11));
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.auth-page main a:focus-visible {
+  border-radius: var(--radius);
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.auth-page main [role='alert'],
+.auth-page main [role='status'] {
+  overflow-wrap: anywhere;
 }

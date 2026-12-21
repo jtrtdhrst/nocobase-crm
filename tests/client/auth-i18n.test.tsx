@@ -10,6 +10,10 @@ import LoginPage from '../../client/pages/auth/login.js';
 import RegisterPage from '../../client/pages/auth/register.js';
 import ResetPasswordPage from '../../client/pages/auth/reset-password.js';
 import { Loading } from '../../client/components/loading.js';
+import enUS from '../../client/locales/en-US.js';
+import zhCN from '../../client/locales/zh-CN.js';
+import plPL from '../../client/locales/pl-PL.js';
+import { authErrorKey } from '../../client/pages/auth/error-message.js';
 
 const resetState = vi.hoisted(() => ({
   success: false,
@@ -47,7 +51,7 @@ async function runtime() {
   const value = new I18nRuntime({
     applicationNamespace: 'app',
     defaultLocale: 'en-US',
-    locales: ['en-US', 'zh-CN'],
+    locales: ['en-US', 'zh-CN', 'pl-PL'],
   });
   value.registerApplicationNamespace('app', locales);
   await value.init('en-US');
@@ -61,6 +65,27 @@ function renderPage(value: I18nRuntime, page: ReactElement) {
   );
 }
 describe('authentication translations', () => {
+  it('has explicit Polish copy for every authentication and device key', () => {
+    for (const key of Object.keys(enUS).filter((key) =>
+      /^(auth|deviceApproval)\./u.test(key),
+    )) {
+      expect(Object.hasOwn(plPL, key)).toBe(true);
+      expect(Reflect.get(plPL, key)).toEqual(expect.any(String));
+      expect(Reflect.get(zhCN, key)).toEqual(expect.any(String));
+    }
+  });
+  it('maps known errors and uses safe translated fallback copy for unknown responses', () => {
+    expect(authErrorKey(undefined, 'auth.loginFailed')).toBeUndefined();
+    expect(
+      authErrorKey({ code: 'INVALID_EMAIL_OR_PASSWORD' }, 'auth.loginFailed'),
+    ).toBe('auth.invalidCredentials');
+    expect(authErrorKey({ code: 'SESSION_EXPIRED' }, 'auth.loginFailed')).toBe(
+      'auth.sessionExpired',
+    );
+    expect(authErrorKey({ code: 'UNKNOWN' }, 'auth.loginFailed')).toBe(
+      'auth.loginFailed',
+    );
+  });
   it('shows translated success and stops offering a second reset', async () => {
     resetState.success = true;
     try {
@@ -74,6 +99,9 @@ describe('authentication translations', () => {
       expect(screen.getByRole('status')).toHaveTextContent(
         '密码已重置，请用新密码登录。',
       );
+      await act(() => value.changeLanguage('pl-PL'));
+      expect(screen.getByRole('status')).toHaveTextContent('Hasło zostało zmienione.');
+      expect(screen.queryByLabelText('Nowe hasło')).not.toBeInTheDocument();
     } finally {
       resetState.success = false;
     }

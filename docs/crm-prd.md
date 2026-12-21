@@ -29,6 +29,17 @@ second data layer or orchestrator for client handling.
 
 ## Functional requirements by module
 
+### Authentication
+
+The application-owned login, registration, password-recovery and device pages
+share a token-based responsive frame. The brand panel stays dark in both
+themes through existing auth-brand tokens. English, Chinese and Polish cover
+labels, validation and result/error states. Keyboard focus is visible and
+actions have at least 44 px touch targets at the standard root font size.
+Registration and recovery follow server capabilities; no endpoint, guard or
+authentication policy changes are part of this presentation work. See
+[authentication screens](auth-ui.md) for user guidance and verification limits.
+
 ### Companies (`crmCompanies`)
 
 A company is an organization and has no email field: an email address belongs
