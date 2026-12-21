@@ -82,7 +82,7 @@ jobs:
           if (!response.ok || data?.app?.id !== process.env.APP_ID || data?.app?.environmentId !== process.env.ENVIRONMENT || data?.environment?.id !== process.env.ENVIRONMENT) {
             throw new Error('Refusing to deploy: Studio target is not this PR preview App.');
           }
-          fs.appendFileSync(process.env.GITHUB_ENV, `BASELINE_DEPLOYMENT_ID=${data.app.currentDeploymentId ?? ''}\\n`);
+          fs.appendFileSync(process.env.GITHUB_ENV, `BASELINE_DEPLOYMENT_ID=${data.app.currentDeploymentId ?? ''}\n`);
           console.log(`Verified preview target ${data.app.id} in ${data.environment.id}; previous deployment=${data.app.currentDeploymentId ?? 'none'}`);
           NODE
       - name: Download the exact PR build artifact
@@ -123,7 +123,7 @@ jobs:
               version: data.currentVersion,
             };
             console.log(JSON.stringify(result));
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\\nVerified preview deployment: ${JSON.stringify(result)}\\n`);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified preview deployment: ${JSON.stringify(result)}\n`);
             process.exit(0);
           }
           process.exit(1);
