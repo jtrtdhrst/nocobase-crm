@@ -15,6 +15,9 @@ A stub that satisfies a type or a screenshot is not a delivery.
   update every consumer and test in the same change. Search the repository
   for the old shape instead of fixing only the reported failure.
 - Run affected tests locally before pushing. CI remains the merge gate, not the first signal that the change is broken.
-- A PR is done only when every required check has completed successfully on the exact current head SHA. Pending, skipped, cancelled, missing, or stale results are not green.
+- A PR is done only when every required check has completed successfully for
+  the current PR revision. Record the SHA each check tested; after any branch
+  update, all required checks must pass again. Pending, skipped, cancelled,
+  missing, or stale results are not green.
 - When a check fails, record its name, head SHA, failing step, and log evidence. A failure outside the diff is not automatically pre-existing: rerun it once on the same SHA or compare it against the target SHA before classifying it. Keep the PR open until the cause is fixed or the check succeeds.
 - Defect fixes need a regression test that fails before the fix and passes after it. Do not weaken a test to match broken output; change an assertion only when its old expectation was wrong, and explain why in the PR.
