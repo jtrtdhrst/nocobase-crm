@@ -110,7 +110,19 @@ jobs:
         run: nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT" --repository "$GITHUB_REPOSITORY"
       - name: Verify the preview App target
         run: |
-          nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app.json"
+          # app ensure can return before a just-created App is readable by the CI key; retry briefly.
+          for attempt in 1 2 3 4 5 6; do
+            if nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app.json"; then
+              break
+            fi
+            if [ "$attempt" -eq 6 ]; then
+              cat "$RUNNER_TEMP/app.json"
+              exit 1
+            fi
+            delay=$((attempt * 5))
+            echo "app get for $APP_ID was refused; retrying in ${delay}s (attempt $attempt/6)."
+            sleep "$delay"
+          done
           node <<'NODE'
           const fs = require('node:fs');
           const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app.json', 'utf8'));
