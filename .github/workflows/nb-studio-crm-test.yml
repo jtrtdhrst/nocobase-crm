@@ -6,9 +6,9 @@ name: NocoBase Studio CRM Test
 
 on:
   push:
-    branches: ['main', 'agent/**']
+    branches: ["main", "agent/**"]
   pull_request:
-    branches: ['main']
+    branches: ["main"]
     types: [opened, synchronize, reopened]
 
 concurrency:
@@ -19,11 +19,11 @@ permissions:
   contents: read
 
 env:
-  NB_STUDIO_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/main'
-  APP_ID: 'crm'
-  ENVIRONMENT: 'test'
+  NB_STUDIO_URL: "https://nocobase-git-hooks.kompaszbiorek.pl/main"
+  APP_ID: "crm"
+  ENVIRONMENT: "test"
   LOGS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-  TEST_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/crm/crm/opportunities'
+  TEST_URL: "https://nocobase-git-hooks.kompaszbiorek.pl/crm/crm/opportunities"
 
 jobs:
   build:
