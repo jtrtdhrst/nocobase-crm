@@ -187,7 +187,13 @@ const taskFields = [
   'timeEstimateMinutes',
   'assigneeId',
 ];
-const taskEditFields = ['subject', 'activityType', 'description', 'dueAt', 'status'];
+const taskEditFields = [
+  'subject',
+  'activityType',
+  'description',
+  'dueAt',
+  'status',
+];
 const leadFields = [
   'id',
   'title',
@@ -517,7 +523,9 @@ const leadOptionsQuerySchema = z.object({
 });
 const taskCreateSchema = z.strictObject({
   subject: z.string().min(1).max(255),
-  activityType: z.enum(['call', 'meeting', 'email', 'follow_up', 'task']).default('task'),
+  activityType: z
+    .enum(['call', 'meeting', 'email', 'follow_up', 'task'])
+    .default('task'),
   description: z.string().max(5000).optional(),
   dueAt: z.string().datetime().optional(),
   companyId: z.string().min(1).max(64).optional(),
@@ -4229,13 +4237,16 @@ export default defineApiRoutes(async (app: Application) => {
       const deleted = await database.transaction(async (tx) => {
         const [tasks, matters, leads] = await Promise.all([
           tx.repository('crmTasks').findMany({
-            filter: { opportunityId: id }, limit: 1,
+            filter: { opportunityId: id },
+            limit: 1,
           }),
           tx.repository('crmMatters').findMany({
-            filter: { opportunityId: id }, limit: 1,
+            filter: { opportunityId: id },
+            limit: 1,
           }),
           tx.repository('crmLeads').findMany({
-            filter: { convertedOpportunityId: id }, limit: 1,
+            filter: { convertedOpportunityId: id },
+            limit: 1,
           }),
         ]);
         if (tasks.length || matters.length || leads.length) {
@@ -4255,10 +4266,7 @@ export default defineApiRoutes(async (app: Application) => {
         for (const relationship of relationships) {
           await tx.repository('crmClientRelationships').deleteOne({
             filter: {
-              id: databaseString(
-                relationship.id,
-                'crmClientRelationships.id',
-              ),
+              id: databaseString(relationship.id, 'crmClientRelationships.id'),
             },
           });
         }
