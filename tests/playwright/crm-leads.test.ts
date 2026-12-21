@@ -279,6 +279,13 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   }
 
   await persistedLeadDrawer
+    .getByRole('button', { name: 'Edit lead details' })
+    .click();
+  const qualifyDialog = page.getByRole('dialog', { name: 'Edit lead' });
+  await qualifyDialog.getByLabel('Prospect status').click();
+  await page.getByRole('option', { name: 'Qualified', exact: true }).click();
+  await qualifyDialog.getByRole('button', { name: 'Save' }).click();
+  await persistedLeadDrawer
     .getByRole('button', { name: 'Convert to opportunity' })
     .click();
   await expect(
@@ -395,17 +402,12 @@ test('shows the leads workspace in Polish and dark mode', async ({ page }) => {
   await page.getByRole('menuitemradio', { name: 'Dark' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
 
-  // Polish copy through the signed-in user's language preference: the switcher persists
-  // it on the server with this endpoint, and the server preference wins over browser storage.
-  const localeResponse = await page.request.put(
-    new URL('api/i18n/locale', appRoot).toString(),
-    {
-      data: { locale: 'pl-PL' },
-      headers: { origin: applicationOrigin },
-    },
-  );
-  expect(localeResponse.ok()).toBe(true);
-  await page.reload();
+  // Switch the language like a user: the account menu updates the interface,
+  // browser storage and the server preference together, so it survives a reload.
+  await page.getByRole('button', { name: 'Open account menu' }).click();
+  // The language entry is a submenu: hovering opens it without toggling it shut.
+  await page.getByRole('menuitem', { name: 'Language' }).hover();
+  await page.getByRole('menuitemradio', { name: 'polski' }).click();
   await expect(page.getByRole('heading', { name: 'Leady' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Do obsłużenia' })).toBeVisible();
   await expect(page.getByRole('searchbox', { name: /Szukaj/ })).toBeVisible();
