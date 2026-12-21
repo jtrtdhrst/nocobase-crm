@@ -82,7 +82,8 @@ jobs:
           if (!response.ok || data?.app?.id !== process.env.APP_ID || data?.app?.environmentId !== process.env.ENVIRONMENT || data?.environment?.id !== process.env.ENVIRONMENT) {
             throw new Error('Refusing to deploy: Studio target is not this PR preview App.');
           }
-          console.log(`Verified preview target ${data.app.id} in ${data.environment.id}`);
+          fs.appendFileSync(process.env.GITHUB_ENV, `BASELINE_DEPLOYMENT_ID=${data.app.currentDeploymentId ?? ''}\\n`);
+          console.log(`Verified preview target ${data.app.id} in ${data.environment.id}; previous deployment=${data.app.currentDeploymentId ?? 'none'}`);
           NODE
       - name: Download the exact PR build artifact
         uses: actions/download-artifact@v4
@@ -95,6 +96,48 @@ jobs:
         run: |
           nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/deploy.json"
           node -e 'const r=JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP+"/deploy.json","utf8")); if(!r.ok) throw Error("Studio deploy failed"); console.log(JSON.stringify(r.result?.data ?? r.result));'
+      - name: Verify the new preview deployment is running
+        run: |
+          for attempt in $(seq 1 36); do
+            nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-after.json"
+            if node <<'NODE'
+          const fs = require('node:fs');
+          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app-after.json', 'utf8'));
+          const data = response.result?.data;
+          const valid = response.ok
+            && data?.app?.id === process.env.APP_ID
+            && data?.app?.environmentId === process.env.ENVIRONMENT
+            && data?.environment?.id === process.env.ENVIRONMENT
+            && data?.app?.currentDeploymentId
+            && data.app.currentDeploymentId !== process.env.BASELINE_DEPLOYMENT_ID
+            && data?.runtime?.available === true
+            && data?.runtime?.state === 'running'
+            && data?.hasPendingDeployment === false
+            && (data?.variables?.missing?.length ?? 0) === 0;
+          if (valid) {
+            const result = {
+              appId: data.app.id,
+              environmentId: data.environment.id,
+              deploymentId: data.app.currentDeploymentId,
+              runtime: data.runtime.state,
+              version: data.currentVersion,
+            };
+            console.log(JSON.stringify(result));
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\\nVerified preview deployment: ${JSON.stringify(result)}\\n`);
+            process.exit(0);
+          }
+          process.exit(1);
+          NODE
+            then
+              break
+            fi
+            if [ "$attempt" -eq 36 ]; then
+              cat "$RUNNER_TEMP/app-after.json"
+              echo "PR preview did not reach a new healthy deployment."
+              exit 1
+            fi
+            sleep 5
+          done
       - name: Report preview build succeeded
         continue-on-error: true
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state succeeded --logs "$LOGS"
@@ -123,4 +166,7 @@ jobs:
       - name: Run base branch browser tests against this PR preview
         env:
           APP_URL: https://nocobase-git-hooks.kompaszbiorek.pl/nocobase-crm-pr-${{ github.event.pull_request.number }}-ci/crm
+          # Public default account for this disposable PR App; no repository secret reaches the test runner.
+          E2E_USERNAME: nocobase
+          E2E_PASSWORD: admin123
         run: pnpm test:e2e
