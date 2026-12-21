@@ -115,7 +115,6 @@ async function createUser(
 }
 
 test('planner scheduling persists, versions, and removes only the block', async ({
-  app,
   testApp,
 }) => {
   const anonymousBoard = await testApp.request(`/planner/board?${range()}`);
