@@ -1,12 +1,12 @@
 # Adapted from the Studio-managed workflow on build/pristine-template (nb-studio-crm-test.yml):
-# pull requests to main run lint, format, typecheck, tests, browser E2E and build as the required gate; pushes to main
-# additionally deploy the exact commit to the Studio Test app (crm/test). Regenerate from
-# Studio (Releases > NocoBase CRM > Staging > Deployment / CI setup) when that flow is used.
+# pushes to agent/** run lint, format, typecheck, unit/integration tests and an archive build before PR.
+# Pull requests run the full gate; pushes to main additionally deploy the exact commit to Studio Test
+# (crm/test). Regenerate from Studio (Releases > NocoBase CRM > Staging > Deployment / CI setup) when used.
 name: NocoBase Studio CRM Test
 
 on:
   push:
-    branches: ['main']
+    branches: ['main', 'agent/**']
   pull_request:
     branches: ['main']
     types: [opened, synchronize, reopened]
@@ -68,10 +68,13 @@ jobs:
       # application on a fresh SQLite database, so neither depends on a shared
       # environment or a previous run's data.
       - name: Install Playwright Chromium
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
         run: pnpm exec playwright install --with-deps chromium
       - name: CRM company and contact E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
         run: pnpm test:e2e:app tests/playwright/crm-company-contact-model.test.ts
       - name: Opportunity activity E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
         run: pnpm test:e2e:app tests/playwright/crm-opportunity-activity-indicator.test.ts
       - name: Build deployment archive
         run: pnpm build --target linux-x64 --tar
@@ -103,7 +106,7 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `deploy=${runtimeChanged}\n`);
           NODE
       - name: Upload Test deployment archive
-        if: ${{ github.event_name == 'push' && steps.changes.outputs.deploy == 'true' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.changes.outputs.deploy == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: crm-test-${{ github.sha }}
@@ -114,7 +117,7 @@ jobs:
   deploy:
     name: Deploy CRM to Test
     needs: build
-    if: ${{ github.event_name == 'push' && needs.build.outputs.deploy == 'true' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.deploy == 'true' }}
     runs-on: ubuntu-latest
     concurrency:
       group: nb-studio-crm-main-test
@@ -216,7 +219,7 @@ jobs:
   mark-production:
     name: Mark release as production
     needs: deploy
-    if: ${{ github.event_name == 'push' && needs.deploy.result == 'success' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Install and authenticate nb-studio (unscoped key)
