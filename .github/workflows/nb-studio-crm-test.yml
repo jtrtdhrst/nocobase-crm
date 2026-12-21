@@ -1,5 +1,5 @@
 # Adapted from the Studio-managed workflow on build/pristine-template (nb-studio-crm-test.yml):
-# pull requests to main run typecheck, tests and build as the required gate; pushes to main
+# pull requests to main run lint, format, typecheck, tests, browser E2E and build as the required gate; pushes to main
 # additionally deploy the exact commit to the Studio Test app (crm/test). Regenerate from
 # Studio (Releases > NocoBase CRM > Staging > Deployment / CI setup) when that flow is used.
 name: NocoBase Studio CRM Test
@@ -38,6 +38,10 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Format check
+        run: pnpm format:check
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit and integration tests
