@@ -104,7 +104,7 @@ jobs:
           if (!response.ok || sourceSha !== process.env.PR_SHA || !deploymentId) {
             throw new Error('Studio did not accept a deployment for the exact PR head SHA.');
           }
-          fs.appendFileSync(process.env.GITHUB_ENV, `EXPECTED_DEPLOYMENT_ID=${deploymentId}\\n`);
+          fs.appendFileSync(process.env.GITHUB_ENV, `EXPECTED_DEPLOYMENT_ID=${deploymentId}\n`);
           console.log(JSON.stringify({ appId: data.release.appId, sourceSha, deploymentId }));
           NODE
       - name: Verify the new preview deployment is running
