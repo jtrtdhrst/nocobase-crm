@@ -184,10 +184,19 @@ const taskUpdateSchema = z
     dueAt: z.string().datetime().nullable().optional(),
     status: z.enum(TASK_STATUSES).optional(),
     priority: z.enum(TASK_PRIORITIES).optional(),
-    timeEstimateMinutes: z.number().int().min(1).max(43_200).nullable().optional(),
+    timeEstimateMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(43_200)
+      .nullable()
+      .optional(),
     assigneeId: z.string().min(1).max(64).nullable().optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, 'Provide a field to change.');
+  .refine(
+    (value) => Object.keys(value).length > 0,
+    'Provide a field to change.',
+  );
 
 const boardQuerySchema = z.object({
   from: z.string().datetime(),
@@ -217,6 +226,35 @@ async function requirePolicies(
     if (!policies?.[table]) throw denied(decision);
   }
   return { decision, policies: policies as Record<string, never> };
+}
+
+function recordId(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isSafeInteger(value)) {
+    return value.toString();
+  }
+  if (typeof value === 'bigint') return value.toString();
+  throw new Error('Expected a scalar CRM record identifier.');
+}
+
+function persistedDateTime(value: unknown): string {
+  const date =
+    value instanceof Date
+      ? value
+      : typeof value === 'string'
+        ? new Date(value)
+        : undefined;
+  if (!date || Number.isNaN(date.getTime())) {
+    throw new Error('Expected a valid persisted schedule date.');
+  }
+  return date.toISOString();
+}
+
+function persistedTimezone(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error('Expected a persisted schedule time zone.');
+  }
+  return value;
 }
 
 function invalidTimeRange(startAt: string, endAt: string): void {
@@ -372,9 +410,7 @@ export default defineApiRoutes(async (app: Application) => {
             filter.string('userId').eq(actorId),
             filter.date('startAt').before(endAt),
             filter.date('endAt').after(startAt),
-            ...(excludeId
-              ? [filter.string('id').ne(excludeId)]
-              : []),
+            ...(excludeId ? [filter.string('id').ne(excludeId)] : []),
           ]),
         limit: 20,
       });
@@ -490,7 +526,7 @@ export default defineApiRoutes(async (app: Application) => {
           const visible = await connection
             .repository('crmTasks')
             .withPolicy(policies.crmTasks)
-            .findOne({ filter: { id: String(result.task.id) } });
+            .findOne({ filter: { id: recordId(result.task.id) } });
           if (!visible) throw denied({ effect: 'deny' });
         },
         execute: async (tx) => {
@@ -509,7 +545,9 @@ export default defineApiRoutes(async (app: Application) => {
               values: {
                 id: randomUUID(),
                 subject: input.subject,
-                ...(input.description ? { description: input.description } : {}),
+                ...(input.description
+                  ? { description: input.description }
+                  : {}),
                 ...(input.dueAt ? { dueAt: new Date(input.dueAt) } : {}),
                 ...(input.companyId ? { companyId: input.companyId } : {}),
                 ...(input.opportunityId
@@ -540,7 +578,7 @@ export default defineApiRoutes(async (app: Application) => {
             .createOne({
               values: {
                 id: randomUUID(),
-                taskId: String(task.record.id),
+                taskId: recordId(task.record.id),
                 userId: actorId,
                 startAt: new Date(input.block.startAt),
                 endAt: new Date(input.block.endAt),
@@ -570,9 +608,12 @@ export default defineApiRoutes(async (app: Application) => {
     async (c) => {
       const { id } = c.req.valid('param');
       const input = c.req.valid('json');
-      const { policies } = await requirePolicies(c.get('authz'), 'crm.tasks', 'edit', [
-        'crmTasks',
-      ]);
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.tasks',
+        'edit',
+        ['crmTasks'],
+      );
       if (input.assigneeId) await assertAssignee(input.assigneeId);
       const repository = connection
         .repository('crmTasks')
@@ -637,7 +678,7 @@ export default defineApiRoutes(async (app: Application) => {
           const visible = await connection
             .repository('crmTasks')
             .withPolicy(policies.crmTasks)
-            .findOne({ filter: { id: String(result.taskId) } });
+            .findOne({ filter: { id: recordId(result.taskId) } });
           if (!visible) throw denied({ effect: 'deny' });
         },
         execute: async (tx) => {
@@ -683,7 +724,7 @@ export default defineApiRoutes(async (app: Application) => {
         policies.crmTaskScheduleBlocks,
         input.startAt,
         input.endAt,
-        String(run.data.id),
+        recordId(run.data.id),
       );
       c.header('Idempotency-Replayed', String(run.replayed));
       return c.json({ data: { block: run.data, overlaps } });
@@ -715,17 +756,19 @@ export default defineApiRoutes(async (app: Application) => {
       const blocks = connection
         .repository('crmTaskScheduleBlocks')
         .withPolicy(policies.crmTaskScheduleBlocks);
-      const existing = await blocks.findOne({ filter: { id, userId: actorId } });
+      const existing = await blocks.findOne({
+        filter: { id, userId: actorId },
+      });
       if (!existing) throw blockNotFound();
       const visibleTask = await connection
         .repository('crmTasks')
         .withPolicy(policies.crmTasks)
-        .findOne({ filter: { id: String(existing.taskId) } });
+        .findOne({ filter: { id: recordId(existing.taskId) } });
       if (!visibleTask) throw blockNotFound();
       if (Number(existing.version) !== input.version) throw versionConflict();
 
-      const startAt = input.startAt ?? String(existing.startAt);
-      const endAt = input.endAt ?? String(existing.endAt);
+      const startAt = input.startAt ?? persistedDateTime(existing.startAt);
+      const endAt = input.endAt ?? persistedDateTime(existing.endAt);
       invalidTimeRange(startAt, endAt);
 
       const updatedAt = new Date();
@@ -734,7 +777,7 @@ export default defineApiRoutes(async (app: Application) => {
         values: {
           startAt: new Date(startAt),
           endAt: new Date(endAt),
-          timezone: input.timezone ?? String(existing.timezone),
+          timezone: input.timezone ?? persistedTimezone(existing.timezone),
           version: input.version + 1,
           updatedAt,
         },
@@ -773,7 +816,9 @@ export default defineApiRoutes(async (app: Application) => {
       const blocks = connection
         .repository('crmTaskScheduleBlocks')
         .withPolicy(policies.crmTaskScheduleBlocks);
-      const existing = await blocks.findOne({ filter: { id, userId: actorId } });
+      const existing = await blocks.findOne({
+        filter: { id, userId: actorId },
+      });
       if (!existing) throw blockNotFound();
       try {
         await blocks.deleteOne({ filter: { id, userId: actorId } });

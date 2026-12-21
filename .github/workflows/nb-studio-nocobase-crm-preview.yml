@@ -1,77 +1,236 @@
-# Managed by NocoBase Studio (https://nocobase-git-hooks.kompaszbiorek.pl/main): deploys nocobase-crm on every pull request: reports unchanged paths or builds and deploys the head to the pull request's own App in preview.
-# Store the repository's CI key (Studio: the project's Deployment, or nb-studio build ci setup <owner/repo> --reveal) as the repository secret NB_STUDIO_API_KEY.
+﻿# The workflow definition comes from the trusted base branch.
+# Build checks out PR source without credentials; deploy does not check out PR source.
+# The E2E job runs the base branch's tests against the deployed PR preview.
 name: NocoBase Studio nocobase-crm preview
+
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pull_request_number:
+        description: Open pull request to build and test
+        required: true
+        type: number
+      head_sha:
+        description: Exact current PR head SHA
+        required: true
+        type: string
+
 permissions:
   contents: read
+  pull-requests: read
+
 env:
   NB_STUDIO_URL: 'https://nocobase-git-hooks.kompaszbiorek.pl/main'
+  # Preview Apps are served from the tunnel origin at /<appId>/ (their publicUrl pattern),
+  # not under the Studio basePath /main.
+  NB_STUDIO_ORIGIN: 'https://nocobase-git-hooks.kompaszbiorek.pl'
+
+concurrency:
+  group: nb-studio-nocobase-crm-preview-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}
+  cancel-in-progress: true
+
 jobs:
-  deploy:
-    name: Deploy nocobase-crm to preview
+  build:
+    name: Build preview archive without secrets
     runs-on: ubuntu-latest
-    concurrency:
-      group: nb-studio-nocobase-crm-preview-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
     env:
-      # The canonical `<app>-pr-<number>` App of PR 37 was made outside CI and is not registered as the
-      # pull request's preview, so CI may not deploy to it. A fresh id lets `app ensure` create and
-      # register the preview itself.
-      APP_ID: 'nocobase-crm-pr-${{ github.event.pull_request.number }}-ci'
-      ENVIRONMENT: 'preview'
-      LOGS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      NB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}
+      PR_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.head_sha }}
     steps:
+      - name: Verify the selected PR head for manual dispatch
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.inputs.pull_request_number }}
+          PR_SHA: ${{ github.event.inputs.head_sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pull-request.json"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const pr = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/pull-request.json', 'utf8'));
+          const valid = pr.state === 'open'
+            && pr.base?.ref === 'main'
+            && pr.head?.repo?.full_name === process.env.GITHUB_REPOSITORY
+            && pr.head?.sha === process.env.PR_SHA;
+          if (!valid) throw new Error('Manual preview dispatch must target the exact current head of an open PR to main.');
+          console.log(`Verified PR #${pr.number} at ${pr.head.sha}`);
+          NODE
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.event.inputs.head_sha }}
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
-      # No pnpm cache: the unchanged-path skip can skip install, making setup-node post-cache fail (run 49564922929).
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Install the nb-studio CLI
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build deployment archive
+        run: pnpm build --target linux-x64 --tar
+      - name: Upload preview archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: nocobase-crm-preview-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-${{ github.event.pull_request.head.sha || github.event.inputs.head_sha }}
+          path: storage/exports/dist.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Deploy exact PR head without checking out PR source
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: nb-studio-nocobase-crm-preview-deploy-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}
+      cancel-in-progress: true
+    env:
+      APP_ID: nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
+      ENVIRONMENT: preview
+      PR_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.head_sha }}
+      LOGS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Install and authenticate nb-studio
+        id: install-studio
         env:
           NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
         run: |
+          test -n "$NB_STUDIO_API_KEY"
           NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
           eval "$NB_STUDIO_CLI_ENV"
           mkdir -p "$RUNNER_TEMP/nb-studio"
           curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
           echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
           printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
-      # Progress reporting only: when the App is not registered for this pull request yet, the
-      # report is refused and must not stop `app ensure` from creating it (PR #37, run 50121167011).
-      - run: nb-studio build status --app "$APP_ID" --state building --logs "$LOGS"
+      - name: Report preview build started
         continue-on-error: true
-      # The pull request's own App: Studio records the pull request as its source and removes it once it goes.
-      # Studio first decides whether the head gets a preview: not when an issue linked to the pull request needs no
-      # preview environment, the pull request is labeled no-preview, or no runtime paths changed. Then the job passes without deploying.
-      - id: ensure
+        run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state building --logs "$LOGS"
+      - name: Ensure the preview App exists
+        run: nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT" --repository "$GITHUB_REPOSITORY"
+      - name: Verify the preview App target
         run: |
-          NB_UNCHANGED="$(node -e 'const { execFileSync } = require("node:child_process"); if (!process.env.NB_BASE_SHA) throw new Error("Missing pull request base commit"); const files = execFileSync("git", ["diff", "--no-relative", "--no-renames", "--name-only", "-z", process.env.NB_BASE_SHA + "..." + (process.env.NB_HEAD_SHA || "HEAD")], { encoding: "utf8" }).split("\0").filter(Boolean); const directory = "."; const shared = ["pnpm-lock.yaml","pnpm-workspace.yaml","package.json"]; const runtime = files.some(file => {   if (shared.includes(file)) return true;   if (directory !== "." && !file.startsWith(directory + "/")) return false;   const relative = directory === "." ? file : file.slice(directory.length + 1);   return !/^(docs|tests|e2e|\.github|\.gitlab|\.workflow)\//i.test(relative) && !/\.md$/i.test(relative) && !/^\.gitlab-ci\.ya?ml$/i.test(relative); }); process.stdout.write(runtime ? "" : "--unchanged");')"
-          nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT" --can-skip $NB_UNCHANGED ${{ contains(github.event.pull_request.labels.*.name, 'no-preview') && '--labeled-no-preview' || '' }} --json > "$RUNNER_TEMP/nb-studio-ensure.json"
-          echo "skip=$(node -e 'const answer = JSON.parse(require("fs").readFileSync(process.argv[1] ?? 0, "utf8")).result; console.error(answer.meta?.message ?? ""); process.stdout.write(answer.data.previewSkipped ?? "")' "$RUNNER_TEMP/nb-studio-ensure.json")" >> "$GITHUB_OUTPUT"
-      - if: ${{ !(steps.ensure.outputs.skip != '') }}
+          # app ensure can return before a just-created App is readable by the CI key; retry briefly.
+          for attempt in 1 2 3 4 5 6; do
+            if nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app.json"; then
+              break
+            fi
+            if [ "$attempt" -eq 6 ]; then
+              cat "$RUNNER_TEMP/app.json"
+              exit 1
+            fi
+            delay=$((attempt * 5))
+            echo "app get for $APP_ID was refused; retrying in ${delay}s (attempt $attempt/6)."
+            sleep "$delay"
+          done
+          node <<'NODE'
+          const fs = require('node:fs');
+          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app.json', 'utf8'));
+          const data = response.result?.data;
+          if (!response.ok || data?.app?.id !== process.env.APP_ID || data?.app?.environmentId !== process.env.ENVIRONMENT || data?.environment?.id !== process.env.ENVIRONMENT) {
+            throw new Error('Refusing to deploy: Studio target is not this PR preview App.');
+          }
+          fs.appendFileSync(process.env.GITHUB_ENV, `BASELINE_DEPLOYMENT_ID=${data.app.currentDeploymentId ?? ''}\n`);
+          console.log(`Verified preview target ${data.app.id} in ${data.environment.id}; previous deployment=${data.app.currentDeploymentId ?? 'none'}`);
+          NODE
+      - name: Download the exact PR build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: nocobase-crm-preview-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-${{ github.event.pull_request.head.sha || github.event.inputs.head_sha }}
+          path: ${{ runner.temp }}/artifact
+      - name: Verify the preview archive
+        run: test -s "$RUNNER_TEMP/artifact/dist.tar.gz"
+      - name: Deploy and verify the exact PR archive was accepted
+        run: |
+          nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/deploy.json"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/deploy.json', 'utf8'));
+          const data = response.result?.data ?? response.result;
+          const sourceSha = data?.release?.sourceCommit ?? data?.release?.labels?.sha ?? data?.build?.sha;
+          const deploymentId = data?.deployed?.deployment?.id;
+          if (!response.ok || sourceSha !== process.env.PR_SHA || !deploymentId) {
+            throw new Error('Studio did not accept a deployment for the exact PR head SHA.');
+          }
+          fs.appendFileSync(process.env.GITHUB_ENV, `EXPECTED_DEPLOYMENT_ID=${deploymentId}\n`);
+          console.log(JSON.stringify({ appId: data.release.appId, sourceSha, deploymentId }));
+          NODE
+      - name: Verify the new preview deployment is running
+        run: |
+          for attempt in $(seq 1 240); do
+            nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-after.json"
+            if node <<'NODE'
+          const fs = require('node:fs');
+          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app-after.json', 'utf8'));
+          const data = response.result?.data;
+          const valid = response.ok
+            && data?.app?.id === process.env.APP_ID
+            && data?.app?.environmentId === process.env.ENVIRONMENT
+            && data?.environment?.id === process.env.ENVIRONMENT
+            && data?.app?.currentDeploymentId === process.env.EXPECTED_DEPLOYMENT_ID
+            && data.app.currentDeploymentId !== process.env.BASELINE_DEPLOYMENT_ID
+            && data?.runtime?.available === true
+            && data?.runtime?.state === 'running'
+            && data?.hasPendingDeployment === false
+            && (data?.variables?.missing?.length ?? 0) === 0;
+          if (valid) {
+            const result = {
+              appId: data.app.id,
+              environmentId: data.environment.id,
+              deploymentId: data.app.currentDeploymentId,
+              runtime: data.runtime.state,
+              version: data.currentVersion,
+            };
+            console.log(JSON.stringify(result));
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified preview deployment: ${JSON.stringify(result)}\n`);
+            process.exit(0);
+          }
+          process.exit(1);
+          NODE
+            then
+              break
+            fi
+            if [ "$attempt" -eq 240 ]; then
+              cat "$RUNNER_TEMP/app-after.json"
+              echo "PR preview did not reach a new healthy deployment."
+              exit 1
+            fi
+            sleep 5
+          done
+      - name: Report preview build succeeded
+        continue-on-error: true
+        run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state succeeded --logs "$LOGS"
+      - name: Report preview build failure to Studio
+        if: ${{ failure() && steps.install-studio.outcome == 'success' }}
+        continue-on-error: true
+        run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state failed --logs "$LOGS"
+
+  e2e:
+    name: Run trusted browser E2E against the deployed preview
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install E2E dependencies
         run: pnpm install --frozen-lockfile
-      # Leaves storage/exports/dist.tar.gz: dist/ and config.example.yml.
-      - if: ${{ !(steps.ensure.outputs.skip != '') }}
-        run: pnpm build --target linux-x64 --tar
-      # Uploads the archive and deploys it; a protected environment asks its approvers instead.
-      - if: ${{ !(steps.ensure.outputs.skip != '') }}
-        run: nb-studio deploy --app "$APP_ID" --file storage/exports/dist.tar.gz
-      - if: ${{ !(steps.ensure.outputs.skip != '') }}
-        name: Install Chromium for browser tests
+      - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
-      - if: ${{ !(steps.ensure.outputs.skip != '') }}
-        name: Run CRM Playwright E2E against this PR preview
+      - name: Run base branch browser tests against this PR preview
         env:
-          APP_URL: https://nocobase-git-hooks.kompaszbiorek.pl/${{ env.APP_ID }}/crm
+          APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
+          # The Playwright suite signs in on <APP_URL>/login and calls <APP_URL>/api/*,
+          # so APP_URL is the preview App root; the app's own routes live under /crm.
+          # These must be dedicated, least-privileged credentials for disposable PR preview Apps.
+          APP_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
+          APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
           E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
         run: pnpm test:e2e
-      - if: failure()
-        run: nb-studio build status --app "$APP_ID" --state failed --logs "$LOGS"
