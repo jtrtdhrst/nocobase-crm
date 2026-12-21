@@ -18,7 +18,7 @@ import { Link } from 'react-router';
 
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
-import { Button } from '#components/ui/button';
+import { buttonVariants } from '#components/ui/button';
 import {
   Card,
   CardDescription,
@@ -71,10 +71,10 @@ export default function HomePage(): ReactElement {
         title={t('home.title')}
         description={t('home.description')}
         actions={
-          <Button render={<Link to='/crm/leads/new' />} nativeButton={false}>
+          <Link to='/crm/leads/new' className={buttonVariants()}>
             <PlusIcon data-icon='inline-start' />
             {t('home.actions.newLead')}
-          </Button>
+          </Link>
         }
       />
       <PipelineSection />
