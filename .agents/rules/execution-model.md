@@ -8,14 +8,14 @@ The delivery pipeline is Issue → PR → CI → Review → Merge → Staging �
 | --- | --- | --- |
 | Wake agent on failed required checks, advance on passed checks, repair PR conflicts | Studio branch rules on GitHub resource `402585234178048`: `wakeOnChecks`, `wakeOnChecksPassed`, `wakeOnConflict` all true | `nb-studio git resource get/update` |
 | Code-host CI, CI build for preview | `checksSource: host`, `previewBuildMode: ci` | same resource |
-| Required checks block merge | GitHub ruleset `protect-main` requires context `Test and build CRM` (GitHub Actions integration), which runs lint, format check, typecheck, unit/integration tests, two browser E2E flows and the deployment build; 0 approvals | GitHub repo rulesets |
+| Required checks block merge | GitHub ruleset `protect-main` requires context `Test and build CRM` (GitHub Actions integration), 0 approvals | GitHub repo rulesets |
 | Informational checks | Studio `referenceChecks` never wake agents and never block merging; leave empty unless a check is purely informational | same resource |
 | PR preview deploy | Generated workflow `.github/workflows/nb-studio-nocobase-crm-preview.yml`, app `nocobase-crm-pr-<n>`, environment `preview` | Studio CI setup (`nb-studio build ci`) |
 | Staging deploy | Push to `main` runs `.github/workflows/nb-studio-crm-test.yml`: `Test and build CRM` (typecheck, test, build `--tar`), then `Deploy CRM to Test` deploys `storage/exports/dist.tar.gz` to app `crm`, environment `test`, only when runtime files changed | GitHub Actions + `nb-studio deploy` |
 | Lead Agent model routing | First-choice enabled agent, fallback after 120 s, delegation queue timeout 600 s | `nb-studio project-manager get/update` |
 | Runner diagnosis | `nocobase-runner status/logs --run <run-id>`; a stuck worker is stopped by server-side release, never by killing the worker process | WSL runner (`~/.local/bin/nocobase-runner`) |
 | Release | `v*` tag on a verified `main` commit and the artifact built from the same SHA (CI artifact `crm-test-<sha>`, retention 1 day, or local `pnpm build --target linux-x64 --node-version 24 --tar`) | git tags + GitHub Actions |
-| Production | Coolify app `nocobase-v3-beta` rebuilds from git source `https://github.com/jtrtdhrst/nocobase-crm` at the release tag (dockerfile build pack, port 13000, health check `/main/api/healthz`). After verification, record the deployed release with `nb-studio release mark-production`; recording marks the release as production in Studio and never deploys by itself | Coolify + `nb-studio release` |
+\nThe required context runs repository lint, changed-file formatting checks,\ntypecheck, unit/integration tests, two browser E2E flows and the deployment\nbuild.\n| Production | Coolify app `nocobase-v3-beta` rebuilds from git source `https://github.com/jtrtdhrst/nocobase-crm` at the release tag (dockerfile build pack, port 13000, health check `/main/api/healthz`). After verification, record the deployed release with `nb-studio release mark-production`; recording marks the release as production in Studio and never deploys by itself | Coolify + `nb-studio release` |
 
 ## Environments
 
