@@ -1,5 +1,5 @@
 # Adapted from the Studio-managed workflow on build/pristine-template (nb-studio-crm-test.yml):
-# pull requests to main run typecheck, tests and build as the required gate; pushes to main
+# pull requests to main run lint, format, typecheck, tests, browser E2E and build as the required gate; pushes to main
 # additionally deploy the exact commit to the Studio Test app (crm/test). Regenerate from
 # Studio (Releases > NocoBase CRM > Staging > Deployment / CI setup) when that flow is used.
 name: NocoBase Studio CRM Test
@@ -38,6 +38,27 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Format check changed files
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          base_sha="$PR_BASE_SHA"
+          if [ -z "$base_sha" ]; then
+            base_sha="$PUSH_BEFORE_SHA"
+          fi
+          if [ -z "$base_sha" ] || [[ "$base_sha" =~ ^0+$ ]]; then
+            echo "Missing comparison SHA for formatting check."
+            exit 1
+          fi
+          mapfile -d '' -t files < <(git diff --name-only -z --diff-filter=ACMRT "$base_sha" "$GITHUB_SHA")
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No added or updated files to format."
+            exit 0
+          fi
+          pnpm exec prettier --check --ignore-unknown -- "${files[@]}"
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit and integration tests
