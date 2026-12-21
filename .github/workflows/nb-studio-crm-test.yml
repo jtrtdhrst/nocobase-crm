@@ -11,6 +11,10 @@ on:
     branches: ['main']
     types: [opened, synchronize, reopened]
 
+concurrency:
+  group: crm-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 permissions:
   contents: read
 
@@ -50,7 +54,10 @@ jobs:
             base_sha="$PUSH_BEFORE_SHA"
           fi
           if [ -z "$base_sha" ] || [[ "$base_sha" =~ ^0+$ ]]; then
-            echo "Missing comparison SHA for formatting check."
+            base_sha="$(git merge-base "$GITHUB_SHA" origin/main || true)"
+          fi
+          if [ -z "$base_sha" ]; then
+            echo "Unable to find a comparison SHA for formatting check."
             exit 1
           fi
           mapfile -d '' -t files < <(git diff --name-only -z --diff-filter=ACMRT "$base_sha" "$GITHUB_SHA")
