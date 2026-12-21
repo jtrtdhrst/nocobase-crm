@@ -8,7 +8,7 @@ The delivery pipeline is Issue → PR → CI → Review → Merge → Staging �
 | --- | --- | --- |
 | Wake agent on failed required checks, advance on passed checks, repair PR conflicts | Studio branch rules on GitHub resource `402585234178048`: `wakeOnChecks`, `wakeOnChecksPassed`, `wakeOnConflict` all true | `nb-studio git resource get/update` |
 | Code-host CI, CI build for preview | `checksSource: host`, `previewBuildMode: ci` | same resource |
-| Required checks block merge | GitHub ruleset `protect-main` requires context `Test and build CRM` (GitHub Actions integration), 0 approvals | GitHub repo rulesets |
+| Required checks block merge | GitHub ruleset `protect-main` requires context `Test and build CRM` (GitHub Actions integration), which runs lint, format check, typecheck, unit/integration tests, two browser E2E flows and the deployment build; 0 approvals | GitHub repo rulesets |
 | Informational checks | Studio `referenceChecks` never wake agents and never block merging; leave empty unless a check is purely informational | same resource |
 | PR preview deploy | Generated workflow `.github/workflows/nb-studio-nocobase-crm-preview.yml`, app `nocobase-crm-pr-<n>`, environment `preview` | Studio CI setup (`nb-studio build ci`) |
 | Staging deploy | Push to `main` runs `.github/workflows/nb-studio-crm-test.yml`: `Test and build CRM` (typecheck, test, build `--tar`), then `Deploy CRM to Test` deploys `storage/exports/dist.tar.gz` to app `crm`, environment `test`, only when runtime files changed | GitHub Actions + `nb-studio deploy` |
