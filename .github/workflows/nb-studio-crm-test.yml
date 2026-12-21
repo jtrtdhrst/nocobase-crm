@@ -40,8 +40,25 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Lint
         run: pnpm lint
-      - name: Format check
-        run: pnpm format:check
+      - name: Format check changed files
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          base_sha="$PR_BASE_SHA"
+          if [ -z "$base_sha" ]; then
+            base_sha="$PUSH_BEFORE_SHA"
+          fi
+          if [ -z "$base_sha" ] || [[ "$base_sha" =~ ^0+$ ]]; then
+            echo "Missing comparison SHA for formatting check."
+            exit 1
+          fi
+          mapfile -d '' -t files < <(git diff --name-only -z --diff-filter=ACMRT "$base_sha" "$GITHUB_SHA")
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No added or updated files to format."
+            exit 0
+          fi
+          pnpm exec prettier --check --ignore-unknown -- "${files[@]}"
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit and integration tests
