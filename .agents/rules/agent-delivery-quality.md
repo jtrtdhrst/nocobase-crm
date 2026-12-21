@@ -14,7 +14,7 @@ A stub that satisfies a type or a screenshot is not a delivery.
   returns (for example `{ data: record }` becoming `{ data: { record } }`),
   update every consumer and test in the same change. Search the repository
   for the old shape instead of fixing only the reported failure.
-- Run affected tests locally before pushing. CI remains the merge gate, not the first signal that the change is broken.
+- Run affected tests locally before pushing. Pushes to `agent/**` also run lint, format, typecheck, unit/integration tests and an archive build on the pushed SHA; browser E2E and deploy steps stay off agent branches. Before opening or requesting review on a PR, confirm that exact pushed SHA is green. If it is red, fix and push a new SHA first. CI does not replace local checks.
 - A PR is done only when every required check has completed successfully for
   the current PR revision. Record the SHA each check tested; after any branch
   update, all required checks must pass again. Pending, skipped, cancelled,
