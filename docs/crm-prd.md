@@ -231,6 +231,11 @@ unique `matterNumber`, a `title`, an optional `description`, a `status`
 
 ### Workspace
 
+The Home page (`/`) is the CRM entry screen: it presents the Lead → Opportunity
+→ Project path and links to every CRM workspace page and to the new-lead dialog.
+It shows no figures of its own; every number would need a live read, so the page
+offers navigation only.
+
 The sidebar groups the CRM into Leads, Clients (organizations and people),
 Legal matters, Opportunities, Projects and Tasks. Leads is one workspace with two views:
 "All leads" (the full list, the default) and "Needs decision" (only leads that
