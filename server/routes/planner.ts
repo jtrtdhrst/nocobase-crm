@@ -184,10 +184,19 @@ const taskUpdateSchema = z
     dueAt: z.string().datetime().nullable().optional(),
     status: z.enum(TASK_STATUSES).optional(),
     priority: z.enum(TASK_PRIORITIES).optional(),
-    timeEstimateMinutes: z.number().int().min(1).max(43_200).nullable().optional(),
+    timeEstimateMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(43_200)
+      .nullable()
+      .optional(),
     assigneeId: z.string().min(1).max(64).nullable().optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, 'Provide a field to change.');
+  .refine(
+    (value) => Object.keys(value).length > 0,
+    'Provide a field to change.',
+  );
 
 const boardQuerySchema = z.object({
   from: z.string().datetime(),
@@ -401,9 +410,7 @@ export default defineApiRoutes(async (app: Application) => {
             filter.string('userId').eq(actorId),
             filter.date('startAt').before(endAt),
             filter.date('endAt').after(startAt),
-            ...(excludeId
-              ? [filter.string('id').ne(excludeId)]
-              : []),
+            ...(excludeId ? [filter.string('id').ne(excludeId)] : []),
           ]),
         limit: 20,
       });
@@ -538,7 +545,9 @@ export default defineApiRoutes(async (app: Application) => {
               values: {
                 id: randomUUID(),
                 subject: input.subject,
-                ...(input.description ? { description: input.description } : {}),
+                ...(input.description
+                  ? { description: input.description }
+                  : {}),
                 ...(input.dueAt ? { dueAt: new Date(input.dueAt) } : {}),
                 ...(input.companyId ? { companyId: input.companyId } : {}),
                 ...(input.opportunityId
@@ -599,9 +608,12 @@ export default defineApiRoutes(async (app: Application) => {
     async (c) => {
       const { id } = c.req.valid('param');
       const input = c.req.valid('json');
-      const { policies } = await requirePolicies(c.get('authz'), 'crm.tasks', 'edit', [
-        'crmTasks',
-      ]);
+      const { policies } = await requirePolicies(
+        c.get('authz'),
+        'crm.tasks',
+        'edit',
+        ['crmTasks'],
+      );
       if (input.assigneeId) await assertAssignee(input.assigneeId);
       const repository = connection
         .repository('crmTasks')
@@ -744,7 +756,9 @@ export default defineApiRoutes(async (app: Application) => {
       const blocks = connection
         .repository('crmTaskScheduleBlocks')
         .withPolicy(policies.crmTaskScheduleBlocks);
-      const existing = await blocks.findOne({ filter: { id, userId: actorId } });
+      const existing = await blocks.findOne({
+        filter: { id, userId: actorId },
+      });
       if (!existing) throw blockNotFound();
       const visibleTask = await connection
         .repository('crmTasks')
@@ -802,7 +816,9 @@ export default defineApiRoutes(async (app: Application) => {
       const blocks = connection
         .repository('crmTaskScheduleBlocks')
         .withPolicy(policies.crmTaskScheduleBlocks);
-      const existing = await blocks.findOne({ filter: { id, userId: actorId } });
+      const existing = await blocks.findOne({
+        filter: { id, userId: actorId },
+      });
       if (!existing) throw blockNotFound();
       try {
         await blocks.deleteOne({ filter: { id, userId: actorId } });
