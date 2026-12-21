@@ -51,10 +51,11 @@ jobs:
         run: |
           base_sha="$PR_BASE_SHA"
           if [ -z "$base_sha" ]; then
-            base_sha="$PUSH_BEFORE_SHA"
-          fi
-          if [ -z "$base_sha" ] || [[ "$base_sha" =~ ^0+$ ]]; then
-            base_sha="$(git merge-base "$GITHUB_SHA" origin/main || true)"
+            if [ "$GITHUB_REF" = "refs/heads/main" ] && [ -n "$PUSH_BEFORE_SHA" ] && [[ ! "$PUSH_BEFORE_SHA" =~ ^0+$ ]]; then
+              base_sha="$PUSH_BEFORE_SHA"
+            else
+              base_sha="$(git merge-base "$GITHUB_SHA" origin/main || true)"
+            fi
           fi
           if [ -z "$base_sha" ]; then
             echo "Unable to find a comparison SHA for formatting check."
