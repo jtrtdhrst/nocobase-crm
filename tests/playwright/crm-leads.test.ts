@@ -146,7 +146,7 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await editEmptyLeadDialog.getByLabel('Contact person').click();
   await page.getByRole('option', { name: contactName }).click();
   await editEmptyLeadDialog.getByLabel('Prospect status').click();
-  await page.getByRole('option', { name: 'Qualified' }).click();
+  await page.getByRole('option', { name: 'Qualified', exact: true }).click();
   await editEmptyLeadDialog.getByRole('button', { name: 'Save' }).click();
   await expect(emptyLeadDrawer.getByText(contactName)).toBeVisible();
   await expect(emptyLeadDrawer.getByText(companyName)).toBeVisible();
@@ -395,13 +395,16 @@ test('shows the leads workspace in Polish and dark mode', async ({ page }) => {
   await page.getByRole('menuitemradio', { name: 'Dark' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
 
-  // Polish copy through the stored locale, the same preference the language switcher writes.
-  // `resolveAppBase()` keeps its trailing slash: the key is `nocobase.locale:/main/`.
-  const basePath = new URL(appRoot).pathname;
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [
-    `nocobase.locale:${basePath}`,
-    'pl-PL',
-  ] as const);
+  // Polish copy through the signed-in user's language preference: the switcher persists
+  // it on the server with this endpoint, and the server preference wins over browser storage.
+  const localeResponse = await page.request.put(
+    new URL('api/i18n/locale', appRoot).toString(),
+    {
+      data: { locale: 'pl-PL' },
+      headers: { origin: applicationOrigin },
+    },
+  );
+  expect(localeResponse.ok()).toBe(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Leady' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Do obsłużenia' })).toBeVisible();
