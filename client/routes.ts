@@ -3,6 +3,7 @@ import {
   BriefcaseBusiness,
   Building2,
   CalendarClock,
+  CalendarDays,
   Contact,
   Home,
   ListTodo,
@@ -244,7 +245,6 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     name: 'crmTasks',
     navigation: { title: 'navigation.crmTasks', icon: ListTodo },
     path: '/crm/tasks',
-
   },
   {
     // The legal deadline register. Its endpoints enforce the deadline
@@ -256,6 +256,18 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     name: 'crmLegalDeadlines',
     navigation: { title: 'navigation.crmLegalDeadlines', icon: CalendarClock },
     path: '/crm/legal-deadlines',
+  },
+  {
+    // The Planner plans the existing CRM tasks: a backlog beside a week
+    // grid, with private `crmTaskScheduleBlocks` records scheduled into it.
+    // It is a first-class page but takes no main digit, so More lists it
+    // after the entries that were already there.
+    auth: 'required',
+    authz: 'skip',
+    componentLoader: () => import('./pages/planner/index.js'),
+    name: 'planner',
+    navigation: { title: 'navigation.planner', icon: CalendarDays },
+    path: '/planner',
   },
 ]);
 
