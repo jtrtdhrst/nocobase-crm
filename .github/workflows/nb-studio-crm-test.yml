@@ -59,8 +59,8 @@ jobs:
             exit 0
           fi
           pnpm exec prettier --write --ignore-unknown -- "${files[@]}"
-git --no-pager diff -- "${files[@]}"
-exit 1
+          git --no-pager diff -- "${files[@]}"
+          exit 1
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit and integration tests
