@@ -46,3 +46,22 @@ build.
 - Zombie runner run `403321221283840`: worker silent since 2026-12-15T13:49:11Z with an expired git credential. The native stop path is server-side release (precedent: run `403325528834050` released by the server).
 - Test database drift: the Test app schema reflects declarative sync from `build/pristine-template`, not the `main` migration history. Treat Test as a runtime environment, not as proof of migration history.
 - PR preview publisher mismatch (run 50819738798): adding repository/SHA metadata did not fix the error. Studio CLI help states CI previews require the repository's CI key and CI build mode. The separate `NB_STUDIO_PREVIEW_API_KEY` is not accepted. Do not expose the repository CI key to a `pull_request` workflow, because PR-controlled workflow YAML could disclose it. The preview workflow has been changed to `pull_request_target`, with no PR checkout in deploy and base-branch tests in E2E; it cannot be verified from this PR until that trusted workflow definition is on the default branch. The current ruleset also does not require the preview check.
+
+## Agent execution snapshot (2026-12-21)
+
+The Studio report for the previous seven days returned 798 runs, 82.7% success,
+43.5% rework, 20.0 runs per issue and a 3.5-second median queue wait. Rework is
+Studio's rework metric; it is not a measured percentage of invalid code. The
+report does not support a claim that more than half of runs delivered bad code.
+
+Recent failed-run records include `toolAuth` for an invalid API key and an
+expired provider subscription. These runs failed before producing code, so
+classify them as provider-access blockers. Do not retry the same failure or
+route it to another agent using the same provider. Preserve partial work and
+resume only after an authorized person restores access and a read-only health
+check succeeds.
+
+The current Studio roles are Subq as the code implementer and Iceman as an
+independent read-only reviewer. Project-manager principles now state those
+roles and the hard stop for provider authentication failures. Existing model,
+provider, effort and agent assignments remain unchanged.
