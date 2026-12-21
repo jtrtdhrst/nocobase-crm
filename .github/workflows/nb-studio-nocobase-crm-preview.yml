@@ -91,7 +91,7 @@ jobs:
       - name: Install and authenticate nb-studio
         id: install-studio
         env:
-          NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_PREVIEW_API_KEY }}
+          NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
         run: |
           test -n "$NB_STUDIO_API_KEY"
           NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
