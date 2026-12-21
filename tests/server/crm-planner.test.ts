@@ -87,9 +87,7 @@ async function createTask(
   return body.data;
 }
 
-async function board(
-  session: Session,
-): Promise<{
+async function board(session: Session): Promise<{
   tasks: Array<{ id: string }>;
   blocks: Array<Record<string, unknown>>;
 }> {
