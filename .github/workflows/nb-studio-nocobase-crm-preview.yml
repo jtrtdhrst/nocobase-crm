@@ -103,7 +103,7 @@ jobs:
         continue-on-error: true
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state building --logs "$LOGS"
       - name: Ensure the preview App exists
-        run: nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT"
+        run: nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT" --repository "$GITHUB_REPOSITORY"
       - name: Verify the preview App target
         run: |
           nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app.json"
