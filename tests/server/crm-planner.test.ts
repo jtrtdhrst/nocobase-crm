@@ -57,7 +57,10 @@ async function createTask(
   session: Session,
   values: Record<string, unknown> = {},
   block?: { startAt: string; endAt: string },
-): Promise<{ task: { id: string }; block: { id: string; version: number } | null }> {
+): Promise<{
+  task: { id: string };
+  block: { id: string; version: number } | null;
+}> {
   const response = await session.fetch(
     '/planner/tasks',
     post({
@@ -76,14 +79,18 @@ async function createTask(
   );
   expect(response.status).toBe(200);
   const body = (await response.json()) as {
-    data: { task: { id: string }; block: { id: string; version: number } | null };
+    data: {
+      task: { id: string };
+      block: { id: string; version: number } | null;
+    };
   };
   return body.data;
 }
 
-async function board(
-  session: Session,
-): Promise<{ tasks: Array<{ id: string }>; blocks: Array<Record<string, unknown>> }> {
+async function board(session: Session): Promise<{
+  tasks: Array<{ id: string }>;
+  blocks: Array<Record<string, unknown>>;
+}> {
   const response = await session.fetch(`/planner/board?${range()}`, get());
   expect(response.status).toBe(200);
   return (
@@ -115,41 +122,62 @@ async function createUser(
 }
 
 test('planner scheduling persists, versions, and removes only the block', async ({
-  app,
   testApp,
 }) => {
   const anonymousBoard = await testApp.request(`/planner/board?${range()}`);
   expect(anonymousBoard.status).toBe(401);
-  const anonymousCreate = await testApp.request('/planner/tasks', post({ subject: 'x' }));
+  const anonymousCreate = await testApp.request(
+    '/planner/tasks',
+    post({ subject: 'x' }),
+  );
   expect(anonymousCreate.status).toBe(401);
 
   const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
 
   // A backlog task without a slot.
-  const backlog = await createTask(admin, { priority: 'high', timeEstimateMinutes: 45 });
+  const backlog = await createTask(admin, {
+    priority: 'high',
+    timeEstimateMinutes: 45,
+  });
   expect(backlog.block).toBeNull();
   const firstBoard = await board(admin);
-  expect(firstBoard.tasks.some((task) => task.id === backlog.task.id)).toBe(true);
+  expect(firstBoard.tasks.some((task) => task.id === backlog.task.id)).toBe(
+    true,
+  );
 
   // DoD 1: dropping a backlog task on a slot persists a block whose duration follows the estimate.
   const startAt = '2026-12-15T09:00:00.000Z';
   const scheduled = await admin.fetch(
     '/planner/scheduleBlocks',
-    post({ taskId: backlog.task.id, startAt, endAt: '2026-12-15T09:45:00.000Z', timezone: 'Europe/Warsaw' }),
+    post({
+      taskId: backlog.task.id,
+      startAt,
+      endAt: '2026-12-15T09:45:00.000Z',
+      timezone: 'Europe/Warsaw',
+    }),
   );
   expect(scheduled.status).toBe(200);
   const scheduledBody = (await scheduled.json()) as {
-    data: { block: { id: string; version: number; startAt: string }; overlaps: unknown[] };
+    data: {
+      block: { id: string; version: number; startAt: string };
+      overlaps: unknown[];
+    };
   };
   expect(scheduledBody.data.overlaps).toEqual([]);
 
   // DoD 2 and 3: move and resize persist both boundaries.
   const moved = await admin.fetch(
     `/planner/scheduleBlocks/${scheduledBody.data.block.id}`,
-    patch({ startAt: '2026-12-16T11:00:00.000Z', endAt: '2026-12-16T12:00:00.000Z', version: 1 }),
+    patch({
+      startAt: '2026-12-16T11:00:00.000Z',
+      endAt: '2026-12-16T12:00:00.000Z',
+      version: 1,
+    }),
   );
   expect(moved.status).toBe(200);
-  const movedBody = (await moved.json()) as { data: { block: { version: number } } };
+  const movedBody = (await moved.json()) as {
+    data: { block: { version: number } };
+  };
   expect(movedBody.data.block.version).toBe(2);
   const resized = await admin.fetch(
     `/planner/scheduleBlocks/${scheduledBody.data.block.id}`,
@@ -157,7 +185,9 @@ test('planner scheduling persists, versions, and removes only the block', async 
   );
   expect(resized.status).toBe(200);
   const reloaded = await board(admin);
-  const block = reloaded.blocks.find((row) => row.id === scheduledBody.data.block.id);
+  const block = reloaded.blocks.find(
+    (row) => row.id === scheduledBody.data.block.id,
+  );
   expect(block?.startAt).toBe('2026-12-16T11:00:00.000Z');
   expect(block?.endAt).toBe('2026-12-16T11:30:00.000Z');
   expect(block?.version).toBe(3);
@@ -165,25 +195,40 @@ test('planner scheduling persists, versions, and removes only the block', async 
   // DoD 9: a stale version is a 409 and changes nothing.
   const stale = await admin.fetch(
     `/planner/scheduleBlocks/${scheduledBody.data.block.id}`,
-    patch({ startAt: '2026-12-17T09:00:00.000Z', endAt: '2026-12-17T10:00:00.000Z', version: 2 }),
+    patch({
+      startAt: '2026-12-17T09:00:00.000Z',
+      endAt: '2026-12-17T10:00:00.000Z',
+      version: 2,
+    }),
   );
   expect(stale.status).toBe(409);
   const afterStale = await board(admin);
   expect(
-    afterStale.blocks.find((row) => row.id === scheduledBody.data.block.id)?.startAt,
+    afterStale.blocks.find((row) => row.id === scheduledBody.data.block.id)
+      ?.startAt,
   ).toBe('2026-12-16T11:00:00.000Z');
 
   // DoD 6: a second independent block on the same task.
   const second = await admin.fetch(
     '/planner/scheduleBlocks',
-    post({ taskId: backlog.task.id, startAt: '2026-12-18T13:00:00.000Z', endAt: '2026-12-18T13:30:00.000Z', timezone: 'Europe/Warsaw' }),
+    post({
+      taskId: backlog.task.id,
+      startAt: '2026-12-18T13:00:00.000Z',
+      endAt: '2026-12-18T13:30:00.000Z',
+      timezone: 'Europe/Warsaw',
+    }),
   );
   expect(second.status).toBe(200);
-  const secondId = ((await second.json()) as { data: { block: { id: string } } }).data
-    .block.id;
+  const secondId = (
+    (await second.json()) as { data: { block: { id: string } } }
+  ).data.block.id;
   const secondMoved = await admin.fetch(
     `/planner/scheduleBlocks/${secondId}`,
-    patch({ startAt: '2026-12-18T14:00:00.000Z', endAt: '2026-12-18T14:30:00.000Z', version: 1 }),
+    patch({
+      startAt: '2026-12-18T14:00:00.000Z',
+      endAt: '2026-12-18T14:30:00.000Z',
+      version: 1,
+    }),
   );
   expect(secondMoved.status).toBe(200);
   const both = await board(admin);
@@ -220,8 +265,12 @@ test('planner scheduling persists, versions, and removes only the block', async 
   expect(entries.data.totalSeconds).toBe(600);
   expect(entries.data.entries[0].note).toBe('kept after deleting the block');
   const remaining = await board(admin);
-  expect(remaining.blocks.some((row) => row.id === scheduledBody.data.block.id)).toBe(false);
-  expect(remaining.tasks.some((task) => task.id === backlog.task.id)).toBe(true);
+  expect(
+    remaining.blocks.some((row) => row.id === scheduledBody.data.block.id),
+  ).toBe(false);
+  expect(remaining.tasks.some((task) => task.id === backlog.task.id)).toBe(
+    true,
+  );
 });
 
 test('planner blocks are private per user and need the schedule grant', async ({
@@ -229,10 +278,14 @@ test('planner blocks are private per user and need the schedule grant', async ({
   testApp,
 }) => {
   const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
-  const scheduled = await createTask(admin, {}, {
-    startAt: '2026-12-15T09:00:00.000Z',
-    endAt: '2026-12-15T10:00:00.000Z',
-  });
+  const scheduled = await createTask(
+    admin,
+    {},
+    {
+      startAt: '2026-12-15T09:00:00.000Z',
+      endAt: '2026-12-15T10:00:00.000Z',
+    },
+  );
   const blockId = scheduled.block!.id;
 
   // A member without any CRM grant can neither read the board nor touch the block.
@@ -245,7 +298,11 @@ test('planner blocks are private per user and need the schedule grant', async ({
   expect(plainBoard.status).toBeGreaterThanOrEqual(400);
   const plainPatch = await plain.fetch(
     `/planner/scheduleBlocks/${blockId}`,
-    patch({ startAt: '2026-12-15T11:00:00.000Z', endAt: '2026-12-15T12:00:00.000Z', version: 1 }),
+    patch({
+      startAt: '2026-12-15T11:00:00.000Z',
+      endAt: '2026-12-15T12:00:00.000Z',
+      version: 1,
+    }),
   );
   expect(plainPatch.status).toBeGreaterThanOrEqual(400);
   const plainDelete = await plain.fetch(
@@ -285,12 +342,18 @@ test('planner blocks are private per user and need the schedule grant', async ({
     password: 'Planner-test-123!',
   });
   const plannerBoard = await board(planner);
-  expect(plannerBoard.tasks.some((task) => task.id === scheduled.task.id)).toBe(true);
+  expect(plannerBoard.tasks.some((task) => task.id === scheduled.task.id)).toBe(
+    true,
+  );
   expect(plannerBoard.blocks).toEqual([]);
 
   const foreignPatch = await planner.fetch(
     `/planner/scheduleBlocks/${blockId}`,
-    patch({ startAt: '2026-12-15T11:00:00.000Z', endAt: '2026-12-15T12:00:00.000Z', version: 1 }),
+    patch({
+      startAt: '2026-12-15T11:00:00.000Z',
+      endAt: '2026-12-15T12:00:00.000Z',
+      version: 1,
+    }),
   );
   expect(foreignPatch.status).toBe(404);
   const foreignDelete = await planner.fetch(
@@ -302,7 +365,12 @@ test('planner blocks are private per user and need the schedule grant', async ({
   // Their own block works and stays invisible to the admin's private board list.
   const own = await planner.fetch(
     '/planner/scheduleBlocks',
-    post({ taskId: scheduled.task.id, startAt: '2026-12-15T09:00:00.000Z', endAt: '2026-12-15T09:30:00.000Z', timezone: 'Europe/Warsaw' }),
+    post({
+      taskId: scheduled.task.id,
+      startAt: '2026-12-15T09:00:00.000Z',
+      endAt: '2026-12-15T09:30:00.000Z',
+      timezone: 'Europe/Warsaw',
+    }),
   );
   expect(own.status).toBe(200);
   const ownBoard = await board(planner);
