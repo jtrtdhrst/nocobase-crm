@@ -166,7 +166,7 @@ jobs:
       - name: Run base branch browser tests against this PR preview
         env:
           APP_URL: https://nocobase-git-hooks.kompaszbiorek.pl/nocobase-crm-pr-${{ github.event.pull_request.number }}-ci/crm
-          # Public default account for this disposable PR App; no repository secret reaches the test runner.
-          E2E_USERNAME: nocobase
-          E2E_PASSWORD: admin123
+          # These must be dedicated, least-privileged credentials for disposable PR preview Apps.
+          E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
         run: pnpm test:e2e
