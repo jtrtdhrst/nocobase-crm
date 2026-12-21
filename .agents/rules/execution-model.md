@@ -45,4 +45,4 @@ build.
 - Stale Lead Agent first choice pointed at a disabled agent (2026-12-15); fixed with `nb-studio project-manager update` to enabled agents only. First choice and fallback must always be enabled agents.
 - Zombie runner run `403321221283840`: worker silent since 2026-12-15T13:49:11Z with an expired git credential. The native stop path is server-side release (precedent: run `403325528834050` released by the server).
 - Test database drift: the Test app schema reflects declarative sync from `build/pristine-template`, not the `main` migration history. Treat Test as a runtime environment, not as proof of migration history.
-- PR preview publisher mismatch (run 50818790664): `nb-studio deploy` omitted repository/SHA metadata while the resource uses CI preview mode. The workflow now supplies the repository and exact PR head SHA.
+- PR preview publisher mismatch (run 50819738798): adding repository/SHA metadata did not fix the error. Studio CLI help states CI previews require the repository's CI key and CI build mode. The preview workflow now uses the repository CI secret `NB_STUDIO_API_KEY`; verify the new exact-head deploy and E2E run before calling this fixed.
