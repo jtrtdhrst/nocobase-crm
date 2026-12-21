@@ -48,11 +48,13 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
   const [messages, setMessages] = useState<readonly MailMessageSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [captured, setCaptured] = useState<ReadonlySet<string>>(new Set());
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setLoadMoreError(null);
     try {
       const [connected, page] = await Promise.all([
         mail.listAccounts(),
@@ -120,12 +122,11 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         ];
       });
       setNextCursor(page.nextCursor);
+      setLoadMoreError(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : t('crm.leads.mailIntake.loadMoreFailed'),
-      );
+      // A failed page load must not look like the whole inbox is broken:
+      // keep `error` for the initial load and report this one by the button.
+      setLoadMoreError(cause instanceof Error ? cause.message : '');
     } finally {
       setLoadingMore(false);
     }
@@ -306,17 +307,25 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         </ul>
       ) : null}
       {nextCursor ? (
-        <Button
-          type='button'
-          variant='outline'
-          size='sm'
-          disabled={loadingMore}
-          onClick={() => void loadMore()}
-        >
-          {loadingMore
-            ? t('crm.leads.mailIntake.loadingMore')
-            : t('crm.leads.mailIntake.loadMore')}
-        </Button>
+        <div className='space-y-2'>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+          >
+            {loadingMore
+              ? t('crm.leads.mailIntake.loadingMore')
+              : t('crm.leads.mailIntake.loadMore')}
+          </Button>
+          {loadMoreError !== null ? (
+            <p role='alert' className='break-words text-sm text-destructive'>
+              {t('crm.leads.mailIntake.loadMoreFailed')}
+              {loadMoreError ? ` ${loadMoreError}` : ''}
+            </p>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );
