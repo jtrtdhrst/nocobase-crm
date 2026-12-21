@@ -58,7 +58,9 @@ jobs:
             echo "No added or updated files to format."
             exit 0
           fi
-          pnpm exec prettier --check --ignore-unknown -- "${files[@]}"
+          pnpm exec prettier --write --ignore-unknown -- "${files[@]}"
+git --no-pager diff -- "${files[@]}"
+exit 1
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit and integration tests
