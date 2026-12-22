@@ -648,11 +648,20 @@ export async function linkMatterToLead(
   });
 }
 
+/** What a form's submission adds to a standard CRM write. */
+export interface CrmWriteOptions {
+  /** The submission's operation key; a retry of the same input reuses it. */
+  readonly idempotencyKey?: string;
+  /** Aborts the request when the form's submission is abandoned. */
+  readonly signal?: AbortSignal;
+}
+
 /** Creates one record through the application's own create endpoint. Empty optional fields are omitted. */
 export async function createCrmRecord(
   api: ApiClient,
   repository: CrmRepository,
   values: Record<string, unknown>,
+  options: CrmWriteOptions = {},
 ): Promise<void> {
   const data = Object.fromEntries(
     Object.entries(values).filter(
@@ -662,7 +671,13 @@ export async function createCrmRecord(
   await api.request({
     path: `/${repository}/create`,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.idempotencyKey
+        ? { 'Idempotency-Key': options.idempotencyKey }
+        : {}),
+    },
+    ...(options.signal ? { signal: options.signal } : {}),
     body: JSON.stringify(data),
   });
 }
@@ -676,6 +691,7 @@ export async function updateCrmRecord(
   repository: CrmRepository,
   id: string,
   values: Record<string, unknown>,
+  options: CrmWriteOptions = {},
 ): Promise<void> {
   const data = Object.fromEntries(
     Object.entries(values).filter(
@@ -687,8 +703,10 @@ export async function updateCrmRecord(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Idempotency-Key': `${Date.now()}.${createUuid()}`,
+      'Idempotency-Key':
+        options.idempotencyKey ?? `${Date.now()}.${createUuid()}`,
     },
+    ...(options.signal ? { signal: options.signal } : {}),
     body: JSON.stringify({ filter: { id }, values: data }),
   });
 }

@@ -46,6 +46,23 @@ const plPL = {
       vatEnriched: 'Dane firmy zostały uzupełnione',
       vatFailed: 'Nie udało się pobrać danych VAT',
     },
+    // The opportunity preview's own copy is translated; the rest of the CRM
+    // still falls back to en-US until the full Polonization change lands.
+    opportunities: {
+      ...enUS.crm.opportunities,
+      clientLoading: 'Ładowanie danych klienta…',
+      clientDenied: 'Twoja rola nie może wyświetlić tego klienta.',
+      clientFailed: 'Nie udało się wczytać danych klienta.',
+      clientUnavailable: 'Nie znaleziono powiązanego klienta.',
+      noPerson: 'Do tej szansy nie przypisano żadnej osoby.',
+      noOrganization: 'Do tej szansy nie przypisano żadnej organizacji.',
+      activityHistoryTitle: 'Zakończone aktywności',
+      stageHistory: 'Historia etapów',
+      stageHistoryEmpty: 'Brak zmiany etapu.',
+      stageWon: 'Szansa oznaczona jako wygrana.',
+      stageLost: 'Szansa oznaczona jako przegrana.',
+      activitySaved: 'Aktywność zaktualizowana.',
+    },
   },
 };
 
