@@ -27,6 +27,15 @@ scope: raw email storage (mail intake keeps its source identity in the
 mail-source columns; the CRM stores only a minimal intake summary), and any
 second data layer or orchestrator for client handling.
 
+## Product direction: Intelligent CRM
+
+The product direction, roadmap, functional requirements and acceptance criteria
+for company intelligence are maintained in
+[`docs/intelligent-crm-prd.md`](./intelligent-crm-prd.md). That document is an
+extension of this PRD, not a second CRM data model. Existing company profile,
+source-sync, financial-snapshot and procurement-event collections must be
+extended and reused rather than recreated.
+
 ## Functional requirements by module
 
 ### Companies (`crmCompanies`)
