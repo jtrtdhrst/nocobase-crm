@@ -75,6 +75,7 @@ async function gotoWithRetry(page: Page, url: string): Promise<Response> {
 }
 
 type ServerError = {
+  failure?: string;
   method: string;
   status: number;
   url: string;
@@ -92,15 +93,33 @@ function trackServerErrors(page: Page): {
       resourceType,
     );
     const key = `${response.request().method()} ${response.url()}`;
-    if (isApplicationRequest && response.status() >= 500) {
+    const status = response.status();
+    if (isApplicationRequest && (status >= 500 || status === 429)) {
       serverErrors.set(key, {
         method: response.request().method(),
-        status: response.status(),
+        status,
         url: response.url(),
       });
     } else if (response.ok()) {
       serverErrors.delete(key);
     }
+  });
+  page.on('requestfailed', (request) => {
+    const resourceType = request.resourceType();
+    const isApplicationRequest = ['document', 'fetch', 'xhr'].includes(
+      resourceType,
+    );
+    const failure = request.failure()?.errorText;
+    if (!isApplicationRequest || failure?.includes('ERR_ABORTED')) return;
+
+    const method = request.method();
+    const url = request.url();
+    serverErrors.set(`${method} ${url}`, {
+      failure: failure ?? 'network request failed',
+      method,
+      status: 0,
+      url,
+    });
   });
   page.on('pageerror', (error) => {
     if (!error.message.includes('ResizeObserver')) {
@@ -118,24 +137,33 @@ async function retryTransientGetFailures(
     if (error.method !== 'GET') continue;
 
     let lastStatus = error.status;
+    let lastFailure = error.failure;
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       try {
         const response = await page.request.get(error.url, { timeout: 10_000 });
         lastStatus = response.status();
+        lastFailure = undefined;
         if (response.ok()) {
           serverErrors.delete(key);
           break;
         }
         if (lastStatus < 500 && lastStatus !== 429) break;
-      } catch {
-        // Keep retrying bounded network failures; a persistent error remains below.
+      } catch (requestError) {
+        lastFailure =
+          requestError instanceof Error
+            ? requestError.message
+            : 'network request failed';
       }
 
       if (attempt < 5) await page.waitForTimeout(2_000);
     }
 
     if (serverErrors.has(key)) {
-      serverErrors.set(key, { ...error, status: lastStatus });
+      serverErrors.set(key, {
+        ...error,
+        failure: lastFailure,
+        status: lastStatus,
+      });
     }
   }
 }
@@ -177,9 +205,9 @@ test('preview smoke: administrator signs in and the CRM routes render', async ({
   await retryTransientGetFailures(page, serverErrors);
   expect(
     [...serverErrors.values()].map(
-      (error) => `${error.status} ${error.method} ${error.url}`,
+      (error) => `${error.status || error.failure} ${error.method} ${error.url}`,
     ),
-    'no persistent 5xx responses',
+    'no persistent server or request failures',
   ).toEqual([]);
   expect(pageErrors, 'no uncaught page errors').toEqual([]);
 });
