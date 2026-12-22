@@ -77,12 +77,12 @@ test('preview smoke: administrator signs in and the CRM routes render', async ({
 
   await signIn(page);
   await expect(page).not.toHaveURL(/\/login$/);
-  await expect(page.locator('[role="navigation"]').first()).toBeVisible();
+  await expect(page.getByRole('navigation').first()).toBeVisible();
 
-  const info = await page.request.get(
-    new URL('api/app:getInfo', appRoot).toString(),
+  const health = await page.request.get(
+    new URL('api/healthz', appRoot).toString(),
   );
-  expect(info.ok()).toBe(true);
+  expect(health.ok()).toBe(true);
 
   for (const route of CRM_ROUTES) {
     const response = await page.goto(new URL(route, appRoot).toString());
