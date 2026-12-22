@@ -99,7 +99,8 @@ jobs:
           APP_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
           APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
         run: |
-          cat > "$RUNNER_TEMP/pm35-shots.mjs" <<'SCRIPT'
+          # Inside the repository so the script resolves the installed @playwright/test.
+          cat > storage/pm35-shots.mjs <<'SCRIPT'
           import { randomUUID } from 'node:crypto';
           import { mkdir } from 'node:fs/promises';
           import path from 'node:path';
@@ -113,6 +114,18 @@ jobs:
           }
           const outDir = path.resolve('storage/pm35-shots');
           await mkdir(outDir, { recursive: true });
+          // client/theme/theme-preferences.ts scopes the stored theme by the
+          // deployment base path, which is not /main on a preview.
+          const scope = encodeURIComponent(
+            new URL(baseUrl).pathname.replace(/^\/+|\/+$/g, ''),
+          );
+          const themeKey = `nocobase:${scope}:theme:color-scheme`;
+          const applyTheme = async (target, scheme) => {
+            await target.evaluate(
+              ([key, value]) => localStorage.setItem(key, value),
+              [themeKey, scheme],
+            );
+          };
           const failures = [];
           const note = (line) => console.log(line);
           const step = async (name, work) => {
@@ -202,11 +215,11 @@ jobs:
             note(`saved ${name}.png`);
           };
           const setTheme = async (scheme) => {
-            await page.evaluate((value) => {
-              localStorage.setItem('nocobase:main:theme:color-scheme', value);
-            }, scheme);
+            await applyTheme(page, scheme);
             await page.reload();
             await board.waitFor({ timeout: 30_000 });
+            const htmlClass = await page.locator('html').getAttribute('class');
+            note(`theme ${scheme}: html class "${htmlClass}"`);
           };
 
           await page.goto(`${baseUrl}/crm/opportunities`);
@@ -255,11 +268,11 @@ jobs:
           const mobilePage = await mobile.newPage();
           const mobileBoard = mobilePage.getByTestId('opportunities-kanban');
           const setMobileTheme = async (scheme) => {
-            await mobilePage.evaluate((value) => {
-              localStorage.setItem('nocobase:main:theme:color-scheme', value);
-            }, scheme);
+            await applyTheme(mobilePage, scheme);
             await mobilePage.reload();
             await mobileBoard.waitFor({ timeout: 30_000 });
+            const htmlClass = await mobilePage.locator('html').getAttribute('class');
+            note(`mobile theme ${scheme}: html class "${htmlClass}"`);
           };
           await mobilePage.goto(`${baseUrl}/crm/opportunities`);
           await mobileBoard.waitFor({ timeout: 30_000 });
@@ -297,7 +310,7 @@ jobs:
           }
           console.log('All PM-35 screenshots captured.');
           SCRIPT
-          node "$RUNNER_TEMP/pm35-shots.mjs"
+          node storage/pm35-shots.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
