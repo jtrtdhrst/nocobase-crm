@@ -16,6 +16,12 @@ on:
         description: Exact current PR head SHA
         required: true
         type: string
+      e2e_suite:
+        description: Trusted E2E suite to run after preview deployment
+        required: true
+        type: choice
+        options: [smoke, tasks, opportunities, all]
+        default: smoke
 
 permissions:
   contents: read
@@ -208,6 +214,8 @@ jobs:
     needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      E2E_SUITE: ${{ github.event.inputs.e2e_suite || 'smoke' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -236,7 +244,10 @@ jobs:
           done
           echo "Preview App did not answer api/healthz within 90 seconds" >&2
           exit 1
-      - name: Run preview smoke browser tests against this PR preview
+      # Specs come from the trusted base branch; the generic smoke stays automatic.
+      # Manual dispatch can select a focused suite without running every feature test on every PR.
+      - name: Run trusted preview smoke E2E
+        if: ${{ env.E2E_SUITE == 'smoke' || env.E2E_SUITE == 'all' }}
         env:
           APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
           # The Playwright suite signs in on <APP_URL>/login and calls <APP_URL>/api/*,
@@ -246,11 +257,28 @@ jobs:
           APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
           E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
-        # The full base-branch Playwright suite assumes a fresh, isolated dev app
-        # (Vite fixtures, empty database) and cannot pass against a persistent
-        # production-built preview. preview-smoke.test.ts proves this preview
-        # App answers: UI sign-in, CRM routes render, API stores records.
-        # A shared preview gateway can briefly return 502 while another
-        # deployment restarts; one retry absorbs a transient blip while a real
-        # defect still fails both attempts.
         run: pnpm exec playwright test tests/playwright/preview-smoke.test.ts --retries=1
+      - name: Run trusted task activity E2E
+        if: ${{ env.E2E_SUITE == 'tasks' || env.E2E_SUITE == 'all' }}
+        env:
+          APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
+          # The Playwright suite signs in on <APP_URL>/login and calls <APP_URL>/api/*,
+          # so APP_URL is the preview App root; the app's own routes live under /crm.
+          # These must be dedicated, least-privileged credentials for disposable PR preview Apps.
+          APP_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
+          APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
+          E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
+        run: pnpm exec playwright test tests/playwright/crm-task-activities.test.ts
+      - name: Run trusted opportunity preview E2E
+        if: ${{ env.E2E_SUITE == 'opportunities' || env.E2E_SUITE == 'all' }}
+        env:
+          APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
+          # The Playwright suite signs in on <APP_URL>/login and calls <APP_URL>/api/*,
+          # so APP_URL is the preview App root; the app's own routes live under /crm.
+          # These must be dedicated, least-privileged credentials for disposable PR preview Apps.
+          APP_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
+          APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
+          E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
+        run: pnpm exec playwright test tests/playwright/crm-opportunity-preview.test.ts
