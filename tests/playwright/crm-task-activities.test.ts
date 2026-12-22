@@ -37,15 +37,19 @@ test('uses the Opportunities hover menu and categorized sales activities without
   await expect(viewMenu).toBeVisible();
   await viewMenu.getByRole('link', { name: 'Kanban' }).click();
   await expect(page).toHaveURL(/\/crm\/opportunities\?view=kanban$/);
-  await expect(page.locator('[data-testid="opportunities-kanban"]')).toBeVisible();
+  await expect(
+    page.locator('[data-testid="opportunities-kanban"]'),
+  ).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/\/crm\/opportunities\?view=kanban$/);
-  await expect(page.locator('[data-testid="opportunities-kanban"]')).toBeVisible();
+  await expect(
+    page.locator('[data-testid="opportunities-kanban"]'),
+  ).toBeVisible();
 
   await page.goto(new URL('crm/tasks', appRoot).toString());
   await page.getByRole('button', { name: 'New task' }).click();
   await page.getByLabel('Subject').fill(taskSubject);
-  await page.getByLabel('Activity type').click();
+  await page.getByLabel('Activity type', { exact: true }).click();
   await page.getByRole('option', { name: 'Call' }).click();
   await page.getByRole('button', { name: 'Create', exact: true }).click();
 
@@ -73,7 +77,9 @@ test('uses the Opportunities hover menu and categorized sales activities without
   await expect(page.getByText(taskSubject)).toBeVisible();
 
   await page.getByRole('tab', { name: 'Kanban' }).click();
-  const taskCard = page.locator('[data-task-id]').filter({ hasText: taskSubject });
+  const taskCard = page
+    .locator('[data-task-id]')
+    .filter({ hasText: taskSubject });
   await expect(taskCard).toBeVisible();
   await expect(taskCard).toContainText('Meeting');
   await expect(page.getByRole('button', { name: /Add time/ })).toHaveCount(0);
