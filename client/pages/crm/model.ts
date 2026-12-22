@@ -1,5 +1,5 @@
 import { ApiClientError, createUuid, useApiClient } from '@nocobase/app-client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface CrmCompany {
   readonly id: string;
@@ -345,16 +345,27 @@ function unwrapRows<T>(body: unknown): T[] {
 /** Reads one CRM repository through its server-side Repository endpoint (`POST /{repository}/findMany`). */
 export function useCrmRows<T>(
   repository: CrmRepository,
-  options?: { readonly limit?: number },
+  options?: { readonly limit?: number; readonly enabled?: boolean },
 ) {
   const api = useApiClient();
   const [rows, setRows] = useState<readonly T[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | undefined>();
+  const requestSequence = useRef(0);
   const limit = options?.limit;
+  const enabled = options?.enabled ?? true;
 
   const reload = useCallback(async () => {
+    const sequence = ++requestSequence.current;
+    if (!enabled) {
+      setRows([]);
+      setError(null);
+      setErrorStatus(undefined);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
       const body = await api.request<unknown>({
@@ -363,22 +374,27 @@ export function useCrmRows<T>(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(limit === undefined ? {} : { limit }),
       });
+      if (requestSequence.current !== sequence) return;
       setRows(unwrapRows<T>(body));
       setError(null);
       setErrorStatus(undefined);
     } catch (cause) {
+      if (requestSequence.current !== sequence) return;
       setError(cause instanceof Error ? cause.message : 'Request failed');
       setErrorStatus(
         cause instanceof ApiClientError ? cause.status : undefined,
       );
     } finally {
-      setLoading(false);
+      if (requestSequence.current === sequence) setLoading(false);
     }
-  }, [api, limit, repository]);
+  }, [api, enabled, limit, repository]);
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- The first load starts here; reload toggles the loading flag.
     void reload();
+    return () => {
+      requestSequence.current += 1;
+    };
   }, [reload]);
 
   return { api, rows, loading, error, errorStatus, reload };
