@@ -41,10 +41,18 @@ async function createCompany(session: Session): Promise<string> {
   return body.data.record?.id ?? body.data.id;
 }
 
-async function createOpportunity(session: Session, companyId: string): Promise<Record<string, unknown>> {
+async function createOpportunity(
+  session: Session,
+  companyId: string,
+): Promise<Record<string, unknown>> {
   const response = await session.fetch(
     '/crmOpportunities/create',
-    json({ title: 'Kanban demo deal', companyId, amountCents: 125000, currency: 'PLN' }),
+    json({
+      title: 'Kanban demo deal',
+      companyId,
+      amountCents: 125000,
+      currency: 'PLN',
+    }),
   );
   expect(response.status).toBeLessThan(300);
   const body = (await response.json()) as {
@@ -53,33 +61,54 @@ async function createOpportunity(session: Session, companyId: string): Promise<R
   return body.data.record ?? body.data;
 }
 
-async function fire(session: Session, id: string, transition: string, expectVersion?: number) {
+async function fire(
+  session: Session,
+  id: string,
+  transition: string,
+  expectVersion?: number,
+  requestId?: string,
+) {
   return session.fetch(
     `/crmOpportunities/${id}/fire`,
-    json({ transition, ...(expectVersion === undefined ? {} : { expectVersion }) }),
+    json({
+      transition,
+      ...(expectVersion === undefined ? {} : { expectVersion }),
+      ...(requestId === undefined ? {} : { requestId }),
+    }),
   );
 }
 
-async function fireView(response: Response): Promise<{ stage: string; version: number }> {
+async function fireView(
+  response: Response,
+): Promise<{ stage: string; version: number }> {
   const body = (await response.json()) as {
-    data: { state?: string; version?: number; record?: { stage?: string; lifecycleVersion?: number } };
+    data: {
+      state?: string;
+      version?: number;
+      record?: { stage?: string; lifecycleVersion?: number };
+    };
   };
   return {
     stage: (body.data.state ?? body.data.record?.stage) as string,
-    version: (body.data.version ?? body.data.record?.lifecycleVersion) as number,
+    version: (body.data.version ??
+      body.data.record?.lifecycleVersion) as number,
   };
 }
 
 async function readStage(session: Session, id: string): Promise<string> {
   const response = await session.fetch('/crmOpportunities/findMany', json({}));
   expect(response.status).toBe(200);
-  const body = (await response.json()) as { data: Array<Record<string, unknown>> };
+  const body = (await response.json()) as {
+    data: Array<Record<string, unknown>>;
+  };
   const row = body.data.find((item) => item.id === id);
   expect(row).toBeTruthy();
   return row?.stage as string;
 }
 
-test('fires each pipeline step in order and persists the dropped stage', async ({ testApp }) => {
+test('fires each pipeline step in order and persists the dropped stage', async ({
+  testApp,
+}) => {
   const admin = await signIn(testApp, DEFAULT_ADMIN_CREDENTIALS);
   const companyId = await createCompany(admin);
   const opportunity = await createOpportunity(admin, companyId);
@@ -88,16 +117,38 @@ test('fires each pipeline step in order and persists the dropped stage', async (
 
   // A kanban drop from New onto Proposal fires qualify, then propose, each
   // pinned to the version the previous response returned.
-  const qualify = await fire(admin, id, 'qualify', opportunity.lifecycleVersion as number);
+  const qualify = await fire(
+    admin,
+    id,
+    'qualify',
+    opportunity.lifecycleVersion as number,
+  );
   expect(qualify.status).toBe(200);
   const qualified = await fireView(qualify);
   expect(qualified.stage).toBe('qualified');
 
-  const propose = await fire(admin, id, 'propose', qualified.version);
+  const proposeRequest = randomUUID();
+  const propose = await fire(
+    admin,
+    id,
+    'propose',
+    qualified.version,
+    proposeRequest,
+  );
   expect(propose.status).toBe(200);
   const proposed = await fireView(propose);
   expect(proposed.stage).toBe('proposal');
   expect(await readStage(admin, id)).toBe('proposal');
+
+  // Retrying the same decision with the same request id replays the
+  // committed transition instead of advancing the record again.
+  const replay = await fire(admin, id, 'propose', undefined, proposeRequest);
+  expect(replay.status).toBe(200);
+  const replayBody = (await replay.json()) as {
+    data: { replayed: boolean; state: string };
+  };
+  expect(replayBody.data.replayed).toBe(true);
+  expect(replayBody.data.state).toBe('proposal');
 
   // Backward moves have no transition and must not change the stage.
   const backward = await fire(admin, id, 'qualify', proposed.version);

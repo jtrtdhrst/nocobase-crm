@@ -147,6 +147,27 @@ mirror and extend them.
   update in the same transaction (a losing concurrent conversion rolls its
   opportunity back), and copies the client relationship to the opportunity.
 
+### External legal intake (`POST /crm/intake/legal`)
+
+- One signed server-to-server route for the public website form; there is no
+  anonymous CRUD and no visual Workflow Webhook trigger in this application.
+- The raw body is verified with HMAC-SHA256, a bounded timestamp window and a
+  constant-time compare before JSON parsing; body size and per-client rate
+  limits apply. The secret stays in server configuration
+  (`crmIntake.hmacSecret`), never in browser JavaScript.
+- A strict allowlist accepts only `name`, `email`, `phone`, `companyName`,
+  `subject`, `message` and `requestedOutcome`.
+- A durable receipt keyed by source and event id makes retries idempotent
+  (`201` new, `200` identical retry, `409` same id with another payload); the
+  response never says whether an e-mail already exists.
+- The contact is matched by normalized e-mail; an organization is linked only
+  when it already exists, so no fictional company is created. The lead belongs
+  to the configured intake owner, never to `SYSTEM_ACTOR`.
+- The owner notification is a durable outbox row committed with the lead and
+  delivered by a retrying job, not by `afterCommit` alone.
+- The shared domain service in `server/providers/crm-intake.ts` also serves the
+  lead form and Mail capture; details are in `docs/crm-intake-bridge.md`.
+
 ### Opportunities, tasks, activities
 
 `crmOpportunities.companyId` is optional; an opportunity needs a company, a
@@ -276,11 +297,14 @@ lifecycle violations map to 400/409 as before.
 | `crmClientRelationships`         | new: lead/opportunity × contact/company with `partyRole`                     |
 | `crmMatters`                     | new: matter number, status, client and lead/opportunity links                |
 | `crmTasks`                       | + `projectId` (nullable, delivery task link)                                 |
+| `crmIntakeReceipts`              | new: durable source + event id receipt with payload hash                     |
+| `crmIntakeOutbox`                | new: pending required effects committed with the business write              |
 
 Migrations: `202612150002_crm_person_and_organization_clients`,
 `202612170001_create_crm_matters`,
-`202612190001_remove_crm_company_email` and
-`202612190001_create_crm_projects` (up/down tested with retained data).
+`202612190001_remove_crm_company_email`,
+`202612190001_create_crm_projects` and `202612190001_create_crm_intake`
+(up/down tested with retained data).
 
 ## Acceptance criteria
 
@@ -294,6 +318,9 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
   and Tasks.
 - The numbered menu opens each section by digit, `9` toggles More, and digits
   typed into a field stay in the field.
+- A correctly signed intake creates one lead and one client relationship; a
+  retry creates nothing, a changed payload under the same event id is a 409,
+  and an unsigned request is a 401.
 - `crmCompanies.email` is absent from schema, API, types and UI; contact email
   stays editable and visible by permission.
 - Legacy company emails are transferred or preserved for manual resolution
