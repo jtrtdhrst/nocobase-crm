@@ -542,7 +542,9 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
     const currentVersion =
       viewBody.data?.record?.version ?? viewBody.data?.version;
     if (typeof currentVersion !== 'number') {
-      throw new Error('The opportunity lifecycle view did not return its current version.');
+      throw new Error(
+        'The opportunity lifecycle view did not return its current version.',
+      );
     }
     const response = await page.context().request.post(
       apiPath(`/crmOpportunities/${wonDeal.id}/fire`),
