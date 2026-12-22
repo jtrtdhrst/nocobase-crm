@@ -995,6 +995,10 @@ export interface CrmProjectList {
   readonly projects: readonly CrmProject[];
   readonly opportunities: readonly Pick<CrmOpportunity, 'id' | 'title'>[];
   readonly companies: readonly Pick<CrmCompany, 'id' | 'name'>[];
+  readonly contacts: readonly Pick<
+    CrmContact,
+    'id' | 'firstName' | 'lastName'
+  >[];
 }
 
 /** Updates one project through its own route. */
