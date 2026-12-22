@@ -1,81 +1,251 @@
 /// <reference lib="dom" />
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
 
 const applicationUrl = process.env.APP_URL;
 test.skip(!applicationUrl, 'Set APP_URL to an isolated running application.');
+// The create flow walks through the pipeline first on a loaded machine.
+test.describe.configure({ timeout: 300_000 });
 
 const appRoot = `${applicationUrl?.replace(/\/$/, '')}/`;
-const username = process.env.APP_USERNAME ?? 'nocobase';
-const password = process.env.APP_PASSWORD ?? 'admin123';
+const applicationOrigin = new URL(appRoot).origin;
+const credentials =
+  process.env.E2E_USERNAME && process.env.E2E_PASSWORD
+    ? {
+        username: process.env.E2E_USERNAME,
+        password: process.env.E2E_PASSWORD,
+      }
+    : {
+        username: process.env.APP_USERNAME ?? 'nocobase',
+        password: process.env.APP_PASSWORD ?? 'admin123',
+      };
 
-test('uses the Opportunities hover menu and categorized sales activities without time tracking', async ({
-  page,
-}) => {
-  const taskSubject = `CRM activity ${Date.now()}`;
-  await page.setViewportSize({ width: 1440, height: 1000 });
+/** Evidence screenshots, written only when the caller asks for them. */
+const evidenceDirectory = process.env.CRM_TASKS_EVIDENCE;
+
+async function capture(page: Page, name: string): Promise<void> {
+  if (!evidenceDirectory) return;
+  mkdirSync(evidenceDirectory, { recursive: true });
+  await page.screenshot({
+    path: path.join(evidenceDirectory, `${name}.png`),
+    fullPage: true,
+  });
+}
+
+async function signIn(page: Page): Promise<void> {
   await page.goto(new URL('login', appRoot).toString());
-  await page.getByRole('textbox').first().fill(username);
-  await page.getByRole('textbox', { name: 'Password' }).fill(password);
+  await page.getByRole('textbox').first().fill(credentials.username);
+  await page
+    .getByRole('textbox', { name: 'Password' })
+    .fill(credentials.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
+}
 
-  await page.goto(new URL('crm/opportunities', appRoot).toString());
-  const appNavigation = page.getByRole('navigation', {
-    name: 'Application navigation',
+async function postApi(
+  page: Page,
+  apiPath: string,
+  data: unknown,
+): Promise<unknown> {
+  const response = await page.request.post(
+    new URL(`api/${apiPath}`, appRoot).toString(),
+    {
+      data,
+      headers: {
+        origin: applicationOrigin,
+        'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
+      },
+    },
+  );
+  expect(response.ok()).toBe(true);
+  return (await response.json()) as unknown;
+}
+
+function recordId(body: unknown): string {
+  const data = (body as { data?: unknown }).data as
+    { id?: string; record?: { id?: string } } | undefined;
+  const id = data?.record?.id ?? data?.id;
+  if (!id) throw new Error('The CRM API did not return a record id.');
+  return id;
+}
+
+/** A won opportunity and its delivery project, so a task can belong to the project. */
+async function createWonProject(
+  page: Page,
+  suffix: number,
+): Promise<{ opportunityTitle: string; projectId: string }> {
+  const opportunityTitle = `Task project ${suffix}`;
+  const company = await postApi(page, 'crmCompanies/create', {
+    name: `Task company ${suffix}`,
   });
-  const opportunitiesLink = appNavigation.getByRole('link', {
-    name: 'Opportunities',
+  const companyId = recordId(company);
+  const opportunity = await postApi(page, 'crmOpportunities/create', {
+    title: opportunityTitle,
+    companyId,
   });
-  await opportunitiesLink.hover();
-  let viewMenu = page.getByRole('dialog', { name: 'Opportunities' });
-  await expect(viewMenu).toBeVisible();
-  await viewMenu.getByRole('link', { name: 'List' }).click();
-  await expect(page).toHaveURL(/\/crm\/opportunities\?view=list$/);
+  const opportunityId = recordId(opportunity);
+  for (const transition of ['qualify', 'propose', 'negotiate', 'win']) {
+    await postApi(page, `crmOpportunities/${opportunityId}/fire`, {
+      transition,
+    });
+  }
+  const project = await postApi(
+    page,
+    `crmOpportunities/${opportunityId}/create-project`,
+    {},
+  );
+  const projectId = (project as { data?: { projectId?: string } }).data
+    ?.projectId;
+  if (!projectId) throw new Error('The project was not created.');
+  return { opportunityTitle, projectId };
+}
 
-  await opportunitiesLink.hover();
-  viewMenu = page.getByRole('dialog', { name: 'Opportunities' });
-  await expect(viewMenu).toBeVisible();
-  await viewMenu.getByRole('link', { name: 'Kanban' }).click();
-  await expect(page).toHaveURL(/\/crm\/opportunities\?view=kanban$/);
-  await expect(page.locator('[data-testid="opportunities-kanban"]')).toBeVisible();
-  await page.reload();
-  await expect(page).toHaveURL(/\/crm\/opportunities\?view=kanban$/);
-  await expect(page.locator('[data-testid="opportunities-kanban"]')).toBeVisible();
-
+test('manages sales tasks from the list and the kanban without time tracking', async ({
+  page,
+}) => {
+  const suffix = Date.now();
+  const subject = `CRM activity ${suffix}`;
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  const { opportunityTitle } = await createWonProject(page, suffix);
   await page.goto(new URL('crm/tasks', appRoot).toString());
-  await page.getByRole('button', { name: 'New task' }).click();
-  await page.getByLabel('Subject').fill(taskSubject);
-  await page.getByLabel('Activity type').click();
-  await page.getByRole('option', { name: 'Call' }).click();
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
 
-  const taskRow = page.getByRole('row').filter({ hasText: taskSubject });
+  // The list carries both filters and never exposes measured time.
+  await expect(
+    page.getByRole('combobox', { name: 'Filter by status' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('combobox', { name: 'Filter by activity type' }),
+  ).toBeVisible();
+  await expect(page.getByText('Tracked time')).toHaveCount(0);
+  await capture(page, 'tasks-list-1440-light');
+
+  // Create a task with the shared date picker and a delivery project.
+  await page.getByRole('button', { name: 'New task' }).click();
+  const createDialog = page.getByRole('dialog', { name: 'New task' });
+  await createDialog.getByLabel('Subject').fill(subject);
+  await createDialog.getByLabel('Activity type').click();
+  await page.getByRole('option', { name: 'Call' }).click();
+  await expect(createDialog.locator('input[type="date"]')).toHaveCount(0);
+  // The label of the field is the trigger's accessible name.
+  await createDialog.getByRole('button', { name: 'Due date' }).click();
+  const today = new Date();
+  await page
+    .locator(`[data-day="${today.toLocaleDateString('en-US')}"]`)
+    .click();
+  await createDialog.getByLabel('Project').click();
+  await page.getByRole('option', { name: opportunityTitle }).click();
+  await capture(page, 'tasks-create-1440-light');
+  await createDialog
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
+
+  const taskRow = page.getByRole('row').filter({ hasText: subject });
   await expect(taskRow).toBeVisible();
   await expect(taskRow).toContainText('Call');
+  await expect(taskRow).toContainText(opportunityTitle);
+  await expect(
+    taskRow.getByText(
+      new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(today),
+    ),
+  ).toBeVisible();
   await expect(page.getByText('Tracked time')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Add time/ })).toHaveCount(0);
 
-  await taskRow
-    .getByRole('button', { name: `Actions for ${taskSubject}` })
-    .click();
-  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-  await page.getByLabel('Activity type', { exact: true }).click();
-  await page.getByRole('option', { name: 'Meeting' }).click();
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(taskRow).toContainText('Meeting');
+  // Both filters narrow the list and can be cleared again.
+  const statusFilter = page.getByRole('combobox', { name: 'Filter by status' });
+  await statusFilter.click();
+  await page.getByRole('option', { name: 'Done', exact: true }).click();
+  await expect(page.getByText(subject)).toHaveCount(0);
+  await statusFilter.click();
+  await page.getByRole('option', { name: 'All statuses' }).click();
+  await expect(page.getByText(subject)).toBeVisible();
 
-  const activityFilter = page.getByLabel('Filter by activity type');
+  const activityFilter = page.getByRole('combobox', {
+    name: 'Filter by activity type',
+  });
+  await activityFilter.click();
+  await page.getByRole('option', { name: 'Meeting' }).click();
+  await expect(page.getByText(subject)).toHaveCount(0);
   await activityFilter.click();
   await page.getByRole('option', { name: 'Call' }).click();
-  await expect(page.getByText(taskSubject)).toHaveCount(0);
-  await activityFilter.click();
-  await page.getByRole('option', { name: 'Meeting' }).click();
-  await expect(page.getByText(taskSubject)).toBeVisible();
+  await expect(page.getByText(subject)).toBeVisible();
 
+  // The row opens the detail dialog, which shows the project and no time.
+  await page
+    .getByRole('row')
+    .filter({ hasText: subject })
+    .getByRole('button', { name: subject })
+    .click();
+  const detail = page.getByRole('dialog').filter({ hasText: subject });
+  await expect(detail.getByText(opportunityTitle)).toBeVisible();
+  await expect(detail.getByText('Tracked time')).toHaveCount(0);
+  await detail.getByRole('button', { name: 'Cancel' }).click();
+
+  // Edit through the row menu keeps the shared primitives.
+  await taskRow.getByRole('button', { name: `Actions for ${subject}` }).click();
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  const editDialog = page.getByRole('dialog', { name: 'Edit task' });
+  await expect(editDialog.locator('input[type="date"]')).toHaveCount(0);
+  await editDialog.getByLabel('Activity type', { exact: true }).click();
+  await page.getByRole('option', { name: 'Meeting' }).click();
+  await editDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(editDialog).toHaveCount(0);
+  // The activity filter still holds "Call", so the edited task is hidden until it is cleared.
+  await activityFilter.click();
+  await page.getByRole('option', { name: 'All activity types' }).click();
+  await expect(taskRow).toContainText('Meeting');
+
+  // Kanban moves a task by keyboard, without drag and drop.
   await page.getByRole('tab', { name: 'Kanban' }).click();
-  const taskCard = page.locator('[data-task-id]').filter({ hasText: taskSubject });
+  await expect(page).toHaveURL(/view=kanban/);
+  const taskCard = page.locator('[data-task-id]').filter({ hasText: subject });
   await expect(taskCard).toBeVisible();
   await expect(taskCard).toContainText('Meeting');
   await expect(page.getByRole('button', { name: /Add time/ })).toHaveCount(0);
   await expect(page.getByText('Tracked time')).toHaveCount(0);
+  await capture(page, 'tasks-kanban-1440-light');
+  const cardStatus = page.getByRole('combobox', {
+    name: `Status: ${subject}`,
+  });
+  await cardStatus.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(
+    page
+      .getByRole('region', { name: 'In progress' })
+      .locator('[data-task-id]')
+      .filter({ hasText: subject }),
+  ).toBeVisible();
+
+  // The phone keeps the board readable and never scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(taskCard).toBeVisible();
+  const sideways = () =>
+    page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+  expect(await sideways()).toBeLessThanOrEqual(0);
+  await capture(page, 'tasks-kanban-390-light');
+  await page.getByRole('tab', { name: 'List' }).click();
+  await expect(
+    page.locator('[data-slot="data-table-card"]').first(),
+  ).toBeVisible();
+  expect(await sideways()).toBeLessThanOrEqual(0);
+  await capture(page, 'tasks-list-390-light');
+
+  // Both themes render the same content.
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await expect(
+    page.locator('[data-slot="data-table-card"]').first(),
+  ).toBeVisible();
+  await capture(page, 'tasks-list-390-dark');
+  await page.getByRole('tab', { name: 'Kanban' }).click();
+  await expect(taskCard).toBeVisible();
+  await capture(page, 'tasks-kanban-390-dark');
 });

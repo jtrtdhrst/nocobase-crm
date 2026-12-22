@@ -1,6 +1,7 @@
 import { I18nRuntime } from '@nocobase/i18n';
 import { I18nProvider } from '@nocobase/i18n/client';
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -79,5 +80,29 @@ describe('tasks kanban board', () => {
       dataTransfer: { getData: () => 'task-demo' },
     });
     expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it('moves a task without drag and drop through its status selector', async () => {
+    const onMove = vi.fn();
+    const user = userEvent.setup();
+    await renderBoard(onMove);
+    const selector = screen.getByRole('combobox', {
+      name: 'Status: Prepare customer follow-up',
+    });
+    selector.focus();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('listbox');
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(onMove).toHaveBeenCalledWith(demo, 'in_progress');
+  });
+
+  it('shows the status as text, not only as a colour', async () => {
+    await renderBoard(() => undefined);
+    expect(screen.getByRole('region', { name: 'Open' })).toBeTruthy();
+    expect(
+      screen.getByRole('combobox', {
+        name: 'Status: Prepare customer follow-up',
+      }).textContent,
+    ).toContain('Open');
   });
 });
