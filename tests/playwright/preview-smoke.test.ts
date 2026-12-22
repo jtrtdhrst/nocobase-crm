@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Response } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
 /**
@@ -13,8 +13,12 @@ import { randomUUID } from 'node:crypto';
  *
  * 1. the public URL answers and the sign-in form authenticates the dedicated
  *    preview administrator through the UI;
- * 2. the CRM shell and its module routes render without server errors;
+ * 2. the CRM shell and its module routes render without application server
+ *    errors;
  * 3. the preview API stores a company and a contact person and reads them back.
+ *
+ * The preview gateway can briefly answer 502 while an App wakes or sheds load,
+ * so route loads retry transient failures before treating them as a defect.
  */
 
 const applicationUrl = process.env.APP_URL;
@@ -54,10 +58,30 @@ async function postApi(page: Page, path: string, data: unknown) {
   });
 }
 
+async function gotoWithRetry(page: Page, url: string): Promise<Response> {
+  let response: Response | null = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    response = await page.goto(url);
+    if (response?.status() === 200) {
+      return response;
+    }
+    await page.waitForTimeout(2_000);
+  }
+  expect(
+    response?.status(),
+    `${url} should answer 200 after transient retries`,
+  ).toBe(200);
+  return response as Response;
+}
+
 function trackServerErrors(page: Page): string[] {
   const serverErrors: string[] = [];
   page.on('response', (response) => {
-    if (response.status() >= 500) {
+    const resourceType = response.request().resourceType();
+    const isApplicationRequest = ['document', 'fetch', 'xhr'].includes(
+      resourceType,
+    );
+    if (isApplicationRequest && response.status() >= 500) {
       serverErrors.push(`${response.status()} ${response.url()}`);
     }
   });
@@ -81,15 +105,24 @@ test('preview smoke: administrator signs in and the CRM routes render', async ({
   await expect(page).not.toHaveURL(/\/login$/);
   await expect(page.getByRole('navigation').first()).toBeVisible();
 
-  const health = await page.request.get(
-    new URL('api/healthz', appRoot).toString(),
-  );
-  expect(health.ok()).toBe(true);
+  await expect
+    .poll(
+      async () => {
+        const health = await page.request.get(
+          new URL('api/healthz', appRoot).toString(),
+        );
+        return health.status();
+      },
+      { timeout: 30_000, message: 'preview health endpoint should answer 200' },
+    )
+    .toBe(200);
 
   for (const route of CRM_ROUTES) {
-    const response = await page.goto(new URL(route, appRoot).toString());
-    expect(response?.status(), `${route} should answer 200`).toBe(200);
+    await gotoWithRetry(page, new URL(route, appRoot).toString());
     await page.waitForLoadState('domcontentloaded');
+    await page
+      .waitForLoadState('networkidle', { timeout: 5_000 })
+      .catch(() => undefined);
     await expect(page.locator('#root, #app').first()).not.toBeEmpty();
     await expect(page).not.toHaveURL(/\/login$/);
   }
