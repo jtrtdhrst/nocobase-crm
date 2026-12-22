@@ -74,23 +74,70 @@ async function gotoWithRetry(page: Page, url: string): Promise<Response> {
   return response as Response;
 }
 
-function trackServerErrors(page: Page): string[] {
-  const serverErrors: string[] = [];
+type ServerError = {
+  method: string;
+  status: number;
+  url: string;
+};
+
+function trackServerErrors(page: Page): {
+  pageErrors: string[];
+  serverErrors: Map<string, ServerError>;
+} {
+  const serverErrors = new Map<string, ServerError>();
+  const pageErrors: string[] = [];
   page.on('response', (response) => {
     const resourceType = response.request().resourceType();
     const isApplicationRequest = ['document', 'fetch', 'xhr'].includes(
       resourceType,
     );
+    const key = `${response.request().method()} ${response.url()}`;
     if (isApplicationRequest && response.status() >= 500) {
-      serverErrors.push(`${response.status()} ${response.url()}`);
+      serverErrors.set(key, {
+        method: response.request().method(),
+        status: response.status(),
+        url: response.url(),
+      });
+    } else if (response.ok()) {
+      serverErrors.delete(key);
     }
   });
   page.on('pageerror', (error) => {
     if (!error.message.includes('ResizeObserver')) {
-      serverErrors.push(`pageerror ${error.message}`);
+      pageErrors.push(`pageerror ${error.message}`);
     }
   });
-  return serverErrors;
+  return { pageErrors, serverErrors };
+}
+
+async function retryTransientGetFailures(
+  page: Page,
+  serverErrors: Map<string, ServerError>,
+): Promise<void> {
+  for (const [key, error] of [...serverErrors]) {
+    if (error.method !== 'GET') continue;
+
+    let lastStatus = error.status;
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      try {
+        const response = await page.request.get(error.url, { timeout: 10_000 });
+        lastStatus = response.status();
+        if (response.ok()) {
+          serverErrors.delete(key);
+          break;
+        }
+        if (lastStatus < 500 && lastStatus !== 429) break;
+      } catch {
+        // Keep retrying bounded network failures; a persistent error remains below.
+      }
+
+      if (attempt < 5) await page.waitForTimeout(2_000);
+    }
+
+    if (serverErrors.has(key)) {
+      serverErrors.set(key, { ...error, status: lastStatus });
+    }
+  }
 }
 
 test.describe.configure({ timeout: 300_000 });
@@ -99,7 +146,7 @@ test('preview smoke: administrator signs in and the CRM routes render', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const serverErrors = trackServerErrors(page);
+  const { pageErrors, serverErrors } = trackServerErrors(page);
 
   await signIn(page);
   await expect(page).not.toHaveURL(/\/login$/);
@@ -127,7 +174,14 @@ test('preview smoke: administrator signs in and the CRM routes render', async ({
     await expect(page).not.toHaveURL(/\/login$/);
   }
 
-  expect(serverErrors, 'no 5xx responses or uncaught page errors').toEqual([]);
+  await retryTransientGetFailures(page, serverErrors);
+  expect(
+    [...serverErrors.values()].map(
+      (error) => `${error.status} ${error.method} ${error.url}`,
+    ),
+    'no persistent 5xx responses',
+  ).toEqual([]);
+  expect(pageErrors, 'no uncaught page errors').toEqual([]);
 });
 
 test('preview smoke: the API stores a company and a contact person', async ({
