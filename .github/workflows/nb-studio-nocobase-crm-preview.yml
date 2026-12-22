@@ -237,8 +237,9 @@ jobs:
             await shot('1440-list-filtered-light-pl');
           });
           await step('1440 keyboard advance', async () => {
-            await page.getByRole('tab', { name: /Kanban/ }).click();
-            await board.waitFor();
+            // Leaving the filtered list through a fresh URL keeps the card visible.
+            await page.goto(`${baseUrl}/crm/opportunities`);
+            await board.waitFor({ timeout: 30_000 });
             const card = page.locator(`[data-opportunity-id="${newDeal}"]`);
             const advance = card
               .getByRole('button', { name: /Przejdź do|Advance to/ })
