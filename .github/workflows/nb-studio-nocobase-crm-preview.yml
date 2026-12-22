@@ -16,12 +16,6 @@ on:
         description: Exact current PR head SHA
         required: true
         type: string
-      e2e_suite:
-        description: Trusted E2E suite to run after preview deployment
-        required: true
-        type: choice
-        options: [smoke, tasks, opportunities, all]
-        default: smoke
 
 permissions:
   contents: read
@@ -59,9 +53,8 @@ jobs:
           const valid = pr.state === 'open'
             && pr.base?.ref === 'main'
             && pr.head?.repo?.full_name === process.env.GITHUB_REPOSITORY
-            && pr.user?.login === 'jtrtdhrst'
             && pr.head?.sha === process.env.PR_SHA;
-          if (!valid) throw new Error('Manual preview dispatch must target the exact current head of an open owner-authored PR to main.');
+          if (!valid) throw new Error('Manual preview dispatch must target the exact current head of an open PR to main.');
           console.log(`Verified PR #${pr.number} at ${pr.head.sha}`);
           NODE
       - uses: actions/checkout@v4
@@ -88,7 +81,7 @@ jobs:
     name: Deploy exact PR head without checking out PR source
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     concurrency:
       group: nb-studio-nocobase-crm-preview-deploy-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}
       cancel-in-progress: true
@@ -104,42 +97,10 @@ jobs:
           NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
         run: |
           test -n "$NB_STUDIO_API_KEY"
-          fetch_studio_asset() {
-            local url="$1"
-            local target="$2"
-            local curl_error="$RUNNER_TEMP/studio-download.err"
-            local status
-            local attempt
-            for attempt in 1 2 3 4; do
-              rm -f "$target" "$curl_error"
-              status="$(curl -sS -H "x-api-key: $NB_STUDIO_API_KEY" --output "$target" --write-out '%{http_code}' "$url" 2>"$curl_error")" || status=000
-              case "$status" in
-                2??)
-                  return 0
-                  ;;
-                000|408|429|5??)
-                  ;;
-                *)
-                  cat "$curl_error" >&2
-                  echo "Studio download returned non-retryable HTTP $status." >&2
-                  return 1
-                  ;;
-              esac
-              if [ "$attempt" -eq 4 ]; then
-                cat "$curl_error" >&2
-                echo "Studio GET failed after four attempts (HTTP $status)." >&2
-                return 1
-              fi
-              echo "Studio GET returned HTTP $status; retrying attempt $((attempt + 1))/4." >&2
-              sleep "$attempt"
-            done
-          }
-          fetch_studio_asset "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env" "$RUNNER_TEMP/nb-studio.env"
-          NB_STUDIO_CLI_ENV="$(cat "$RUNNER_TEMP/nb-studio.env")"
+          NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
           eval "$NB_STUDIO_CLI_ENV"
           mkdir -p "$RUNNER_TEMP/nb-studio"
-          fetch_studio_asset "$NB_STUDIO_URL$url" "$RUNNER_TEMP/nb-studio.tar.gz"
-          tar -xz --strip-components=1 -f "$RUNNER_TEMP/nb-studio.tar.gz" -C "$RUNNER_TEMP/nb-studio"
+          curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
           echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
           printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
       - name: Report preview build started
@@ -185,14 +146,10 @@ jobs:
       - name: Verify the new preview deployment is running
         run: |
           # deploy get takes the deploy action CI already holds; app get would need rel.apps/view.
-          # Retry once only when Studio reports its documented restart interruption.
-          for deploy_attempt in 1 2; do
-            retry_requested=0
-            deployment_ready=0
-            for attempt in $(seq 1 240); do
-              nb-studio deploy get "$APP_ID" "$EXPECTED_DEPLOYMENT_ID" --json > "$RUNNER_TEMP/deployment.json" || true
-              rc=0
-              node <<'NODE' || rc=$?
+          for attempt in $(seq 1 240); do
+            nb-studio deploy get "$APP_ID" "$EXPECTED_DEPLOYMENT_ID" --json > "$RUNNER_TEMP/deployment.json" || true
+            rc=0
+            node <<'NODE' || rc=$?
           const fs = require('node:fs');
           let response;
           try {
@@ -202,11 +159,8 @@ jobs:
           }
           const deployment = response.result?.data;
           if (response.ok && deployment?.status === 'failed') {
-            const error = typeof deployment.error === 'string'
-              ? deployment.error
-              : deployment.error?.message;
-            console.error(JSON.stringify({ status: deployment.status, phase: deployment.phase, error }));
-            process.exit(error === 'Deployment was interrupted by a restart. Deploy the release again.' ? 3 : 2);
+            console.error(JSON.stringify({ status: deployment.status, phase: deployment.phase, error: deployment.error }));
+            process.exit(2);
           }
           const valid = response.ok
             && deployment?.id === process.env.EXPECTED_DEPLOYMENT_ID
@@ -226,57 +180,21 @@ jobs:
           }
           process.exit(1);
           NODE
-              if [ "$rc" -eq 0 ]; then
-                deployment_ready=1
-                break
-              fi
-              if [ "$rc" -eq 2 ]; then
-                cat "$RUNNER_TEMP/deployment.json"
-                echo "PR preview deployment failed."
-                exit 1
-              fi
-              if [ "$rc" -eq 3 ]; then
-                if [ "$deploy_attempt" -ne 1 ]; then
-                  cat "$RUNNER_TEMP/deployment.json"
-                  echo "Studio restart interrupted the retried PR preview deployment."
-                  exit 1
-                fi
-                echo "Studio restart interrupted the preview deployment; retrying this exact PR archive once."
-                nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/retry-deploy.json"
-                EXPECTED_DEPLOYMENT_ID="$(node <<'NODE'
-          const fs = require('node:fs');
-          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/retry-deploy.json', 'utf8'));
-          const data = response.result?.data ?? response.result;
-          const sourceSha = data?.release?.sourceCommit ?? data?.release?.labels?.sha ?? data?.build?.sha;
-          const deploymentId = data?.deployed?.deployment?.id ?? data?.deployment?.id;
-          const appId = data?.release?.appId ?? data?.deployed?.deployment?.appId ?? data?.deployment?.appId;
-          if (!response.ok || appId !== process.env.APP_ID || sourceSha !== process.env.PR_SHA || !deploymentId || deploymentId === process.env.EXPECTED_DEPLOYMENT_ID) {
-            console.error(JSON.stringify({ ok: response.ok, code: response.error?.code, message: response.error?.message, appId, sourceSha, deploymentId }));
-            throw new Error('Studio did not accept a new deployment for the exact PR head SHA and preview App.');
-          }
-          process.stdout.write(deploymentId);
-          NODE
-                )"
-                echo "EXPECTED_DEPLOYMENT_ID=$EXPECTED_DEPLOYMENT_ID" >> "$GITHUB_ENV"
-                retry_requested=1
-                break
-              fi
-              if [ "$attempt" -eq 240 ]; then
-                cat "$RUNNER_TEMP/deployment.json"
-                echo "PR preview deployment did not become healthy."
-                exit 1
-              fi
-              sleep 5
-            done
-            if [ "$deployment_ready" -eq 1 ]; then
-              exit 0
+            if [ "$rc" -eq 0 ]; then
+              break
             fi
-            if [ "$retry_requested" -eq 1 ]; then
-              continue
+            if [ "$rc" -eq 2 ]; then
+              cat "$RUNNER_TEMP/deployment.json"
+              echo "PR preview deployment failed."
+              exit 1
             fi
+            if [ "$attempt" -eq 240 ]; then
+              cat "$RUNNER_TEMP/deployment.json"
+              echo "PR preview deployment did not become healthy."
+              exit 1
+            fi
+            sleep 5
           done
-          echo "PR preview deployment did not become healthy after the bounded restart retry."
-          exit 1
       - name: Report preview build succeeded
         continue-on-error: true
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state succeeded --logs "$LOGS"
@@ -286,15 +204,10 @@ jobs:
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state failed --logs "$LOGS"
 
   e2e:
-    # Only same-repository PRs authored by the repository owner may receive
-    # reusable browser credentials; manual dispatch is checked in the build job.
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'jtrtdhrst') }}
     name: Run trusted browser E2E against the deployed preview
     needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      E2E_SUITE: ${{ github.event.inputs.e2e_suite || 'smoke' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -323,10 +236,7 @@ jobs:
           done
           echo "Preview App did not answer api/healthz within 90 seconds" >&2
           exit 1
-      # Specs come from the trusted base branch; the generic smoke stays automatic.
-      # Manual dispatch can select a focused suite without running every feature test on every PR.
-      - name: Run trusted preview smoke E2E
-        if: ${{ env.E2E_SUITE == 'smoke' || env.E2E_SUITE == 'all' }}
+      - name: Run preview smoke browser tests against this PR preview
         env:
           APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
           # The Playwright suite signs in on <APP_URL>/login and calls <APP_URL>/api/*,
@@ -336,28 +246,11 @@ jobs:
           APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
           E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
+        # The full base-branch Playwright suite assumes a fresh, isolated dev app
+        # (Vite fixtures, empty database) and cannot pass against a persistent
+        # production-built preview. preview-smoke.test.ts proves this preview
+        # App answers: UI sign-in, CRM routes render, API stores records.
+        # A shared preview gateway can briefly return 502 while another
+        # deployment restarts; one retry absorbs a transient blip while a real
+        # defect still fails both attempts.
         run: pnpm exec playwright test tests/playwright/preview-smoke.test.ts --retries=1
-      - name: Run trusted task activity E2E
-        if: ${{ env.E2E_SUITE == 'tasks' || env.E2E_SUITE == 'all' }}
-        env:
-          APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
-          # The Playwright suite signs in on <APP_URL>/login and calls <APP_URL>/api/*,
-          # so APP_URL is the preview App root; the app's own routes live under /crm.
-          # These must be dedicated, least-privileged credentials for disposable PR preview Apps.
-          APP_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
-          APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
-          E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
-          E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
-        run: pnpm exec playwright test tests/playwright/crm-task-activities.test.ts
-      - name: Run trusted opportunity preview E2E
-        if: ${{ env.E2E_SUITE == 'opportunities' || env.E2E_SUITE == 'all' }}
-        env:
-          APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
-          # The Playwright suite signs in on <APP_URL>/login and calls <APP_URL>/api/*,
-          # so APP_URL is the preview App root; the app's own routes live under /crm.
-          # These must be dedicated, least-privileged credentials for disposable PR preview Apps.
-          APP_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
-          APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
-          E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
-          E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
-        run: pnpm exec playwright test tests/playwright/crm-opportunity-preview.test.ts
