@@ -627,7 +627,9 @@ const plPL = {
     'Samodzielny reset hasła jest wyłączony. Skontaktuj się z administratorem, aby zresetował hasło.',
   'auth.platform': 'Platforma aplikacji natywna dla AI',
   'auth.preparingSession': 'Przygotowywanie sesji…',
+  'auth.registerTitle': 'Załóż konto',
   'auth.registerDescription': 'Utwórz konto, aby zacząć.',
+  'auth.registrationAccepted': 'Wniosek o rejestrację został wysłany',
   'auth.registrationGuidance':
     'Spróbuj zalogować się podaną nazwą użytkownika i hasłem. Jeśli ten e-mail ma już konto, nowe dane nie zaczną obowiązywać. Zaloguj się dotychczasowym kontem lub odzyskaj hasło. Przed zalogowaniem wykonaj instrukcje weryfikacji podane przez aplikację.',
   'auth.rememberPassword': 'Pamiętasz hasło?',
