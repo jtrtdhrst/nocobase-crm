@@ -41,12 +41,15 @@ const permissions: AuthorizationSnapshot = {
     },
     {
       resource: { type: 'composite', id: 'crm.projects' },
-      actions: ['create'],
+      actions: ['view', 'create'],
     },
   ],
 };
 
 let wonOpportunities: Array<Record<string, unknown>> = [];
+let profileFailure: Response | null = null;
+let projectsFailure: Response | null = null;
+let projects: Array<Record<string, unknown>> = [];
 
 const profile = {
   customer: {
@@ -203,10 +206,17 @@ const api = vi.fn((call: ApiCall) => {
     call.path.includes('crmCustomers') &&
     call.path.endsWith('/360')
   ) {
-    return { data: profile };
+    return profileFailure ?? { data: profile };
   }
   if (call.method === 'GET' && call.path.endsWith('/wonOpportunities')) {
     return { data: wonOpportunities };
+  }
+  if (call.method === 'GET' && call.path.endsWith('crmProjects/list')) {
+    return (
+      projectsFailure ?? {
+        data: { projects, opportunities: [], companies: [] },
+      }
+    );
   }
   return new Response(null, { status: 404 });
 });
@@ -245,6 +255,9 @@ describe('Customer 360 profile', () => {
   beforeEach(() => {
     api.mockClear();
     wonOpportunities = [];
+    profileFailure = null;
+    projectsFailure = null;
+    projects = [];
   });
 
   it('shows the identity, every relationship section and a linked timeline', async () => {
@@ -326,5 +339,57 @@ describe('Customer 360 profile', () => {
       await screen.findByRole('dialog', { name: 'Create project' }),
     ).toBeVisible();
     expect(await screen.findByText('Acme renewal')).toBeVisible();
+  });
+
+  it('lists this customer’s delivery projects in their own section', async () => {
+    projects = [
+      {
+        id: 'project-1',
+        title: 'Acme delivery',
+        companyId: 'company-1',
+        status: 'in_progress',
+        createdAt: '2026-12-18T09:00:00.000Z',
+      },
+      {
+        id: 'project-2',
+        title: 'Another company’s delivery',
+        companyId: 'company-2',
+        status: 'planned',
+        createdAt: '2026-12-18T10:00:00.000Z',
+      },
+    ];
+    await renderProfile();
+    const link = await screen.findByRole('link', { name: 'Acme delivery' });
+    expect(link).toHaveAttribute('href', '/crm/projects/project-1');
+    expect(screen.getByText('In progress')).toBeVisible();
+    expect(
+      screen.queryByRole('link', { name: 'Another company’s delivery' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows a failed project read as an error, not as no projects', async () => {
+    projectsFailure = new Response(null, { status: 500 });
+    await renderProfile();
+    await screen.findByRole('heading', { name: /Acme Sp\. z o\.o\./ });
+    expect(
+      await screen.findByText('This section could not be loaded.'),
+    ).toBeVisible();
+    expect(
+      screen.queryByText('No delivery projects for this customer.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps a failed contacts read visible as an error instead of an empty company', async () => {
+    profileFailure = new Response(null, { status: 500 });
+    await renderProfile();
+    expect(
+      await screen.findByText('Contact persons could not be loaded.'),
+    ).toBeVisible();
+    expect(
+      screen.queryByText('No contact person is recorded yet.'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText('Unable to load this customer.').length,
+    ).toBeGreaterThan(0);
   });
 });
