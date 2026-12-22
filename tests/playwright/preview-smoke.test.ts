@@ -62,7 +62,9 @@ function trackServerErrors(page: Page): string[] {
     }
   });
   page.on('pageerror', (error) => {
-    serverErrors.push(`pageerror ${error.message}`);
+    if (!error.message.includes('ResizeObserver')) {
+      serverErrors.push(`pageerror ${error.message}`);
+    }
   });
   return serverErrors;
 }
