@@ -537,10 +537,7 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
     );
     expect(viewResponse.status()).toBe(200);
     const viewBody = (await viewResponse.json()) as {
-      data?: {
-        version?: unknown;
-        record?: { version?: unknown };
-      };
+      data?: { version?: unknown; record?: { version?: unknown } };
     };
     const currentVersion =
       viewBody.data?.record?.version ?? viewBody.data?.version;
