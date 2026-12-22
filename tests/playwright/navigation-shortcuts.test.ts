@@ -107,7 +107,11 @@ test('shortcuts are inactive in System settings and work again in the CRM', asyn
   await signIn(page);
   await page.goto(new URL('settings', appRoot).toString());
   // The settings menu replaces the CRM menu; wait until it is drawn.
-  await expect(page.getByRole('link', { name: 'Users' })).toBeVisible();
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Settings navigation' })
+      .getByRole('link', { name: 'Users' }),
+  ).toBeVisible();
   await page.evaluate(() =>
     (document.activeElement as HTMLElement | null)?.blur(),
   );
