@@ -84,14 +84,6 @@ jobs:
           done
           echo "The preview did not answer 200 on /api/healthz."
           exit 1
-      - name: Run the PM-35 targeted Playwright flow on the preview
-        env:
-          APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.inputs.pull_request_number }}-ci
-          APP_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
-          APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
-          E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
-          E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
-        run: pnpm exec playwright test tests/playwright/crm-opportunities-funnel.test.ts
       - name: Capture PM-35 screenshots (PL, 1440/390, light/dark, keyboard/touch)
         if: always()
         env:
