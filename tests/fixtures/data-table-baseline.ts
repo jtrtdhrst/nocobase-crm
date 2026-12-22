@@ -79,7 +79,7 @@ export const dataTableBaseline: Readonly<Record<string, string>> = {
   <div data-slot="data-table-footer">
     <div class="flex flex-wrap items-center justify-between gap-4 px-2">
       <div class="flex-1 text-sm text-muted-foreground"> 0 of 23 row(s) selected.
-      <div class="flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8">
+      <div aria-label="Pagination" class="flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8" role="group">
         <div class="flex shrink-0 items-center gap-2">
           <p class="text-sm font-medium whitespace-nowrap"> Rows per page
           <button aria-expanded="false" aria-haspopup="listbox" aria-label="Rows per page" class="flex items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 w-[70px] shrink-0" data-slot="select-trigger" role="combobox" type="button">
@@ -150,7 +150,7 @@ export const dataTableBaseline: Readonly<Record<string, string>> = {
   <div data-slot="data-table-footer">
     <div class="flex flex-wrap items-center justify-between gap-4 px-2">
       <div class="flex-1 text-sm text-muted-foreground"> 0 of 23 row(s) selected.
-      <div class="flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8">
+      <div aria-label="Pagination" class="flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8" role="group">
         <div class="flex shrink-0 items-center gap-2">
           <p class="text-sm font-medium whitespace-nowrap"> Rows per page
           <button aria-expanded="false" aria-haspopup="listbox" aria-label="Rows per page" class="flex items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 w-[70px] shrink-0" data-slot="select-trigger" role="combobox" type="button">
@@ -251,7 +251,7 @@ export const dataTableBaseline: Readonly<Record<string, string>> = {
   <div data-slot="data-table-footer">
     <div class="flex flex-wrap items-center justify-between gap-4 px-2">
       <div class="flex-1 text-sm text-muted-foreground"> 0 of 23 row(s) selected.
-      <div class="flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8">
+      <div aria-label="Pagination" class="flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8" role="group">
         <div class="flex shrink-0 items-center gap-2">
           <p class="text-sm font-medium whitespace-nowrap"> Rows per page
           <button aria-expanded="false" aria-haspopup="listbox" aria-label="Rows per page" class="flex items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 w-[70px] shrink-0" data-slot="select-trigger" role="combobox" type="button">
@@ -313,12 +313,13 @@ export const dataTableBaseline: Readonly<Record<string, string>> = {
         <tbody class="[&_tr:last-child]:border-0" data-slot="table-body">
           <tr class="border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted" data-slot="table-row">
             <td class="align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 p-0" colspan="3" data-slot="table-cell">
-              <div class="flex w-full min-w-0 items-center justify-center border-dashed p-6 text-center min-h-24 flex-row flex-none gap-2 rounded-none border-0 px-4 py-6 text-pretty text-card-foreground" data-slot="empty" role="status">
-                <div class="flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0 bg-transparent mb-0 size-4 text-muted-foreground" data-slot="empty-icon">
+              <div class="flex w-full min-w-0 justify-center border-dashed p-6 text-center min-h-24 flex-row flex-none items-start gap-2 rounded-none border-0 px-4 py-6 text-pretty text-card-foreground" data-slot="empty" role="status">
+                <div class="flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0 bg-transparent mt-0.5 mb-0 size-4 text-muted-foreground" data-slot="empty-icon">
                   <svg aria-hidden="true" class="lucide lucide-inbox size-4">
                     <polyline>
                     <path>
-                <div class="font-heading tracking-tight text-sm font-medium text-muted-foreground" data-slot="empty-title"> No data yet
+                <div class="min-w-0 text-left">
+                  <div class="font-heading tracking-tight text-sm font-medium text-muted-foreground" data-slot="empty-title"> No data yet
               <div class="flex w-full min-w-0 flex-col items-center gap-2.5 text-sm text-balance max-w-full px-4 pb-4 text-center" data-slot="empty-content">
                 <div class="text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary max-w-md wrap-anywhere" data-slot="empty-description"> No tickets`,
   'renders the loading table as before': `<div class="flex flex-col gap-4">
@@ -394,7 +395,7 @@ export const dataTableBaseline: Readonly<Record<string, string>> = {
   <div data-slot="data-table-footer">
     <div class="flex flex-wrap items-center justify-between gap-4 px-2">
       <div class="flex-1 text-sm text-muted-foreground"> 0 of 23 row(s) selected.
-      <div class="flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8">
+      <div aria-label="Pagination" class="flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8" role="group">
         <div class="flex shrink-0 items-center gap-2">
           <p class="text-sm font-medium whitespace-nowrap"> Rows per page
           <button aria-expanded="false" aria-haspopup="listbox" aria-label="Rows per page" class="flex items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 w-[70px] shrink-0" data-slot="select-trigger" disabled="" role="combobox" type="button">

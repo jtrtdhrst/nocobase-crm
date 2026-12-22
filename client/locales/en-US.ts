@@ -26,6 +26,21 @@ const enUS = {
     shortcutsHint: 'Shortcuts: 1–8 · 9 More',
     shortcutsHintMain: 'Shortcuts: 1–8',
   },
+  listFeedback: {
+    ...systemEnUS.listFeedback,
+    emptyDescription:
+      'Nothing here yet. Create the first record to get started.',
+    noResultsDescription:
+      'Nothing matches the current search or filters. Clear them to see more.',
+    forbiddenDescription:
+      'Ask an administrator to give you access to this list.',
+    unauthenticatedDescription: 'Sign in again to continue.',
+    failedDescription: 'Check your connection, then retry.',
+  },
+  dataTable: {
+    ...systemEnUS.dataTable,
+    pagination: 'Pagination',
+  },
   'status.saving': 'Saving…',
   workflowManagement: {
     searchDefinitions: 'Search workflows',
@@ -45,6 +60,7 @@ const enUS = {
     actions: 'Actions',
     actionsFor: 'Actions for {{subject}}',
     required: 'This field is required.',
+    requestFailedTitle: 'The request failed',
     cancel: 'Cancel',
     create: 'Create',
     view: 'View',

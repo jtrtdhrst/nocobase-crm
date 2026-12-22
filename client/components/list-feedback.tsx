@@ -23,12 +23,52 @@ import {
   EmptyTitle,
 } from '#components/ui/empty';
 
+/**
+ * Every non-ready state's title, icon and the next step it offers. The actions
+ * themselves belong to the host's toolbar (`ListFeedbackActions`); the
+ * description says what a person can do even where no button fits.
+ */
 const feedback = {
-  empty: ['listFeedback.empty', 'No data yet', Inbox],
-  'no-results': ['listFeedback.noResults', 'No results', SearchX],
-  forbidden: ['listFeedback.forbidden', 'Access denied', LockKeyhole],
-  unauthenticated: ['listFeedback.unauthenticated', 'Session expired', LogIn],
-  failed: ['listFeedback.failed', 'Unable to load list', CircleAlert],
+  empty: {
+    title: ['listFeedback.empty', 'No data yet'],
+    description: [
+      'listFeedback.emptyDescription',
+      'Nothing here yet. Create the first record to get started.',
+    ],
+    icon: Inbox,
+  },
+  'no-results': {
+    title: ['listFeedback.noResults', 'No results'],
+    description: [
+      'listFeedback.noResultsDescription',
+      'Nothing matches the current search or filters. Clear them to see more.',
+    ],
+    icon: SearchX,
+  },
+  forbidden: {
+    title: ['listFeedback.forbidden', 'Access denied'],
+    description: [
+      'listFeedback.forbiddenDescription',
+      'Ask an administrator to give you access to this list.',
+    ],
+    icon: LockKeyhole,
+  },
+  unauthenticated: {
+    title: ['listFeedback.unauthenticated', 'Session expired'],
+    description: [
+      'listFeedback.unauthenticatedDescription',
+      'Sign in again to continue.',
+    ],
+    icon: LogIn,
+  },
+  failed: {
+    title: ['listFeedback.failed', 'Unable to load list'],
+    description: [
+      'listFeedback.failedDescription',
+      'Check your connection, then retry.',
+    ],
+    icon: CircleAlert,
+  },
 } as const;
 
 export interface ListFeedbackProps {
@@ -160,24 +200,36 @@ export function ListFeedback({
     );
   }
 
-  const [key, fallback, Icon] = feedback[state];
+  const { title, description, icon: Icon } = feedback[state];
+  const [titleKey, titleFallback] = title;
+  const [descriptionKey, descriptionFallback] = description;
   const isError =
     state === 'failed' || state === 'forbidden' || state === 'unauthenticated';
   const showCustomEmpty =
     state === 'empty' && (empty !== undefined || emptyAction !== undefined);
+  // A business empty message replaces the generic next step; every other
+  // state, and an empty one with only an action, says what to do next.
+  const showDescription = !(state === 'empty' && empty !== undefined);
 
   return (
     <>
       <Empty
         role={isError ? 'alert' : 'status'}
-        className='min-h-24 flex-row flex-none gap-2 rounded-none border-0 px-4 py-6 text-pretty text-card-foreground'
+        className='min-h-24 flex-row flex-none items-start gap-2 rounded-none border-0 px-4 py-6 text-pretty text-card-foreground'
       >
-        <EmptyMedia className='mb-0 size-4 text-muted-foreground'>
+        <EmptyMedia className='mt-0.5 mb-0 size-4 text-muted-foreground'>
           <Icon aria-hidden='true' className='size-4' />
         </EmptyMedia>
-        <EmptyTitle className='text-sm font-medium text-muted-foreground'>
-          {t(key, { defaultValue: fallback })}
-        </EmptyTitle>
+        <div className='min-w-0 text-left'>
+          <EmptyTitle className='text-sm font-medium text-muted-foreground'>
+            {t(titleKey, { defaultValue: titleFallback })}
+          </EmptyTitle>
+          {showDescription ? (
+            <EmptyDescription className='mt-1 max-w-md wrap-anywhere'>
+              {t(descriptionKey, { defaultValue: descriptionFallback })}
+            </EmptyDescription>
+          ) : null}
+        </div>
       </Empty>
       {showCustomEmpty ? (
         <EmptyContent className='max-w-full px-4 pb-4 text-center'>

@@ -6,8 +6,35 @@ const plPL = {
     ...enUS.navigation,
     crmCompanies: 'Firmy',
   },
+  listFeedback: {
+    ...enUS.listFeedback,
+    loading: 'Ładowanie',
+    empty: 'Brak danych',
+    noResults: 'Brak wyników',
+    forbidden: 'Brak dostępu',
+    unauthenticated: 'Sesja wygasła',
+    failed: 'Nie udało się wczytać listy',
+    refreshFailed: 'Odświeżenie nie powiodło się; pokazuję poprzednie dane',
+    retry: 'Ponów',
+    retrying: 'Ponawiam…',
+    clear: 'Wyczyść filtry',
+    signIn: 'Zaloguj się',
+    emptyDescription:
+      'Nic tu jeszcze nie ma. Utwórz pierwszy rekord, aby zacząć.',
+    noResultsDescription:
+      'Nic nie pasuje do wyszukiwania lub filtrów. Wyczyść je, aby zobaczyć więcej.',
+    forbiddenDescription: 'Poproś administratora o dostęp do tej listy.',
+    unauthenticatedDescription: 'Zaloguj się ponownie, aby kontynuować.',
+    failedDescription: 'Sprawdź połączenie, a następnie ponów.',
+  },
+  dataTable: {
+    ...enUS.dataTable,
+    pagination: 'Paginacja',
+  },
   crm: {
     ...enUS.crm,
+    requestFailedTitle: 'Nie udało się wykonać żądania',
+    failed: 'Nie udało się wykonać żądania. Spróbuj ponownie.',
     companies: {
       ...enUS.crm.companies,
       title: 'Firmy',
