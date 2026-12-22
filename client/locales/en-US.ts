@@ -217,6 +217,8 @@ const enUS = {
       noStageValue: 'No deal value',
       closeOverdue: 'Expected close date has passed',
       kanbanEmpty: 'No opportunities in this stage',
+      kanbanHint:
+        'Drag a card to another stage, or use the advance button on the card.',
       nextActivity: 'Next activity',
       activityNone: 'No open activity',
       activityNotScheduled: 'Not scheduled: {{subject}}',

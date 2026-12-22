@@ -210,6 +210,7 @@ const zhCN: AppResource = {
       noStageValue: '暂无金额',
       closeOverdue: '预计成交日期已过',
       kanbanEmpty: '该阶段暂无商机',
+      kanbanHint: '将卡片拖到其他阶段，或使用卡片上的推进按钮。',
       nextActivity: '下一项活动',
       activityNone: '没有待处理活动',
       activityNotScheduled: '尚未安排：{{subject}}',
