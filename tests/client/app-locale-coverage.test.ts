@@ -208,7 +208,7 @@ describe('application translations', () => {
     expect(missingFamilies(chinese)).toEqual([]);
   });
 
-  it('translates the shell breadcrumb copy into Polish instead of falling back to English', () => {
+  it('translates the shell copy into Polish instead of falling back to English', () => {
     // Polish is written over the English resource, so a missing key still resolves: only a
     // value that differs from the English one proves the key was actually translated.
     const value = (resource: unknown, key: string): unknown =>
@@ -224,6 +224,9 @@ describe('application translations', () => {
     const keys = [
       'navigation.crmCompanies',
       'navigation.crmContacts',
+      'navigation.more',
+      'navigation.shortcutsHint',
+      'navigation.shortcutsHintMain',
       'crm.projects.title',
       'crm.projects.projectTitle',
       'crm.customers.title',

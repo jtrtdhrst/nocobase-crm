@@ -6,6 +6,9 @@ const plPL = {
     ...enUS.navigation,
     crmCompanies: 'Firmy',
     crmContacts: 'Kontakty',
+    more: 'Więcej',
+    shortcutsHint: 'Skróty: 1–8 · 9 Więcej',
+    shortcutsHintMain: 'Skróty: 1–8',
   },
   home: {
     ...enUS.home,
