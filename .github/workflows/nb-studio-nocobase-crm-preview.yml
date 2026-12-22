@@ -107,31 +107,18 @@ jobs:
         continue-on-error: true
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state building --logs "$LOGS"
       - name: Ensure the preview App exists
-        run: nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT" --repository "$GITHUB_REPOSITORY"
+        run: nb-studio app ensure "$APP_ID" --environment "$ENVIRONMENT" --repository "$GITHUB_REPOSITORY" --json > "$RUNNER_TEMP/app-ensure.json"
       - name: Verify the preview App target
         run: |
-          # app ensure can return before a just-created App is readable by the CI key; retry briefly.
-          for attempt in 1 2 3 4 5 6; do
-            if nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app.json"; then
-              break
-            fi
-            if [ "$attempt" -eq 6 ]; then
-              cat "$RUNNER_TEMP/app.json"
-              exit 1
-            fi
-            delay=$((attempt * 5))
-            echo "app get for $APP_ID was refused; retrying in ${delay}s (attempt $attempt/6)."
-            sleep "$delay"
-          done
+          # app ensure answers the App it resolved; the CI key is not granted rel.apps/view on every preview App.
           node <<'NODE'
           const fs = require('node:fs');
-          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app.json', 'utf8'));
+          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app-ensure.json', 'utf8'));
           const data = response.result?.data;
-          if (!response.ok || data?.app?.id !== process.env.APP_ID || data?.app?.environmentId !== process.env.ENVIRONMENT || data?.environment?.id !== process.env.ENVIRONMENT) {
+          if (!response.ok || data?.appId !== process.env.APP_ID || data?.environmentId !== process.env.ENVIRONMENT) {
             throw new Error('Refusing to deploy: Studio target is not this PR preview App.');
           }
-          fs.appendFileSync(process.env.GITHUB_ENV, `BASELINE_DEPLOYMENT_ID=${data.app.currentDeploymentId ?? ''}\n`);
-          console.log(`Verified preview target ${data.app.id} in ${data.environment.id}; previous deployment=${data.app.currentDeploymentId ?? 'none'}`);
+          console.log(`Verified preview target ${data.appId} in ${data.environmentId}.`);
           NODE
       - name: Download the exact PR build artifact
         uses: actions/download-artifact@v4
@@ -148,8 +135,9 @@ jobs:
           const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/deploy.json', 'utf8'));
           const data = response.result?.data ?? response.result;
           const sourceSha = data?.release?.sourceCommit ?? data?.release?.labels?.sha ?? data?.build?.sha;
-          const deploymentId = data?.deployed?.deployment?.id;
+          const deploymentId = data?.deployed?.deployment?.id ?? data?.deployment?.id;
           if (!response.ok || sourceSha !== process.env.PR_SHA || !deploymentId) {
+            console.error(JSON.stringify({ ok: response.ok, code: response.error?.code, message: response.error?.message, sourceSha, deploymentId, releaseId: data?.release?.id ?? null, request: data?.request?.status ?? null }));
             throw new Error('Studio did not accept a deployment for the exact PR head SHA.');
           }
           fs.appendFileSync(process.env.GITHUB_ENV, `EXPECTED_DEPLOYMENT_ID=${deploymentId}\n`);
@@ -157,29 +145,34 @@ jobs:
           NODE
       - name: Verify the new preview deployment is running
         run: |
+          # deploy get takes the deploy action CI already holds; app get would need rel.apps/view.
           for attempt in $(seq 1 240); do
-            nb-studio app get "$APP_ID" --json > "$RUNNER_TEMP/app-after.json"
-            if node <<'NODE'
+            nb-studio deploy get "$APP_ID" "$EXPECTED_DEPLOYMENT_ID" --json > "$RUNNER_TEMP/deployment.json" || true
+            rc=0
+            node <<'NODE' || rc=$?
           const fs = require('node:fs');
-          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/app-after.json', 'utf8'));
-          const data = response.result?.data;
+          let response;
+          try {
+            response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/deployment.json', 'utf8'));
+          } catch {
+            process.exit(1);
+          }
+          const deployment = response.result?.data;
+          if (response.ok && deployment?.status === 'failed') {
+            console.error(JSON.stringify({ status: deployment.status, phase: deployment.phase, error: deployment.error }));
+            process.exit(2);
+          }
           const valid = response.ok
-            && data?.app?.id === process.env.APP_ID
-            && data?.app?.environmentId === process.env.ENVIRONMENT
-            && data?.environment?.id === process.env.ENVIRONMENT
-            && data?.app?.currentDeploymentId === process.env.EXPECTED_DEPLOYMENT_ID
-            && data.app.currentDeploymentId !== process.env.BASELINE_DEPLOYMENT_ID
-            && data?.runtime?.available === true
-            && data?.runtime?.state === 'running'
-            && data?.hasPendingDeployment === false
-            && (data?.variables?.missing?.length ?? 0) === 0;
+            && deployment?.id === process.env.EXPECTED_DEPLOYMENT_ID
+            && deployment?.appId === process.env.APP_ID
+            && deployment?.status === 'succeeded';
           if (valid) {
             const result = {
-              appId: data.app.id,
-              environmentId: data.environment.id,
-              deploymentId: data.app.currentDeploymentId,
-              runtime: data.runtime.state,
-              version: data.currentVersion,
+              appId: deployment.appId,
+              deploymentId: deployment.id,
+              status: deployment.status,
+              phase: deployment.phase,
+              releaseId: deployment.releaseId,
             };
             console.log(JSON.stringify(result));
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified preview deployment: ${JSON.stringify(result)}\n`);
@@ -187,12 +180,17 @@ jobs:
           }
           process.exit(1);
           NODE
-            then
+            if [ "$rc" -eq 0 ]; then
               break
             fi
+            if [ "$rc" -eq 2 ]; then
+              cat "$RUNNER_TEMP/deployment.json"
+              echo "PR preview deployment failed."
+              exit 1
+            fi
             if [ "$attempt" -eq 240 ]; then
-              cat "$RUNNER_TEMP/app-after.json"
-              echo "PR preview did not reach a new healthy deployment."
+              cat "$RUNNER_TEMP/deployment.json"
+              echo "PR preview deployment did not become healthy."
               exit 1
             fi
             sleep 5
@@ -223,7 +221,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
-      - name: Run base branch browser tests against this PR preview
+      - name: Run preview smoke browser tests against this PR preview
         env:
           APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
           # The Playwright suite signs in on <APP_URL>/login and calls <APP_URL>/api/*,
@@ -233,4 +231,8 @@ jobs:
           APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
           E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
-        run: pnpm test:e2e
+        # The full base-branch Playwright suite assumes a fresh, isolated dev app
+        # (Vite fixtures, empty database) and cannot pass against a persistent
+        # production-built preview. preview-smoke.test.ts proves this preview
+        # App answers: UI sign-in, CRM routes render, API stores records.
+        run: pnpm exec playwright test tests/playwright/preview-smoke.test.ts
