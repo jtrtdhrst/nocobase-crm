@@ -29,6 +29,17 @@ second data layer or orchestrator for client handling.
 
 ## Functional requirements by module
 
+### Authentication
+
+The application-owned login, registration, password-recovery and device pages
+share a token-based responsive frame. The brand panel stays dark in both
+themes through existing auth-brand tokens. English, Chinese and Polish cover
+labels, validation and result/error states. Keyboard focus is visible and
+actions have at least 44 CSS px touch targets, including in Compact density.
+Registration and recovery follow server capabilities; no endpoint, guard or
+authentication policy changes are part of this presentation work. See
+[authentication screens](auth-ui.md) for user guidance and verification limits.
+
 ### Companies (`crmCompanies`)
 
 A company is an organization and has no email field: an email address belongs
@@ -230,6 +241,11 @@ unique `matterNumber`, a `title`, an optional `description`, a `status`
 - A duplicate `matterNumber` answers `ALREADY_EXISTS` (409).
 
 ### Workspace
+
+The Home page (`/`) is the CRM entry screen: it presents the Lead → Opportunity
+→ Project path and links to every CRM workspace page and to the new-lead dialog.
+It shows no figures of its own; every number would need a live read, so the page
+offers navigation only.
 
 The sidebar groups the CRM into Leads, Clients (organizations and people),
 Legal matters, Opportunities, Projects and Tasks. Leads is one workspace with two views:

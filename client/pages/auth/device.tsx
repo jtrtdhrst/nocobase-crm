@@ -6,6 +6,7 @@ import { Navigate, useLocation, useSearchParams } from 'react-router';
 import { DeviceApproval } from '#extensions/nocobase-device-approval/device-approval';
 
 import { AuthPage } from './shared.js';
+import { Loading } from '#components/loading';
 
 /**
  * `/device?user_code=…`: where a command line's sign-in (Better Auth's device authorization, `deviceAuthorization()` in
@@ -19,7 +20,15 @@ export default function DevicePage(): ReactElement | null {
   const { pathname, search } = useLocation();
   const [params, setParams] = useSearchParams();
 
-  if (isPending) return null;
+  if (isPending)
+    return (
+      <AuthPage
+        description={t('deviceApproval.description')}
+        title={t('deviceApproval.title')}
+      >
+        <Loading />
+      </AuthPage>
+    );
   if (!session)
     return (
       <Navigate

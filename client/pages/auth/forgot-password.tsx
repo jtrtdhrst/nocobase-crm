@@ -7,12 +7,14 @@ import { Link } from 'react-router';
 import { PasswordResetRequestForm } from '#extensions/nocobase-auth-forms/password-reset-request-form';
 
 import { AuthPage } from './shared.js';
+import { authErrorKey } from './error-message.js';
 import { AuthFormStatus } from '#extensions/nocobase-auth-forms/form-parts';
 import { Button } from '#components/ui/button';
 
 export default function ForgotPasswordPage(): ReactElement {
   const { t } = useTranslation();
   const request = usePasswordResetRequest();
+  const errorKey = authErrorKey(request.error, 'auth.resetRequestFailed');
   const capability = usePasswordResetCapability();
 
   return (
@@ -50,7 +52,7 @@ export default function ForgotPasswordPage(): ReactElement {
         </div>
       ) : (
         <PasswordResetRequestForm
-          error={request.error?.message}
+          error={errorKey ? t(errorKey) : undefined}
           footer={
             <>
               {t('auth.rememberPassword')}{' '}

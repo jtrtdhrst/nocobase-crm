@@ -8,10 +8,12 @@ import { PasswordRegistrationForm } from '#extensions/nocobase-auth-forms/passwo
 import { AuthFormStatus } from '#extensions/nocobase-auth-forms/form-parts';
 
 import { AuthPage } from './shared.js';
+import { authErrorKey } from './error-message.js';
 
 export default function RegisterPage(): ReactElement {
   const { t } = useTranslation();
   const registration = usePasswordRegistration();
+  const errorKey = authErrorKey(registration.error, 'auth.registrationFailed');
   const signUpAvailable = useSignUpAvailable();
   // The page stays so registration can be turned back on; while the server refuses sign-up it only redirects.
   if (!signUpAvailable) return <Navigate replace to='/login' />;
@@ -37,7 +39,7 @@ export default function RegisterPage(): ReactElement {
         </div>
       ) : (
         <PasswordRegistrationForm
-          error={registration.error?.message}
+          error={errorKey ? t(errorKey) : undefined}
           footer={
             <>
               {t('auth.existingAccount')}{' '}

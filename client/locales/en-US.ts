@@ -8,6 +8,25 @@ const enUS = {
   // `./system/` so a template upgrade can replace it without touching the application's copy below.
   ...systemEnUS,
   ...fileUi,
+  'auth.invalidCredentials':
+    'Invalid username, email or password. Check your details and try again.',
+  'auth.resumeDescription':
+    'Sign in to continue. If your session has ended, use your account details again.',
+  'auth.sessionExpired': 'Your session has ended. Sign in again to continue.',
+  'auth.accountDisabled': 'This account is disabled. Contact an administrator.',
+  'auth.rateLimited': 'Too many attempts. Wait a moment and try again.',
+  'auth.networkError':
+    'Unable to connect. Check your connection and try again.',
+  'auth.passwordRequirements':
+    'The password does not meet the configured length requirements. Choose a different password.',
+  'auth.loginFailed':
+    'Unable to sign in. Check your details and try again, or contact an administrator.',
+  'auth.registrationFailed':
+    'Unable to register with these details. Check your username, email and password, or sign in to an existing account.',
+  'auth.resetRequestFailed':
+    'Unable to request a reset link. Try again or contact an administrator.',
+  'auth.resetFailed':
+    'Unable to reset the password. Request a new link or contact an administrator.',
   // The application's copy goes here, one group per feature. A shared group such as `navigation` is extended by
   // spreading the system one first, `navigation: { ...systemEnUS.navigation, orders: 'Orders' }`, since a group
   // written here replaces the system group of the same name rather than merging with it.
@@ -25,6 +44,78 @@ const enUS = {
     more: 'More',
     shortcutsHint: 'Shortcuts: 1–8 · 9 More',
     shortcutsHintMain: 'Shortcuts: 1–8',
+  },
+  home: {
+    eyebrow: 'NocoBase CRM',
+    title: 'CRM workspace',
+    description:
+      'Leads, clients, opportunities, projects and legal work in one place.',
+    actions: {
+      newLead: 'New lead',
+    },
+    pipeline: {
+      title: 'From lead to project',
+      description:
+        'Every client starts as a lead. A qualified lead becomes an opportunity, and a won opportunity opens a delivery project.',
+      step: 'Step {{number}}',
+      lead: {
+        title: 'Lead',
+        description:
+          'A request arrives by mail, phone or form and is recorded with its source and the outcome the client asked for.',
+        action: 'Open leads',
+      },
+      opportunity: {
+        title: 'Opportunity',
+        description:
+          'A qualified lead is converted, and the deal moves through the sales stages until it is won or lost.',
+        action: 'Open opportunities',
+      },
+      project: {
+        title: 'Project',
+        description:
+          'A won opportunity opens a delivery project with its own tasks for the team.',
+        action: 'Open projects',
+      },
+    },
+    modules: {
+      title: 'Workspace',
+      description: 'Every CRM area, each one a page of its own.',
+      leads: {
+        title: 'Leads',
+        description: 'Capture requests and decide which ones to pursue.',
+      },
+      companies: {
+        title: 'Companies',
+        description:
+          'The organizations you work with, with their registry data.',
+      },
+      contacts: {
+        title: 'Contacts',
+        description: 'People at client organizations, and private clients.',
+      },
+      opportunities: {
+        title: 'Opportunities',
+        description: 'Deals in the sales pipeline, from qualification to won.',
+      },
+      projects: {
+        title: 'Projects',
+        description: 'Delivery work opened from a won opportunity.',
+      },
+      tasks: {
+        title: 'Tasks',
+        description:
+          'Calls, meetings and follow-ups linked to clients and deals.',
+      },
+      matters: {
+        title: 'Legal matters',
+        description:
+          'Legal work for a client, linked to its lead or opportunity.',
+      },
+      legalDeadlines: {
+        title: 'Legal deadlines',
+        description: 'Court and statutory deadlines with their risk state.',
+      },
+    },
   },
   'status.saving': 'Saving…',
   workflowManagement: {
