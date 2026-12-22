@@ -74,98 +74,23 @@ async function gotoWithRetry(page: Page, url: string): Promise<Response> {
   return response as Response;
 }
 
-type ServerError = {
-  failure?: string;
-  method: string;
-  status: number;
-  url: string;
-};
-
-function trackServerErrors(page: Page): {
-  pageErrors: string[];
-  serverErrors: Map<string, ServerError>;
-} {
-  const serverErrors = new Map<string, ServerError>();
-  const pageErrors: string[] = [];
+function trackServerErrors(page: Page): string[] {
+  const serverErrors: string[] = [];
   page.on('response', (response) => {
     const resourceType = response.request().resourceType();
     const isApplicationRequest = ['document', 'fetch', 'xhr'].includes(
       resourceType,
     );
-    const key = `${response.request().method()} ${response.url()}`;
-    const status = response.status();
-    if (isApplicationRequest && (status >= 500 || status === 429)) {
-      serverErrors.set(key, {
-        method: response.request().method(),
-        status,
-        url: response.url(),
-      });
-    } else if (response.ok()) {
-      serverErrors.delete(key);
+    if (isApplicationRequest && response.status() >= 500) {
+      serverErrors.push(`${response.status()} ${response.url()}`);
     }
-  });
-  page.on('requestfailed', (request) => {
-    const resourceType = request.resourceType();
-    const isApplicationRequest = ['document', 'fetch', 'xhr'].includes(
-      resourceType,
-    );
-    const failure = request.failure()?.errorText;
-    if (!isApplicationRequest || failure?.includes('ERR_ABORTED')) return;
-
-    const method = request.method();
-    const url = request.url();
-    serverErrors.set(`${method} ${url}`, {
-      failure: failure ?? 'network request failed',
-      method,
-      status: 0,
-      url,
-    });
   });
   page.on('pageerror', (error) => {
     if (!error.message.includes('ResizeObserver')) {
-      pageErrors.push(`pageerror ${error.message}`);
+      serverErrors.push(`pageerror ${error.message}`);
     }
   });
-  return { pageErrors, serverErrors };
-}
-
-async function retryTransientGetFailures(
-  page: Page,
-  serverErrors: Map<string, ServerError>,
-): Promise<void> {
-  for (const [key, error] of [...serverErrors]) {
-    if (error.method !== 'GET') continue;
-
-    let lastStatus = error.status;
-    let lastFailure = error.failure;
-    for (let attempt = 1; attempt <= 5; attempt += 1) {
-      try {
-        const response = await page.request.get(error.url, { timeout: 10_000 });
-        lastStatus = response.status();
-        lastFailure = undefined;
-        if (response.ok()) {
-          serverErrors.delete(key);
-          break;
-        }
-        if (lastStatus < 500 && lastStatus !== 429) break;
-      } catch (requestError) {
-        lastFailure =
-          requestError instanceof Error
-            ? requestError.message
-            : 'network request failed';
-      }
-
-      if (attempt < 5) await page.waitForTimeout(2_000);
-    }
-
-    if (serverErrors.has(key)) {
-      serverErrors.set(key, {
-        ...error,
-        failure: lastFailure,
-        status: lastStatus,
-      });
-    }
-  }
+  return serverErrors;
 }
 
 test.describe.configure({ timeout: 300_000 });
@@ -174,7 +99,7 @@ test('preview smoke: administrator signs in and the CRM routes render', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const { pageErrors, serverErrors } = trackServerErrors(page);
+  const serverErrors = trackServerErrors(page);
 
   await signIn(page);
   await expect(page).not.toHaveURL(/\/login$/);
@@ -202,15 +127,7 @@ test('preview smoke: administrator signs in and the CRM routes render', async ({
     await expect(page).not.toHaveURL(/\/login$/);
   }
 
-  await retryTransientGetFailures(page, serverErrors);
-  expect(
-    [...serverErrors.values()].map(
-      (error) =>
-        `${error.status || error.failure} ${error.method} ${error.url}`,
-    ),
-    'no persistent server or request failures',
-  ).toEqual([]);
-  expect(pageErrors, 'no uncaught page errors').toEqual([]);
+  expect(serverErrors, 'no 5xx responses or uncaught page errors').toEqual([]);
 });
 
 test('preview smoke: the API stores a company and a contact person', async ({
