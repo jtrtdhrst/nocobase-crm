@@ -180,6 +180,22 @@ export const RISK_LEVEL_TONES: Readonly<
   none: 'success',
 };
 
+/** A verification status as the tone of its badge. */
+export const VERIFICATION_TONES: Readonly<
+  Record<string, 'neutral' | 'info' | 'warning' | 'success'>
+> = { unverified: 'warning', verified: 'success' };
+
+/** A fulfillment status as the tone of its badge. */
+export const FULFILLMENT_TONES: Readonly<
+  Record<string, 'neutral' | 'info' | 'warning' | 'success'>
+> = {
+  open: 'info',
+  in_progress: 'warning',
+  fulfilled: 'success',
+  missed: 'warning',
+  cancelled: 'neutral',
+};
+
 /** A risk condition as the tone of its badge. */
 export const RISK_FLAG_TONES: Readonly<
   Record<string, 'neutral' | 'info' | 'warning' | 'success'>
