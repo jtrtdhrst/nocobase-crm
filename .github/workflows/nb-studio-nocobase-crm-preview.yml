@@ -207,10 +207,14 @@ jobs:
             await page.screenshot({ path: path.join(outDir, `${name}.png`) });
             note(`saved ${name}.png`);
           };
+          const waitForCards = async (target) => {
+            await target.locator('[data-opportunity-id]').first().waitFor({ timeout: 60_000 });
+          };
           const setTheme = async (scheme) => {
             await applyTheme(page, scheme);
-            await page.reload();
-            await board.waitFor({ timeout: 30_000 });
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await board.waitFor({ timeout: 60_000 });
+            await waitForCards(page);
             const htmlClass = await page.locator('html').getAttribute('class');
             note(`theme ${scheme}: html class "${htmlClass}"`);
           };
@@ -263,8 +267,9 @@ jobs:
           const mobileBoard = mobilePage.getByTestId('opportunities-kanban');
           const setMobileTheme = async (scheme) => {
             await applyTheme(mobilePage, scheme);
-            await mobilePage.reload();
-            await mobileBoard.waitFor({ timeout: 30_000 });
+            await mobilePage.reload({ waitUntil: 'domcontentloaded' });
+            await mobileBoard.waitFor({ timeout: 60_000 });
+            await mobilePage.locator('[data-opportunity-id]').first().waitFor({ timeout: 60_000 });
             const htmlClass = await mobilePage.locator('html').getAttribute('class');
             note(`mobile theme ${scheme}: html class "${htmlClass}"`);
           };
