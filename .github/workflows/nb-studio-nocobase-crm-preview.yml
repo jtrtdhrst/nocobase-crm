@@ -87,7 +87,7 @@ jobs:
     name: Deploy exact PR head without checking out PR source
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     concurrency:
       group: nb-studio-nocobase-crm-preview-deploy-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}
       cancel-in-progress: true
@@ -152,10 +152,14 @@ jobs:
       - name: Verify the new preview deployment is running
         run: |
           # deploy get takes the deploy action CI already holds; app get would need rel.apps/view.
-          for attempt in $(seq 1 240); do
-            nb-studio deploy get "$APP_ID" "$EXPECTED_DEPLOYMENT_ID" --json > "$RUNNER_TEMP/deployment.json" || true
-            rc=0
-            node <<'NODE' || rc=$?
+          # Retry once only when Studio reports its documented restart interruption.
+          for deploy_attempt in 1 2; do
+            retry_requested=0
+            deployment_ready=0
+            for attempt in $(seq 1 240); do
+              nb-studio deploy get "$APP_ID" "$EXPECTED_DEPLOYMENT_ID" --json > "$RUNNER_TEMP/deployment.json" || true
+              rc=0
+              node <<'NODE' || rc=$?
           const fs = require('node:fs');
           let response;
           try {
@@ -165,8 +169,11 @@ jobs:
           }
           const deployment = response.result?.data;
           if (response.ok && deployment?.status === 'failed') {
-            console.error(JSON.stringify({ status: deployment.status, phase: deployment.phase, error: deployment.error }));
-            process.exit(2);
+            const error = typeof deployment.error === 'string'
+              ? deployment.error
+              : deployment.error?.message;
+            console.error(JSON.stringify({ status: deployment.status, phase: deployment.phase, error }));
+            process.exit(error === 'Deployment was interrupted by a restart. Deploy the release again.' ? 3 : 2);
           }
           const valid = response.ok
             && deployment?.id === process.env.EXPECTED_DEPLOYMENT_ID
@@ -186,21 +193,57 @@ jobs:
           }
           process.exit(1);
           NODE
-            if [ "$rc" -eq 0 ]; then
-              break
+              if [ "$rc" -eq 0 ]; then
+                deployment_ready=1
+                break
+              fi
+              if [ "$rc" -eq 2 ]; then
+                cat "$RUNNER_TEMP/deployment.json"
+                echo "PR preview deployment failed."
+                exit 1
+              fi
+              if [ "$rc" -eq 3 ]; then
+                if [ "$deploy_attempt" -ne 1 ]; then
+                  cat "$RUNNER_TEMP/deployment.json"
+                  echo "Studio restart interrupted the retried PR preview deployment."
+                  exit 1
+                fi
+                echo "Studio restart interrupted the preview deployment; retrying this exact PR archive once."
+                nb-studio deploy --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --file "$RUNNER_TEMP/artifact/dist.tar.gz" --json > "$RUNNER_TEMP/retry-deploy.json"
+                EXPECTED_DEPLOYMENT_ID="$(node <<'NODE'
+          const fs = require('node:fs');
+          const response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/retry-deploy.json', 'utf8'));
+          const data = response.result?.data ?? response.result;
+          const sourceSha = data?.release?.sourceCommit ?? data?.release?.labels?.sha ?? data?.build?.sha;
+          const deploymentId = data?.deployed?.deployment?.id ?? data?.deployment?.id;
+          const appId = data?.release?.appId ?? data?.deployed?.deployment?.appId ?? data?.deployment?.appId;
+          if (!response.ok || appId !== process.env.APP_ID || sourceSha !== process.env.PR_SHA || !deploymentId || deploymentId === process.env.EXPECTED_DEPLOYMENT_ID) {
+            console.error(JSON.stringify({ ok: response.ok, code: response.error?.code, message: response.error?.message, appId, sourceSha, deploymentId }));
+            throw new Error('Studio did not accept a new deployment for the exact PR head SHA and preview App.');
+          }
+          process.stdout.write(deploymentId);
+          NODE
+                )"
+                echo "EXPECTED_DEPLOYMENT_ID=$EXPECTED_DEPLOYMENT_ID" >> "$GITHUB_ENV"
+                retry_requested=1
+                break
+              fi
+              if [ "$attempt" -eq 240 ]; then
+                cat "$RUNNER_TEMP/deployment.json"
+                echo "PR preview deployment did not become healthy."
+                exit 1
+              fi
+              sleep 5
+            done
+            if [ "$deployment_ready" -eq 1 ]; then
+              exit 0
             fi
-            if [ "$rc" -eq 2 ]; then
-              cat "$RUNNER_TEMP/deployment.json"
-              echo "PR preview deployment failed."
-              exit 1
+            if [ "$retry_requested" -eq 1 ]; then
+              continue
             fi
-            if [ "$attempt" -eq 240 ]; then
-              cat "$RUNNER_TEMP/deployment.json"
-              echo "PR preview deployment did not become healthy."
-              exit 1
-            fi
-            sleep 5
           done
+          echo "PR preview deployment did not become healthy after the bounded restart retry."
+          exit 1
       - name: Report preview build succeeded
         continue-on-error: true
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state succeeded --logs "$LOGS"
