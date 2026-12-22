@@ -205,7 +205,8 @@ test('preview smoke: administrator signs in and the CRM routes render', async ({
   await retryTransientGetFailures(page, serverErrors);
   expect(
     [...serverErrors.values()].map(
-      (error) => `${error.status || error.failure} ${error.method} ${error.url}`,
+      (error) =>
+        `${error.status || error.failure} ${error.method} ${error.url}`,
     ),
     'no persistent server or request failures',
   ).toEqual([]);
