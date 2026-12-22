@@ -59,8 +59,9 @@ jobs:
           const valid = pr.state === 'open'
             && pr.base?.ref === 'main'
             && pr.head?.repo?.full_name === process.env.GITHUB_REPOSITORY
+            && pr.user?.login === 'jtrtdhrst'
             && pr.head?.sha === process.env.PR_SHA;
-          if (!valid) throw new Error('Manual preview dispatch must target the exact current head of an open PR to main.');
+          if (!valid) throw new Error('Manual preview dispatch must target the exact current head of an open owner-authored PR to main.');
           console.log(`Verified PR #${pr.number} at ${pr.head.sha}`);
           NODE
       - uses: actions/checkout@v4
@@ -285,8 +286,8 @@ jobs:
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state failed --logs "$LOGS"
 
   e2e:
-    # Only the repository owner’s same-repository PRs (or an authorized exact-HEAD
-    # manual dispatch) may receive reusable browser credentials.
+    # Only same-repository PRs authored by the repository owner may receive
+    # reusable browser credentials; manual dispatch is checked in the build job.
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'jtrtdhrst') }}
     name: Run trusted browser E2E against the deployed preview
     needs: deploy
