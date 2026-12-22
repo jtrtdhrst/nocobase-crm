@@ -160,6 +160,13 @@ test('a person-only client converts without a company', async ({ page }) => {
   await page.getByRole('link', { name: leadTitle }).click();
   const drawer = page.getByRole('dialog', { name: leadTitle });
   await expect(drawer.getByText(personName)).toBeVisible();
+  // Conversion is offered only after the lead is qualified.
+  await drawer.getByRole('button', { name: 'Edit lead details' }).click();
+  const editLeadDialog = page.getByRole('dialog', { name: 'Edit lead' });
+  await editLeadDialog.getByLabel('Prospect status').click();
+  await page.getByRole('option', { name: 'Qualified' }).click();
+  await editLeadDialog.getByRole('button', { name: 'Save' }).click();
+  await expect(drawer.getByText('Qualified')).toBeVisible();
   await capture(page, 'crm-lead-person-only');
   await drawer.getByRole('button', { name: 'Convert to opportunity' }).click();
   await expect(drawer.getByText('Converted').first()).toBeVisible();
