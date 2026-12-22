@@ -103,10 +103,42 @@ jobs:
           NB_STUDIO_API_KEY: ${{ secrets.NB_STUDIO_API_KEY }}
         run: |
           test -n "$NB_STUDIO_API_KEY"
-          NB_STUDIO_CLI_ENV="$(curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env")"
+          fetch_studio_asset() {
+            local url="$1"
+            local target="$2"
+            local curl_error="$RUNNER_TEMP/studio-download.err"
+            local status
+            local attempt
+            for attempt in 1 2 3 4; do
+              rm -f "$target" "$curl_error"
+              status="$(curl -sS -H "x-api-key: $NB_STUDIO_API_KEY" --output "$target" --write-out '%{http_code}' "$url" 2>"$curl_error")" || status=000
+              case "$status" in
+                2??)
+                  return 0
+                  ;;
+                000|408|429|5??)
+                  ;;
+                *)
+                  cat "$curl_error" >&2
+                  echo "Studio download returned non-retryable HTTP $status." >&2
+                  return 1
+                  ;;
+              esac
+              if [ "$attempt" -eq 4 ]; then
+                cat "$curl_error" >&2
+                echo "Studio GET failed after four attempts (HTTP $status)." >&2
+                return 1
+              fi
+              echo "Studio GET returned HTTP $status; retrying attempt $((attempt + 1))/4." >&2
+              sleep "$attempt"
+            done
+          }
+          fetch_studio_asset "$NB_STUDIO_URL/api/agents/dist/products/nb-studio/targets/linux-x64?format=env" "$RUNNER_TEMP/nb-studio.env"
+          NB_STUDIO_CLI_ENV="$(cat "$RUNNER_TEMP/nb-studio.env")"
           eval "$NB_STUDIO_CLI_ENV"
           mkdir -p "$RUNNER_TEMP/nb-studio"
-          curl -fsS -H "x-api-key: $NB_STUDIO_API_KEY" "$NB_STUDIO_URL$url" | tar -xz --strip-components=1 -C "$RUNNER_TEMP/nb-studio"
+          fetch_studio_asset "$NB_STUDIO_URL$url" "$RUNNER_TEMP/nb-studio.tar.gz"
+          tar -xz --strip-components=1 -f "$RUNNER_TEMP/nb-studio.tar.gz" -C "$RUNNER_TEMP/nb-studio"
           echo "$RUNNER_TEMP/nb-studio/bin" >> "$GITHUB_PATH"
           printf %s "$NB_STUDIO_API_KEY" | NB_STUDIO_KEYCHAIN=off "$RUNNER_TEMP/nb-studio/bin/nb-studio" login --server "$NB_STUDIO_URL" --api-key-stdin
       - name: Report preview build started
