@@ -124,9 +124,11 @@ test('preview smoke: the API stores a company and a contact person', async ({
     filter: { name: companyName },
   });
   expect(companies.ok()).toBe(true);
-  const companyRows = ((await companies.json()) as {
-    data: Array<{ id: string; name?: string }>;
-  }).data;
+  const companyRows = (
+    (await companies.json()) as {
+      data: Array<{ id: string; name?: string }>;
+    }
+  ).data;
   const stored = companyRows.find((row) => row.id === companyId);
   expect(stored, 'company is readable through findMany').toBeTruthy();
 
