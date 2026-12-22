@@ -253,6 +253,9 @@ jobs:
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state failed --logs "$LOGS"
 
   e2e:
+    # Only the repository owner’s same-repository PRs (or an authorized exact-HEAD
+    # manual dispatch) may receive reusable browser credentials.
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'jtrtdhrst') }}
     name: Run trusted browser E2E against the deployed preview
     needs: deploy
     runs-on: ubuntu-latest
