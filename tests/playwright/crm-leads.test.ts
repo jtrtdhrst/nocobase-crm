@@ -146,7 +146,7 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await editEmptyLeadDialog.getByLabel('Contact person').click();
   await page.getByRole('option', { name: contactName }).click();
   await editEmptyLeadDialog.getByLabel('Prospect status').click();
-  await page.getByRole('option', { name: 'Qualified' }).click();
+  await page.getByRole('option', { name: 'Qualified', exact: true }).click();
   await editEmptyLeadDialog.getByRole('button', { name: 'Save' }).click();
   await expect(emptyLeadDrawer.getByText(contactName)).toBeVisible();
   await expect(emptyLeadDrawer.getByText(companyName)).toBeVisible();
