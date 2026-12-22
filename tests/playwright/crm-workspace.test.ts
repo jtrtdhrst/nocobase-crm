@@ -164,7 +164,7 @@ test('a person-only client converts without a company', async ({ page }) => {
   await drawer.getByRole('button', { name: 'Edit lead details' }).click();
   const editLeadDialog = page.getByRole('dialog', { name: 'Edit lead' });
   await editLeadDialog.getByLabel('Prospect status').click();
-  await page.getByRole('option', { name: 'Qualified' }).click();
+  await page.getByRole('option', { name: 'Qualified', exact: true }).click();
   await editLeadDialog.getByRole('button', { name: 'Save' }).click();
   await expect(drawer.getByText('Qualified')).toBeVisible();
   await capture(page, 'crm-lead-person-only');
