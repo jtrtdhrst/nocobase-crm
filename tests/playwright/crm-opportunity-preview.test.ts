@@ -291,7 +291,9 @@ test('previews opportunity data from list and Kanban, persists activity and keep
     /\S+/,
   );
 
-  await page.getByLabel('Activity').fill('Review the revised proposal');
+  await page
+    .getByRole('textbox', { name: 'Activity', exact: true })
+    .fill('Review the revised proposal');
   await page
     .getByLabel('Description')
     .fill('Confirm the updated commercial terms with Morgan.');
@@ -529,12 +531,26 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
   const taskDeal = await createOpportunity(page, taskTitle);
 
   // Drive the real lifecycle to Negotiation; the UI then performs the Win transition.
-  for (const [index, transition] of ['qualify', 'propose', 'negotiate'].entries()) {
+  for (const transition of ['qualify', 'propose', 'negotiate']) {
+    const viewResponse = await page.context().request.get(
+      apiPath(`/crmOpportunities/${wonDeal.id}/view`),
+    );
+    expect(viewResponse.status()).toBe(200);
+    const viewBody = (await viewResponse.json()) as {
+      data?: {
+        version?: unknown;
+        record?: { version?: unknown };
+      };
+    };
+    const currentVersion = viewBody.data?.record?.version ?? viewBody.data?.version;
+    if (typeof currentVersion !== 'number') {
+      throw new Error('The opportunity lifecycle view did not return its current version.');
+    }
     const response = await page.context().request.post(
       apiPath(`/crmOpportunities/${wonDeal.id}/fire`),
       {
         headers: writeHeaders(),
-        data: { transition, expectVersion: index },
+        data: { transition, expectVersion: currentVersion },
       },
     );
     expect(response.status()).toBe(200);
