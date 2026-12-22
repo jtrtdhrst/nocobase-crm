@@ -92,6 +92,7 @@ jobs:
           APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
         run: |
           # Inside the repository so the script resolves the installed @playwright/test.
+          mkdir -p storage
           cat > storage/pm35-shots.mjs <<'SCRIPT'
           import { randomUUID } from 'node:crypto';
           import { mkdir } from 'node:fs/promises';
