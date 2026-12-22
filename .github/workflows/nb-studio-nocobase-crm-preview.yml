@@ -223,7 +223,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
-      - name: Run base branch browser tests against this PR preview
+      - name: Run preview smoke browser tests against this PR preview
         env:
           APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
           # The Playwright suite signs in on <APP_URL>/login and calls <APP_URL>/api/*,
@@ -233,4 +233,8 @@ jobs:
           APP_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
           E2E_USERNAME: ${{ secrets.CRM_E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.CRM_E2E_PASSWORD }}
-        run: pnpm test:e2e
+        # The full base-branch Playwright suite assumes a fresh, isolated dev app
+        # (Vite fixtures, empty database) and cannot pass against a persistent
+        # production-built preview. preview-smoke.test.ts proves this preview
+        # App answers: UI sign-in, CRM routes render, API stores records.
+        run: pnpm exec playwright test tests/playwright/preview-smoke.test.ts
