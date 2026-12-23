@@ -112,6 +112,7 @@ const plPL = {
     final: 'Końcowy',
     fit: 'Dopasuj do widoku',
     fitView: 'Dopasuj do widoku',
+    fullscreen: 'Pełny ekran',
     initial: 'Początkowy',
     leavesTo: 'Przechodzi do',
     loading: 'Układanie diagramu…',
@@ -494,14 +495,22 @@ const plPL = {
     back: 'Wstecz',
     cancel: 'Anuluj',
     confirm: 'Potwierdź',
+    conflict:
+      'Żądanie jest sprzeczne z bieżącymi danymi. Przejrzyj najnowszy rekord i spróbuj ponownie.',
+    denied: 'Brak dostępu. Skontaktuj się z administratorem.',
     discardHint: 'Niezapisane zmiany zostaną utracone.',
     discardTitle: 'Odrzucić zmiany?',
+    failed: 'Nie udało się wykonać żądania. Spróbuj ponownie.',
     home: {
       ...enUS.settings.home,
       empty: 'Nie masz jeszcze dostępnych ustawień.',
     },
+    identityConflict: 'Ten e-mail lub nazwa użytkownika są już zajęte.',
+    invalidRequest:
+      'Niektóre wartości są nieprawidłowe. Sprawdź dane wejściowe lub filtry i spróbuj ponownie.',
     listChanged: 'Lista uległa zmianie. Spróbuj ponownie.',
     loading: 'Ładowanie',
+    missing: 'Ten rekord nie istnieje lub został usunięty.',
     navigation: 'Nawigacja ustawień',
     personal: {
       ...enUS.settings.personal,
@@ -517,6 +526,7 @@ const plPL = {
     },
     retry: 'Spróbuj ponownie',
     saving: 'Zapisywanie…',
+    sessionEnded: 'Sesja wygasła. Zaloguj się ponownie.',
     setup: {
       ...enUS.settings.setup,
       checkAgain: 'Sprawdź ponownie',
