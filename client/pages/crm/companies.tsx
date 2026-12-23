@@ -221,6 +221,7 @@ export default function CrmCompaniesPage(): ReactElement {
   const [createError, setCreateError] = useState<string | null>(null);
   const createLookup = useNipLookup({
     readValues: () => formValues.current,
+    editedFields: () => createEdited.current,
     onPatch: (patch) => setForm((current) => ({ ...current, ...patch })),
   });
   const set =
@@ -253,6 +254,7 @@ export default function CrmCompaniesPage(): ReactElement {
   const editLookup = useNipLookup({
     companyId: editing?.id,
     readValues: () => editValues.current,
+    editedFields: () => editEdited.current,
     onPatch: (patch) => setEditForm((current) => ({ ...current, ...patch })),
   });
   const setEdit =

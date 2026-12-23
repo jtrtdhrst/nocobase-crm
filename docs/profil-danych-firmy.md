@@ -52,6 +52,9 @@ wartość musi przejść walidację przed zapisem.
   REGON, KRS, formę prawną, status, daty działalności, PKD, adresy i status
   VAT. Brak pola w odpowiedzi nie może nadpisywać istniejącej wartości
   pustą wartością.
+- Lookup nie nadpisuje pól, które użytkownik już edytował - ani przed
+  rozpoczęciem pobierania, ani w jego trakcie. Wartość wpisana ręcznie ma
+  pierwszeństwo nad odpowiedzią rejestru.
 - Formularz pokazuje stan pobierania oraz czytelny wynik lookupu. Błąd
   dostawcy lub brak rekordu nie blokuje zapisu poprawnego składniowo NIP-u;
   użytkownik może uzupełnić dane ręcznie. Nie wolno prezentować nieudanych

@@ -137,6 +137,26 @@ describe('company NIP form', () => {
     expect(screen.getByLabelText('Address')).toHaveValue('');
   });
 
+  it('keeps a field the user typed before the lookup started', async () => {
+    lookupAnswer = {
+      data: {
+        kind: 'found',
+        subject: { name: 'Acme SA', regon: '1234567890' },
+      },
+    };
+    await renderPage();
+    await openCreate();
+
+    await userEvent.type(screen.getByLabelText('Name'), 'My own name');
+    await userEvent.type(screen.getByLabelText('NIP'), '1000000006');
+    await userEvent.tab();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('REGON')).toHaveValue('1234567890'),
+    );
+    expect(screen.getByLabelText('Name')).toHaveValue('My own name');
+  });
+
   it('keeps the newest answer when an older lookup answers late', async () => {
     const older = Promise.withResolvers<unknown>();
     const newer = Promise.withResolvers<unknown>();
