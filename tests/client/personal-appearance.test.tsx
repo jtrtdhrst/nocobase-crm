@@ -27,7 +27,13 @@ it('changes the color mode and theme the account menu also offers', async () => 
     screen.getByRole('heading', { level: 1, name: 'Preferences' }),
   ).toBeVisible();
   const mode = screen.getByRole('group', { name: 'Color mode' });
+  const preset = screen.getByRole('group', { name: 'Theme' });
+  const preview = document.querySelector('.theme-preview');
+  expect(preview).toHaveAttribute('data-theme', 'compact');
   await user.click(within(mode).getByRole('radio', { name: 'Dark' }));
   expect(within(mode).getByRole('radio', { name: 'Dark' })).toBeChecked();
   expect(document.documentElement).toHaveClass('dark');
+  await user.click(within(preset).getByRole('radio', { name: 'Spacious' }));
+  expect(preview).toHaveAttribute('data-theme', 'default');
+  expect(document.documentElement).toHaveAttribute('data-theme', 'default');
 });

@@ -29,7 +29,8 @@ let applicationStarted = false;
 
 async function start(): Promise<void> {
   try {
-    // Restore preferences at normal client startup; first-paint theme matching is deferred.
+    // index.html already restored the saved appearance before the first paint; this re-applies it at startup and
+    // normalizes values the pre-paint script could not validate (an unknown mode or a preset that no longer exists).
     initializeTheme(
       resolveAppBase(),
       themePresets.map((preset) => preset.id),

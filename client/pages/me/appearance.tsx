@@ -5,6 +5,8 @@ import { useId, type ReactElement, type ReactNode } from 'react';
 
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
+import { Badge } from '#components/ui/badge';
+import { buttonVariants } from '#components/ui/button';
 import { Card, CardContent } from '#components/ui/card';
 import {
   Field,
@@ -17,7 +19,7 @@ import { RadioGroup, RadioGroupItem } from '#components/ui/radio-group';
 
 import { useLocaleChange } from '../../layouts/components/use-locale-change.js';
 import { useThemePreset } from '../../theme/theme-context.js';
-import { themePresets } from '../../theme/theme-presets.js';
+import { themePresets, type ThemePresetId } from '../../theme/theme-presets.js';
 
 const COLOR_MODES = ['light', 'dark', 'system'] as const;
 
@@ -56,7 +58,7 @@ export default function AppearancePage(): ReactElement {
             <Choices
               legend={t('appearance.mode', { defaultValue: 'Color mode' })}
               value={theme ?? 'system'}
-              onChange={(value) => setTheme(String(value))}
+              onChange={(value) => setTheme(value)}
               options={COLOR_MODES.map((mode) => ({
                 value: mode,
                 label: t('appearance.' + mode, {
@@ -79,6 +81,7 @@ export default function AppearancePage(): ReactElement {
                 }),
               }))}
             />
+            <AppearancePreview preset={preset} />
           </FieldGroup>
         </CardContent>
       </Card>
@@ -86,11 +89,64 @@ export default function AppearancePage(): ReactElement {
   );
 }
 
+/**
+ * A small sample of the page in the chosen preset. It sits in `.theme-preview`, which the theme files define for both
+ * colour modes, so switching a preference shows the density and colours it applies without leaving the page.
+ */
+function AppearancePreview({
+  preset,
+}: {
+  readonly preset: ThemePresetId;
+}): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <FieldSet>
+      <FieldLegend variant='label'>
+        {t('appearance.preview', { defaultValue: 'Preview' })}
+      </FieldLegend>
+      <div
+        aria-hidden='true'
+        data-theme={preset}
+        className='theme-preview space-y-3 rounded-xl border bg-background p-4 text-foreground'
+      >
+        <div className='flex flex-wrap items-start justify-between gap-3'>
+          <div className='space-y-1'>
+            <p className='font-heading text-sm font-semibold'>
+              {t('appearance.previewTitle', {
+                defaultValue: 'A page with this theme',
+              })}
+            </p>
+            <p className='text-xs text-muted-foreground'>
+              {t('appearance.previewHint', {
+                defaultValue: 'Text, surfaces and controls at this density.',
+              })}
+            </p>
+          </div>
+          <Badge>
+            {t('appearance.previewBadge', { defaultValue: 'In progress' })}
+          </Badge>
+        </div>
+        <div className='flex flex-wrap items-center gap-2'>
+          <span className={buttonVariants({ size: 'sm' })}>
+            {t('appearance.previewPrimary', { defaultValue: 'Save' })}
+          </span>
+          <span className={buttonVariants({ size: 'sm', variant: 'outline' })}>
+            {t('appearance.previewSecondary', { defaultValue: 'Cancel' })}
+          </span>
+          <span className='rounded-md border bg-card px-3 py-1.5 text-xs text-card-foreground'>
+            {t('appearance.previewCard', { defaultValue: 'A record' })}
+          </span>
+        </div>
+      </div>
+    </FieldSet>
+  );
+}
+
 interface ChoicesProps {
   readonly legend: ReactNode;
   readonly value: string;
   readonly disabled?: boolean;
-  readonly onChange: (value: unknown) => void;
+  readonly onChange: (value: string) => void;
   readonly options: readonly { value: string; label: ReactNode }[];
 }
 

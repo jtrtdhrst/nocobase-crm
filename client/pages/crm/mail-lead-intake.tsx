@@ -1,13 +1,25 @@
-// oxlint-disable
-import { createUuid, useApiClient, useRealtimeRefresh, useToaster } from '@nocobase/app-client';
+import {
+  createUuid,
+  useApiClient,
+  useRealtimeRefresh,
+  useToaster,
+} from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
+import { useTranslation } from '@nocobase/i18n/client';
 import {
   MAIL_REALTIME_TOPIC,
   MAIL_VIRTUAL_FOLDER_IDS,
   useMailClient,
   type MailMessageSummary,
 } from '@nocobase/app-plugin-mail/client';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from 'react';
 import { Link } from 'react-router';
 import { Button, buttonVariants } from '#components/ui/button';
 import type { CrmLead } from './model.js';
@@ -22,6 +34,7 @@ interface Props {
  * store. Only the human-reviewed message becomes a CRM lead.
  */
 export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
+  const { t } = useTranslation();
   const mail = useMailClient();
   const api = useApiClient();
   const toaster = useToaster();
@@ -38,6 +51,15 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
   const [busy, setBusy] = useState<string | null>(null);
   const [captured, setCaptured] = useState<ReadonlySet<string>>(new Set());
 
+  const usable = useCallback(
+    (message: MailMessageSummary, seen?: ReadonlySet<string>) =>
+      !message.draft &&
+      Boolean(message.from?.address) &&
+      !message.folderIds.includes(MAIL_VIRTUAL_FOLDER_IDS.junk) &&
+      !seen?.has(`${message.accountId}:${message.id}`),
+    [],
+  );
+
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
@@ -49,15 +71,17 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         }),
       ]);
       setAccounts(connected.length);
-      setMessages(page.items.filter((message) => !message.draft && Boolean(message.from?.address) && !message.folderIds.includes(MAIL_VIRTUAL_FOLDER_IDS.junk)));
+      setMessages(page.items.filter((message) => usable(message)));
       setNextCursor(page.nextCursor);
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load synchronized inbox mail.');
+      setError(
+        cause instanceof Error ? cause.message : t('crm.mailIntake.loadFailed'),
+      );
     } finally {
       setLoading(false);
     }
-  }, [mail]);
+  }, [mail, t, usable]);
 
   /* oxlint-disable react/set-state-in-effect */
   useEffect(() => {
@@ -79,18 +103,18 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         pageToken: nextCursor,
       });
       setMessages((old) => {
-        const seen = new Set(old.map((message) => `${message.accountId}:${message.id}`));
-        return [
-          ...old,
-          ...page.items.filter((message) => {
-            const key = `${message.accountId}:${message.id}`;
-            return !message.draft && Boolean(message.from?.address) && !message.folderIds.includes(MAIL_VIRTUAL_FOLDER_IDS.junk) && !seen.has(key);
-          }),
-        ];
+        const seen = new Set(
+          old.map((message) => `${message.accountId}:${message.id}`),
+        );
+        return [...old, ...page.items.filter((item) => usable(item, seen))];
       });
       setNextCursor(page.nextCursor);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load additional messages.');
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t('crm.mailIntake.loadMoreFailed'),
+      );
     } finally {
       setLoadingMore(false);
     }
@@ -100,7 +124,9 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
     const linked = new Set(
       leads
         .filter((lead) => lead.sourceMailAccountId && lead.sourceMailMessageId)
-        .map((lead) => `${lead.sourceMailAccountId}:${lead.sourceMailMessageId}`),
+        .map(
+          (lead) => `${lead.sourceMailAccountId}:${lead.sourceMailMessageId}`,
+        ),
     );
     return messages.filter((message) => {
       const key = `${message.accountId}:${message.id}`;
@@ -108,37 +134,46 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
     });
   }, [captured, leads, messages]);
 
-  const capture = useCallback(async (message: MailMessageSummary): Promise<boolean> => {
-    if (busy) return false;
-    const key = `${message.accountId}:${message.id}`;
-    setBusy(key);
-    try {
-      await api.request({
-        path: '/crmLeads/captureMail',
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Idempotency-Key': `${Date.now()}.${createUuid()}`,
-        },
-        body: JSON.stringify({
-          accountId: message.accountId,
-          messageId: message.id,
-        }),
-      });
-      setCaptured((old) => new Set([...old, key]));
-      await onCaptured();
-      toaster.show({ type: 'success', title: 'Email captured as a lead. Review it before conversion.' });
-      return true;
-    } catch (cause) {
-      toaster.show({
-        type: 'error',
-        title: cause instanceof Error ? cause.message : 'Failed to capture message.',
-      });
-      return false;
-    } finally {
-      setBusy(null);
-    }
-  }, [api, busy, onCaptured, toaster]);
+  const capture = useCallback(
+    async (message: MailMessageSummary): Promise<boolean> => {
+      if (busy) return false;
+      const key = `${message.accountId}:${message.id}`;
+      setBusy(key);
+      try {
+        await api.request({
+          path: '/crmLeads/captureMail',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': `${Date.now()}.${createUuid()}`,
+          },
+          body: JSON.stringify({
+            accountId: message.accountId,
+            messageId: message.id,
+          }),
+        });
+        setCaptured((old) => new Set([...old, key]));
+        await onCaptured();
+        toaster.show({
+          type: 'success',
+          title: t('crm.mailIntake.captured'),
+        });
+        return true;
+      } catch (cause) {
+        toaster.show({
+          type: 'error',
+          title:
+            cause instanceof Error
+              ? cause.message
+              : t('crm.mailIntake.captureFailed'),
+        });
+        return false;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [api, busy, onCaptured, t, toaster],
+  );
 
   const autoCapturedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -167,40 +202,79 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
   }, [canCreate, capture, error, loading, pending]);
 
   return (
-    <section className='space-y-3 rounded-lg border p-4' aria-label='Incoming email leads'>
+    <section
+      className='space-y-3 rounded-lg border p-4'
+      aria-label={t('crm.mailIntake.sectionLabel')}
+    >
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <div>
-          <h3 className='font-semibold'>Incoming email</h3>
-          <p className='text-sm text-muted-foreground'>Synchronized through NocoBase Mail. Capture a message to qualify and convert it.</p>
+          <h3 className='font-semibold'>{t('crm.mailIntake.title')}</h3>
+          <p className='text-sm text-muted-foreground'>
+            {t('crm.mailIntake.description')}
+          </p>
         </div>
         <div className='flex flex-wrap gap-2'>
-          <Button type='button' variant='outline' size='sm' onClick={() => void refresh()}>Refresh</Button>
-          <Link to='/mail' className={buttonVariants({ variant: 'outline', size: 'sm' })}>Open Mail</Link>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            onClick={() => void refresh()}
+          >
+            {t('crm.mailIntake.refresh')}
+          </Button>
+          <Link
+            to='/mail'
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            {t('crm.mailIntake.openMail')}
+          </Link>
         </div>
       </div>
-      {loading ? <p role='status' className='text-sm text-muted-foreground'>Loading Mail inbox…</p> : null}
-      {error ? <p role='alert' className='text-sm text-destructive'>{error}</p> : null}
+      {loading ? (
+        <p role='status' className='text-sm text-muted-foreground'>
+          {t('crm.mailIntake.loading')}
+        </p>
+      ) : null}
+      {error ? (
+        <p role='alert' className='text-sm text-destructive'>
+          {error}
+        </p>
+      ) : null}
       {!loading && !error && accounts === 0 ? (
         <p className='text-sm'>
-          No Mail account connected. <Link className='underline' to='/me/mail'>Connect an account</Link> in personal settings to enable native synchronization.
+          {t('crm.mailIntake.noAccount')}{' '}
+          <Link className='underline' to='/me/mail'>
+            {t('crm.mailIntake.connectAccount')}
+          </Link>{' '}
+          {t('crm.mailIntake.connectHint')}
         </p>
       ) : null}
       {!loading && !error && accounts > 0 && pending.length === 0 ? (
-        <p className='text-sm text-muted-foreground'>No new incoming emails to qualify.</p>
+        <p className='text-sm text-muted-foreground'>
+          {t('crm.mailIntake.empty')}
+        </p>
       ) : null}
       {pending.length > 0 ? (
-        <ul className='divide-y' aria-label='Uncaptured incoming messages'>
+        <ul className='divide-y' aria-label={t('crm.mailIntake.listLabel')}>
           {pending.map((message) => {
             const key = `${message.accountId}:${message.id}`;
             return (
-              <li key={key} className='flex flex-wrap items-start justify-between gap-3 py-3'>
+              <li
+                key={key}
+                className='flex flex-wrap items-start justify-between gap-3 py-3'
+              >
                 <div className='min-w-0 flex-1'>
-                  <p className='break-words font-medium'>{message.subject || '(no subject)'}</p>
+                  <p className='break-words font-medium'>
+                    {message.subject || t('crm.mailIntake.noSubject')}
+                  </p>
                   <p className='break-words text-sm text-muted-foreground'>
-                    {message.from?.name ? `${message.from.name} · ` : ''}{message.from?.address}
+                    {message.from?.name ? `${message.from.name} · ` : ''}
+                    {message.from?.address}
                   </p>
                   {message.preview ? (
-                    <p className='line-clamp-2 text-sm text-muted-foreground'>{message.preview}</p>
+                    <p className='line-clamp-2 text-sm text-muted-foreground'>
+                      {message.preview}
+                    </p>
                   ) : null}
                 </div>
                 {canCreate ? (
@@ -210,7 +284,9 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
                     disabled={busy !== null}
                     onClick={() => void capture(message)}
                   >
-                    {busy === key ? 'Capturing…' : 'Capture lead'}
+                    {busy === key
+                      ? t('crm.mailIntake.capturing')
+                      : t('crm.mailIntake.capture')}
                   </Button>
                 ) : null}
               </li>
@@ -219,8 +295,16 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         </ul>
       ) : null}
       {nextCursor ? (
-        <Button type='button' variant='outline' size='sm' disabled={loadingMore} onClick={() => void loadMore()}>
-          {loadingMore ? 'Loading…' : 'Load more emails'}
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          disabled={loadingMore}
+          onClick={() => void loadMore()}
+        >
+          {loadingMore
+            ? t('crm.mailIntake.loadingMore')
+            : t('crm.mailIntake.loadMore')}
         </Button>
       ) : null}
     </section>

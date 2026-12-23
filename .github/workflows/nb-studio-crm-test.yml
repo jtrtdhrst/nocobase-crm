@@ -84,6 +84,11 @@ jobs:
       - name: Opportunity activity E2E
         if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
         run: pnpm test:e2e:app tests/playwright/crm-opportunity-activity-indicator.test.ts
+      # The Permission workspace's role editor, reached through the settings
+      # shell, in one disposable application.
+      - name: Permission workspace E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/permission-workspace.test.ts
       - name: Build deployment archive
         run: pnpm build --target linux-x64 --tar
       # Workflow/docs/tests-only commits validate but never deploy an old artifact.
