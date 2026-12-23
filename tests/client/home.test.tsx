@@ -27,8 +27,11 @@ describe('home page', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: enUS.home.title }),
     ).toBeInTheDocument();
+    // The action is Button render={<Link />}, which the design system renders with the button role.
     expect(
-      routePath(screen.getByRole('link', { name: enUS.home.actions.newLead })),
+      routePath(
+        screen.getByRole('button', { name: enUS.home.actions.newLead }),
+      ),
     ).toBe('/crm/leads/new');
   });
 
