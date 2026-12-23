@@ -142,7 +142,9 @@ test('a company NIP is validated, prefetched, changed and cleared', async ({
   await expect(createDialog.getByLabel('Working address')).toHaveValue(
     `Working ${oldestNip}`,
   );
-  await expect(createDialog.getByLabel('Address')).toHaveValue('');
+  await expect(createDialog.getByLabel('Address', { exact: true })).toHaveValue(
+    '',
+  );
 
   await createDialog
     .getByRole('button', { name: 'Create', exact: true })
