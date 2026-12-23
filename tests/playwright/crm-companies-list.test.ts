@@ -130,3 +130,46 @@ test('companies list: search, industry filter, registry filter, phone cards, pre
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menuitem', { name: 'View' })).toBeHidden();
 });
+
+test('companies list: sorting and pagination of the filtered rows', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  const prefix = `Paged ${Date.now()}`;
+  const names = Array.from(
+    { length: 12 },
+    (_, index) => `${prefix} ${String(index + 1).padStart(2, '0')}`,
+  );
+  for (const name of names) {
+    await createCompany(page, { name, industry: 'Software' });
+  }
+
+  await page.goto(new URL('crm/companies', appRoot).toString());
+  await page.getByLabel('Search companies').fill(prefix);
+  const links = page.getByRole('link', { name: new RegExp(`^${prefix}`) });
+
+  // The default page size is ten: the first page shows ten rows, the second two.
+  await expect(links).toHaveCount(10);
+  await expect(page.getByText('Page 1 of 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Go to next page' }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(links).toHaveCount(2);
+  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Go to previous page' }).click();
+  await expect(page).toHaveURL(/page=1/);
+  await expect(links).toHaveCount(10);
+
+  // A column header sorts the rows and the choice stays in the address.
+  await page.getByRole('button', { name: 'Name', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Desc' }).click();
+  await expect(page).toHaveURL(/sort=name/);
+  await expect(page).toHaveURL(/order=desc/);
+  await expect(links).toHaveText([...names].reverse().slice(0, 10));
+
+  await page.getByRole('button', { name: 'Name', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Asc' }).click();
+  await expect(page).toHaveURL(/order=asc/);
+  await expect(links).toHaveText(names.slice(0, 10));
+});

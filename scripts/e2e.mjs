@@ -160,6 +160,10 @@ try {
       APP_URL: baseUrl,
       APP_USERNAME: credentials.username,
       APP_PASSWORD: credentials.password,
+      // A test that must seed a technical table (one without a public create
+      // API) opens this disposable database directly. It is deleted with the
+      // directory when the run ends.
+      E2E_DATABASE_FILE: path.join(storage, 'database.sqlite'),
     },
     stdio: 'inherit',
   });
