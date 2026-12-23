@@ -189,6 +189,22 @@ describe('app client routes', () => {
     expect(inbox?.navigation).toBeUndefined();
   });
 
+  it('gives the detail pages outside the menu their own breadcrumb title', () => {
+    // They are reached from a list or a record link, so the trail has no menu page to name
+    // them: without a `breadcrumb` title the header would end at their parent.
+    const routes = applicationRoutes[0].routes;
+    expect(
+      Object.fromEntries(
+        routes.flatMap((route) =>
+          route.breadcrumb ? [[route.name, route.breadcrumb.title]] : [],
+        ),
+      ),
+    ).toMatchObject({
+      crmProjectDetail: 'crm.projects.projectTitle',
+      crmCustomers: 'crm.customers.title',
+    });
+  });
+
   it('leaves the inbox page to the in-app notification plugin', () => {
     // `@nocobase/app-plugin-notification-in-app/client` registers the route `inbox` and the header button.
     expect(

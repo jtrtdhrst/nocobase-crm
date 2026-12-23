@@ -21,6 +21,78 @@ const zhCN: AppResource = {
     shortcutsHint: '快捷键：1–8 · 9 更多',
     shortcutsHintMain: '快捷键：1–8',
   },
+  home: {
+    eyebrow: 'NocoBase CRM',
+    title: 'CRM 工作区',
+    description: '线索、客户、商机、项目和法律事务集中在一处。',
+    actions: {
+      newLead: '新建线索',
+    },
+    pipeline: {
+      title: '从线索到项目',
+      description:
+        '每位客户都从线索开始。合格的线索转为商机，赢单的商机开启交付项目。',
+      step: '第 {{number}} 步',
+      lead: {
+        title: '线索',
+        description:
+          '通过邮件、电话或表单收到的请求，连同来源和客户期望的结果一起登记。',
+        action: '打开线索',
+      },
+      opportunity: {
+        title: '商机',
+        description: '合格的线索被转换，商机在销售阶段中推进，直至赢单或丢单。',
+        action: '打开商机',
+      },
+      project: {
+        title: '项目',
+        description: '赢单的商机开启交付项目及其团队任务。',
+        action: '打开项目',
+      },
+    },
+    modules: {
+      title: '模块',
+      description: 'CRM 的所有区域，每个都有自己的页面。',
+      leads: {
+        title: '线索',
+        description: '登记请求并决定要跟进哪些。',
+      },
+      companies: {
+        title: '公司',
+        description: '与之合作的机构及其登记信息。',
+      },
+      contacts: {
+        title: '联系人',
+        description: '客户机构中的联系人和个人客户。',
+      },
+      opportunities: {
+        title: '商机',
+        description: '销售流程中的交易，从资格确认到赢单。',
+      },
+      projects: {
+        title: '项目',
+        description: '由赢单商机开启的交付工作。',
+      },
+      tasks: {
+        title: '任务',
+        description: '与客户和商机关联的通话、会议和跟进。',
+      },
+      matters: {
+        title: '法律事务',
+        description: '为客户处理的法律工作，关联其线索或商机。',
+      },
+      legalDeadlines: {
+        title: '法定期限',
+        description: '法院和法定期限及其风险状态。',
+      },
+    },
+  },
+  listFeedback: {
+    ...systemZhCN.listFeedback,
+    failedDescription: '请检查网络连接后重试。',
+    forbiddenDescription: '你的角色无权查看此列表。',
+    unauthenticatedDescription: '请重新登录以继续。',
+  },
   'status.saving': '正在保存…',
   workflowManagement: {
     searchDefinitions: '搜索流程',
@@ -47,6 +119,7 @@ const zhCN: AppResource = {
     save: '保存',
     dismiss: '关闭',
     failed: '请求失败，请重试。',
+    actionFailedTitle: '操作未能完成',
     forbidden: '您没有执行此操作的权限。',
     validation: {
       required: '此字段为必填项。',

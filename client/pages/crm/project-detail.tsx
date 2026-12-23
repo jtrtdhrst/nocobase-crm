@@ -1,4 +1,8 @@
-import { ApiClientError, useApiClient } from '@nocobase/app-client';
+import {
+  ApiClientError,
+  useApiClient,
+  usePageBreadcrumb,
+} from '@nocobase/app-client';
 import { useTranslation } from '@nocobase/i18n/client';
 import { useEffect, useState, type ReactElement } from 'react';
 import { useParams } from 'react-router';
@@ -10,7 +14,11 @@ import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
 import { StatusBadge } from '#components/status-badge';
+import { useAncestorSearch } from '../../routing/route-context.js';
 import { getCrmProject, type CrmProject } from './project-model.js';
+
+/** The public filters of the projects list (`projects.tsx`), so this page's breadcrumb returns to the same view. */
+const PROJECT_LIST_KEYS = ['q', 'status'] as const;
 
 export default function CrmProjectDetailPage(): ReactElement {
   const { t } = useTranslation();
@@ -40,6 +48,20 @@ export default function CrmProjectDetailPage(): ReactElement {
       active = false;
     };
   }, [api, attempt, projectId]);
+
+  // This page is a detail outside the list's route tree, so it declares the whole trail itself: the
+  // list with its public filters, then the record (its kind's title until the record loads).
+  const projectListSearch = useAncestorSearch(
+    '/crm/projects',
+    PROJECT_LIST_KEYS,
+  );
+  usePageBreadcrumb([
+    {
+      label: t('crm.projects.title'),
+      to: { pathname: '/crm/projects', search: projectListSearch },
+    },
+    { label: project?.title ?? t('crm.projects.projectTitle') },
+  ]);
 
   if (loading && !project) {
     return (

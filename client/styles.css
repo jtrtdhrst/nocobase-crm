@@ -215,6 +215,31 @@ label:has(> .sr-only:focus-visible),
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--destructive) 20%, transparent);
 }
 
+/* Touch targets: with a coarse pointer (a phone or tablet) a control stays at
+   least 32px high (mobile.md M8.1), in every preset. The compact preset scales
+   heights with --spacing, so a small button or a menu row would otherwise fall
+   under it; the floor is a fixed length, not a spacing multiple. Checkbox,
+   radio and switch keep their own box, and the label around them is the target. */
+@media (pointer: coarse) {
+  :is(
+    button,
+    [role='button'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='option'],
+    [role='tab'],
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='select-trigger']
+  ) {
+    min-height: 2rem;
+  }
+  :is(button, [role='button']):has(> svg:only-child) {
+    min-width: 2rem;
+  }
+}
+
 /* Overlays in a light frame: a faint, blurred backdrop, and the content
    framed by the general border alone, as a card is, without the primitive's
    ring or a heavy shadow. The plugins' copies of these primitives take it

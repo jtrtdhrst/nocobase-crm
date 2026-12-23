@@ -26,6 +26,84 @@ const enUS = {
     shortcutsHint: 'Shortcuts: 1–8 · 9 More',
     shortcutsHintMain: 'Shortcuts: 1–8',
   },
+  home: {
+    eyebrow: 'NocoBase CRM',
+    title: 'CRM workspace',
+    description:
+      'Leads, clients, opportunities, projects and legal work in one place.',
+    actions: {
+      newLead: 'New lead',
+    },
+    pipeline: {
+      title: 'From lead to project',
+      description:
+        'Every client starts as a lead. A qualified lead becomes an opportunity, and a won opportunity opens a delivery project.',
+      step: 'Step {{number}}',
+      lead: {
+        title: 'Lead',
+        description:
+          'A request arrives by mail, phone or form and is recorded with its source and the outcome the client asked for.',
+        action: 'Open leads',
+      },
+      opportunity: {
+        title: 'Opportunity',
+        description:
+          'A qualified lead is converted, and the deal moves through the sales stages until it is won or lost.',
+        action: 'Open opportunities',
+      },
+      project: {
+        title: 'Project',
+        description:
+          'A won opportunity opens a delivery project with its own tasks for the team.',
+        action: 'Open projects',
+      },
+    },
+    modules: {
+      title: 'Workspace',
+      description: 'Every CRM area, each one a page of its own.',
+      leads: {
+        title: 'Leads',
+        description: 'Capture requests and decide which ones to pursue.',
+      },
+      companies: {
+        title: 'Companies',
+        description:
+          'The organizations you work with, with their registry data.',
+      },
+      contacts: {
+        title: 'Contacts',
+        description: 'People at client organizations, and private clients.',
+      },
+      opportunities: {
+        title: 'Opportunities',
+        description: 'Deals in the sales pipeline, from qualification to won.',
+      },
+      projects: {
+        title: 'Projects',
+        description: 'Delivery work opened from a won opportunity.',
+      },
+      tasks: {
+        title: 'Tasks',
+        description:
+          'Calls, meetings and follow-ups linked to clients and deals.',
+      },
+      matters: {
+        title: 'Legal matters',
+        description:
+          'Legal work for a client, linked to its lead or opportunity.',
+      },
+      legalDeadlines: {
+        title: 'Legal deadlines',
+        description: 'Court and statutory deadlines with their risk state.',
+      },
+    },
+  },
+  listFeedback: {
+    ...systemEnUS.listFeedback,
+    failedDescription: 'Check your connection and try again.',
+    forbiddenDescription: 'Your role cannot view this list.',
+    unauthenticatedDescription: 'Sign in again to continue.',
+  },
   'status.saving': 'Saving…',
   workflowManagement: {
     searchDefinitions: 'Search workflows',
@@ -52,6 +130,7 @@ const enUS = {
     save: 'Save',
     dismiss: 'Dismiss',
     failed: 'The request failed. Please try again.',
+    actionFailedTitle: 'Could not complete the action',
     forbidden: 'You do not have permission for this action.',
     validation: {
       required: 'This field is required.',

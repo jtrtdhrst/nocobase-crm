@@ -148,6 +148,85 @@ describe('parent navigation', () => {
     ).toHaveAttribute('href', '/orders');
   });
 
+  it('links a declared detail parent back to the list with only its public filters', () => {
+    // The detail pages outside their list's route tree declare the trail themselves and take
+    // the list's public keys from the URL (useAncestorSearch) after a direct entry or reload.
+    function FilteredRecord() {
+      const search = useAncestorSearch('/orders', ['q', 'status']);
+      usePageBreadcrumb([
+        { label: 'Orders', to: { pathname: '/orders', search } },
+        { label: 'Record 42' },
+      ]);
+      return null;
+    }
+    render(
+      <TestI18nProvider runtime={runtime}>
+        <MemoryRouter
+          initialEntries={['/records/42?q=alpha&status=open&tab=notes']}
+        >
+          <RouteTreeProvider routes={routes} access={allowed}>
+            <PageBreadcrumbProvider>
+              <Breadcrumbs />
+              <FilteredRecord />
+            </PageBreadcrumbProvider>
+          </RouteTreeProvider>
+        </MemoryRouter>
+      </TestI18nProvider>,
+    );
+    expect(screen.getByRole('link', { name: 'Orders' })).toHaveAttribute(
+      'href',
+      '/orders?q=alpha&status=open',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Back to Orders' }),
+    ).toHaveAttribute('href', '/orders?q=alpha&status=open');
+  });
+
+  it('keeps the detail trail and its phone back link under a route overlay', () => {
+    // A RouteDialog/RouteDrawer is structure, not a destination: it adds no level of its own, and the detail
+    // behind it keeps its trail and the phone's way back to the list.
+    const overlay: AppClientRegisteredRoute = {
+      ...page('overlay', '/orders/:id/new'),
+      presentation: { kind: 'dialog', title: 'New order' },
+    };
+    const tree = [
+      {
+        ...parent,
+        breadcrumb: { title: 'Orders' },
+        children: [
+          {
+            ...page('record', '/orders/:id'),
+            breadcrumb: { title: 'Order 42' },
+            children: [overlay],
+          },
+        ],
+      },
+    ];
+    render(
+      <TestI18nProvider runtime={runtime}>
+        <MemoryRouter initialEntries={['/orders/42/new']}>
+          <RouteTreeProvider routes={tree} access={allowed}>
+            <PageBreadcrumbProvider>
+              <Breadcrumbs />
+            </PageBreadcrumbProvider>
+          </RouteTreeProvider>
+        </MemoryRouter>
+      </TestI18nProvider>,
+    );
+    expect(screen.getByRole('link', { name: 'Orders' })).toHaveAttribute(
+      'href',
+      '/orders',
+    );
+    expect(screen.getByText('Order 42')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.queryByText('New order')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Back to Orders' }),
+    ).toHaveAttribute('href', '/orders');
+  });
+
   it('uses the same source and state for the desktop breadcrumb and mobile parent link', () => {
     renderTrail();
     const desktop = screen.getByRole('link', { name: 'Completed' });

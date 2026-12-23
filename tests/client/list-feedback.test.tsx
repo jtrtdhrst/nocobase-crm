@@ -112,7 +112,7 @@ describe('shared table and card feedback', () => {
       />,
     );
     expect(screen.getByRole('alert').textContent).toBe(
-      enUS.listFeedback.forbidden,
+      `${enUS.listFeedback.forbidden}${enUS.listFeedback.forbiddenDescription}`,
     );
     expect(screen.getByRole('columnheader', { name: 'ID' })).toBeVisible();
     expect(screen.queryByText('Private row')).not.toBeInTheDocument();
@@ -177,7 +177,7 @@ describe('shared table and card feedback', () => {
     await user.click(screen.getByRole('button', { name: 'Retry' }));
   });
 
-  it('renders each built-in state as one icon and one short line without inline actions', async () => {
+  it('renders each built-in state as one icon, its title and an optional hint, without inline actions', async () => {
     const view = await renderWithApp(<ListFeedback state='empty' />, options);
     const states = [
       ['empty', 'status'],
@@ -189,9 +189,17 @@ describe('shared table and card feedback', () => {
     for (const [state, role] of states) {
       view.rerender(<ListFeedback state={state} />);
       const status = screen.getByRole(role);
-      expect(status.textContent).toBe(
-        enUS.listFeedback[state === 'no-results' ? 'noResults' : state],
-      );
+      const title =
+        enUS.listFeedback[state === 'no-results' ? 'noResults' : state];
+      const hint =
+        state === 'forbidden'
+          ? enUS.listFeedback.forbiddenDescription
+          : state === 'unauthenticated'
+            ? enUS.listFeedback.unauthenticatedDescription
+            : state === 'failed'
+              ? enUS.listFeedback.failedDescription
+              : '';
+      expect(status.textContent).toBe(`${title}${hint}`);
       expect(status.querySelector('svg')).toHaveAttribute(
         'aria-hidden',
         'true',
@@ -270,7 +278,7 @@ describe('shared table and card feedback', () => {
       options,
     );
     expect(screen.getByRole('alert').textContent).toBe(
-      enUS.listFeedback.failed,
+      `${enUS.listFeedback.failed}${enUS.listFeedback.failedDescription}`,
     );
     expect(screen.getByRole('button')).toBeDisabled();
     expect(
@@ -291,7 +299,7 @@ describe('shared table and card feedback', () => {
       options,
     );
     expect(screen.getByRole('alert').textContent).toBe(
-      enUS.listFeedback.unauthenticated,
+      `${enUS.listFeedback.unauthenticated}${enUS.listFeedback.unauthenticatedDescription}`,
     );
     expect(screen.queryByText('Private record')).not.toBeInTheDocument();
     expect(
