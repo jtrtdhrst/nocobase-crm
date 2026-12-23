@@ -84,6 +84,9 @@ jobs:
       - name: Opportunity activity E2E
         if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
         run: pnpm test:e2e:app tests/playwright/crm-opportunity-activity-indicator.test.ts
+      - name: CRM shared UI E2E
+        if: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && hashFiles('tests/playwright/crm-shared-ui.test.ts') != '' }}
+        run: pnpm test:e2e:app tests/playwright/crm-shared-ui.test.ts
       - name: Build deployment archive
         run: pnpm build --target linux-x64 --tar
       # Workflow/docs/tests-only commits validate but never deploy an old artifact.
