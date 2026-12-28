@@ -247,4 +247,41 @@ describe('CRM tasks page', () => {
 
     expect(await screen.findByText('Call Acme')).toBeVisible();
   });
+
+  it('saves task edits without relation fields blocked by role permissions', async () => {
+    await renderTasks('/crm/tasks');
+
+    await screen.findByText('Call Acme');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Actions for Call Acme' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Edit' }),
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Edit task' });
+    const subject = within(dialog).getByLabelText(/^Subject/);
+    await userEvent.clear(subject);
+    await userEvent.type(subject, 'Call Acme updated');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      const updateCall = api.mock.calls.find(
+        (entry) =>
+          (entry[0] as ApiCall).method === 'POST' &&
+          (entry[0] as ApiCall).path.endsWith('crmTasks/updateOne'),
+      );
+      expect(updateCall).toBeTruthy();
+      const body = (updateCall as [ApiCall])[0].json as Record<string, unknown>;
+      const values = body.values as Record<string, unknown>;
+      expect(body.filter).toEqual({ id: 'task-1' });
+      expect(values.subject).toBe('Call Acme updated');
+      expect(values.status).toBe('open');
+      expect(values.activityType).toBe('call');
+      expect(values).not.toHaveProperty('companyId');
+      expect(values).not.toHaveProperty('opportunityId');
+      expect(values).not.toHaveProperty('projectId');
+    });
+  });
 });

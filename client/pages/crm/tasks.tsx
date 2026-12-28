@@ -85,9 +85,6 @@ const EMPTY_EDIT = {
   description: '',
   dueAt: '',
   status: 'open',
-  companyId: NONE,
-  opportunityId: NONE,
-  projectId: NONE,
 };
 
 type EditKey = keyof typeof EMPTY_EDIT;
@@ -232,9 +229,6 @@ export default function CrmTasksPage(): ReactElement {
       description: task.description ?? '',
       dueAt: dueAtToDateOnly(task.dueAt),
       status: task.status ?? 'open',
-      companyId: task.companyId ?? NONE,
-      opportunityId: task.opportunityId ?? NONE,
-      projectId: task.projectId ?? NONE,
     });
     setEditing(task);
   };
@@ -368,10 +362,6 @@ export default function CrmTasksPage(): ReactElement {
         description: editForm.description || null,
         dueAt: dateOnlyToDueAt(editForm.dueAt) ?? null,
         status: editForm.status,
-        companyId: editForm.companyId === NONE ? null : editForm.companyId,
-        opportunityId:
-          editForm.opportunityId === NONE ? null : editForm.opportunityId,
-        projectId: editForm.projectId === NONE ? null : editForm.projectId,
       });
       setEditing(null);
       await reload();
@@ -891,27 +881,6 @@ export default function CrmTasksPage(): ReactElement {
           onChange={(date) => setEdit('dueAt')(dateToDateOnly(date))}
           placeholder={t('crm.tasks.chooseDueDate')}
           clearLabel={t('crm.tasks.clearDueDate')}
-        />
-        <CrmSelectField
-          label={t('crm.tasks.company')}
-          name='edit-companyId'
-          value={editForm.companyId}
-          onChange={setEdit('companyId')}
-          options={companyOptions}
-        />
-        <CrmSelectField
-          label={t('crm.tasks.opportunity')}
-          name='edit-opportunityId'
-          value={editForm.opportunityId}
-          onChange={setEdit('opportunityId')}
-          options={opportunityOptions}
-        />
-        <CrmSelectField
-          label={t('crm.tasks.project')}
-          name='edit-projectId'
-          value={editForm.projectId}
-          onChange={setEdit('projectId')}
-          options={projectOptions}
         />
         <CrmTextAreaField
           label={t('crm.tasks.description')}
