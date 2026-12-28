@@ -15,25 +15,6 @@ const plPL = {
   'status.deniedDescription': 'Nie masz uprawnień dostępu do {{label}}.',
   'status.routeFailedDescription':
     'Nie udało się wczytać trasy {{label}} z {{packageName}}.',
-  pendingFeedback: {
-    ...enUS.pendingFeedback,
-    working: 'Pracuję…',
-    longWait: 'To trwa dłużej niż zwykle. Możesz poczekać.',
-  },
-  listFeedback: {
-    ...enUS.listFeedback,
-    loading: 'Wczytywanie',
-    empty: 'Brak danych',
-    noResults: 'Brak wyników',
-    forbidden: 'Brak dostępu',
-    unauthenticated: 'Sesja wygasła',
-    failed: 'Nie udało się wczytać listy',
-    refreshFailed: 'Odświeżanie nie powiodło się; pokazano poprzednie dane',
-    retry: 'Spróbuj ponownie',
-    retrying: 'Ponawianie…',
-    clear: 'Wyczyść filtry',
-    signIn: 'Zaloguj się',
-  },
   navigation: {
     ...enUS.navigation,
     crmCompanies: 'Firmy',
@@ -119,6 +100,7 @@ const plPL = {
   },
   listFeedback: {
     ...enUS.listFeedback,
+    empty: 'Brak danych',
     loading: 'Ładowanie',
     noResults: 'Brak wyników',
     forbidden: 'Brak dostępu',
@@ -137,12 +119,6 @@ const plPL = {
     ...enUS.actions,
     close: 'Zamknij',
   },
-  pendingFeedback: {
-    ...enUS.pendingFeedback,
-    working: 'Pracuję…',
-    longWait: 'To trwa dłużej niż zwykle. Możesz poczekać.',
-  },
-  'status.loading': 'Ładowanie',
   crm: {
     ...enUS.crm,
     actions: 'Akcje',
