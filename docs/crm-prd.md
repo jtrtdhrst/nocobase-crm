@@ -147,6 +147,27 @@ mirror and extend them.
   update in the same transaction (a losing concurrent conversion rolls its
   opportunity back), and copies the client relationship to the opportunity.
 
+### External legal intake (`POST /crm/intake/legal`)
+
+- One signed server-to-server route for the public website form; there is no
+  anonymous CRUD and no visual Workflow Webhook trigger in this application.
+- The raw body is verified with HMAC-SHA256, a bounded timestamp window and a
+  constant-time compare before JSON parsing; body size and per-client rate
+  limits apply. The secret stays in server configuration
+  (`crmIntake.hmacSecret`), never in browser JavaScript.
+- A strict allowlist accepts only `name`, `email`, `phone`, `companyName`,
+  `subject`, `message` and `requestedOutcome`.
+- A durable receipt keyed by source and event id makes retries idempotent
+  (`201` new, `200` identical retry, `409` same id with another payload); the
+  response never says whether an e-mail already exists.
+- The contact is matched by normalized e-mail; an organization is linked only
+  when it already exists, so no fictional company is created. The lead belongs
+  to the configured intake owner, never to `SYSTEM_ACTOR`.
+- The owner notification is a durable outbox row committed with the lead and
+  delivered by a retrying job, not by `afterCommit` alone.
+- The shared domain service in `server/providers/crm-intake.ts` also serves the
+  lead form and Mail capture; details are in `docs/crm-intake-bridge.md`.
+
 ### Opportunities, tasks, activities
 
 `crmOpportunities.companyId` is optional; an opportunity needs a company, a
@@ -229,6 +250,36 @@ unique `matterNumber`, a `title`, an optional `description`, a `status`
   opportunity it references; an invisible record is denied like a missing one.
 - A duplicate `matterNumber` answers `ALREADY_EXISTS` (409).
 
+### Legal deadlines (`crmLegalDeadlines`)
+
+The register at `/crm/legal-deadlines` tracks court, contractual and statutory
+deadlines with their case, type, due date and time, source, calculation basis,
+responsible person, verification status, fulfillment status and notes.
+
+- Three views share one search and one set of filters (case, responsible
+  person, type, fulfillment status): the list, the calendar and the at-risk
+  view. A filtered empty result reads as "no results", not "no data".
+- The risk level and every risk condition always carry their text and an
+  icon; colour only reinforces them. Levels are on track, attention, warning
+  and critical; conditions are overdue, due soon, unfulfilled, unverified and
+  missing responsible person.
+- The calendar shows the deadlines of a month and of the selected day, moves
+  between months by button or keyboard, keeps every day focusable and works
+  at 390 px without horizontal scrolling and on touch.
+- A critical deadline needs a second-person confirmation, from someone other
+  than the responsible person, before it can be verified. The responsible
+  person can neither confirm their own deadline nor verify it without that
+  confirmation, and the interface explains the refusal. A confirmation records
+  its outcome, note, person and time.
+- The detail dialog shows the record, its risk, quick fulfillment and
+  verification changes, the confirmation and the status history (field,
+  previous → new value, person, time) with its own loading, empty and retry
+  states.
+- Reading states are shared by every view: loading, a failure with a retry
+  that keeps already loaded rows, no data and no results. A write failure is
+  shown next to the action that caused it.
+- Every visible string is complete in en-US, zh-CN and pl-PL.
+
 ### Workspace
 
 The Home page (`/`) is the CRM entry screen: it presents the Lead → Opportunity
@@ -281,11 +332,14 @@ lifecycle violations map to 400/409 as before.
 | `crmClientRelationships`         | new: lead/opportunity × contact/company with `partyRole`                     |
 | `crmMatters`                     | new: matter number, status, client and lead/opportunity links                |
 | `crmTasks`                       | + `projectId` (nullable, delivery task link)                                 |
+| `crmIntakeReceipts`              | new: durable source + event id receipt with payload hash                     |
+| `crmIntakeOutbox`                | new: pending required effects committed with the business write              |
 
 Migrations: `202612150002_crm_person_and_organization_clients`,
 `202612170001_create_crm_matters`,
-`202612190001_remove_crm_company_email` and
-`202612190001_create_crm_projects` (up/down tested with retained data).
+`202612190001_remove_crm_company_email`,
+`202612190001_create_crm_projects` and `202612190001_create_crm_intake`
+(up/down tested with retained data).
 
 ## Acceptance criteria
 
@@ -299,6 +353,9 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
   and Tasks.
 - The numbered menu opens each section by digit, `9` toggles More, and digits
   typed into a field stay in the field.
+- A correctly signed intake creates one lead and one client relationship; a
+  retry creates nothing, a changed payload under the same event id is a 409,
+  and an unsigned request is a 401.
 - `crmCompanies.email` is absent from schema, API, types and UI; contact email
   stays editable and visible by permission.
 - Legacy company emails are transferred or preserved for manual resolution
@@ -313,4 +370,7 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
 - A refused win (stale version) leaves the opportunity unchanged and writes
   no project.
 - A member without project grants cannot view, list or create projects.
+- The legal deadline risk level and each risk condition read as text or icon, never by colour alone; the register, at-risk table and calendar share loading, error with retry, empty and no-results states.
+- A critical deadline cannot be verified by its responsible person or without a second-person confirmation; the confirmation and the status history are visible in the detail dialog.
+- The calendar navigates months and days by keyboard, works on touch at 390 px without horizontal scrolling, and every legal deadline string is complete in en-US, zh-CN and pl-PL.
 - No regressions in the existing CRM test suites.

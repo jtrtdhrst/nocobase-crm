@@ -1,7 +1,4 @@
-import {
-  defineLifecycle,
-  type LifecycleRecord,
-} from '@nocobase/lifecycle';
+import { defineLifecycle, type LifecycleRecord } from '@nocobase/lifecycle';
 
 /**
  * Opportunity sales pipeline. Stages move only through `runtime.fire()`;
@@ -11,12 +8,7 @@ import {
  */
 
 export type OpportunityStage =
-  | 'new'
-  | 'qualified'
-  | 'proposal'
-  | 'negotiation'
-  | 'won'
-  | 'lost';
+  'new' | 'qualified' | 'proposal' | 'negotiation' | 'won' | 'lost';
 
 export interface CrmOpportunityRecord extends LifecycleRecord {
   stage: OpportunityStage;
@@ -32,8 +24,13 @@ type OpportunityTypes = {
 
 export const opportunityLifecycle = defineLifecycle<OpportunityTypes>({
   name: 'crmOpportunities',
+  // Stable process identity: every version keeps these fields so records
+  // bound to an older version stay readable.
+  key: 'crmOpportunities',
   version: 1,
+  collection: 'crmOpportunities',
   definitionField: 'lifecycleDefinition',
+  versionField: 'lifecycleVersion',
   stateField: 'stage',
   initial: 'new',
   states: [

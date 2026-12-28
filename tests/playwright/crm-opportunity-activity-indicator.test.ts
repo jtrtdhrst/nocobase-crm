@@ -236,6 +236,11 @@ test('shows next-activity health on cards and in the list, with one stage per vi
 
   // The list keeps one Stage column and the same indicator.
   await page.getByRole('tab', { name: 'List' }).click();
+  // The search box remounts with the view; text typed into the unmounting
+  // board's box is lost, so wait for the list table before typing.
+  await expect(page.getByRole('columnheader', { name: 'Stage' })).toHaveCount(
+    1,
+  );
   const search = page.getByRole('searchbox', {
     name: 'Search deals or companies',
   });
