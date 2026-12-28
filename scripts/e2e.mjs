@@ -119,6 +119,7 @@ const appEnv = {
   NOCOBASE_DEV_ALLOW_MULTIPLE: 'true',
   NOCOBASE_STRICT_STARTUP: 'true',
   NOCOBASE_COLLECTIONS_REFRESH: '',
+  APP_VITE_CACHE_DIR: path.join(directory, 'vite-cache'),
   INITIAL_ADMIN_USERNAME: credentials.username,
   INITIAL_ADMIN_EMAIL: credentials.email,
   INITIAL_ADMIN_PASSWORD: credentials.password,

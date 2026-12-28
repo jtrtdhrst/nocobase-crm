@@ -15,6 +15,11 @@ const plPL = {
   'status.deniedDescription': 'Nie masz uprawnień dostępu do {{label}}.',
   'status.routeFailedDescription':
     'Nie udało się wczytać trasy {{label}} z {{packageName}}.',
+  pendingFeedback: {
+    ...enUS.pendingFeedback,
+    working: 'Pracuję…',
+    longWait: 'To trwa dłużej niż zwykle. Możesz poczekać.',
+  },
   navigation: {
     ...enUS.navigation,
     crmCompanies: 'Firmy',

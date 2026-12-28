@@ -29,11 +29,14 @@ async function pressShortcut(page: Page, key: string): Promise<void> {
   await page.keyboard.press(key);
 }
 
-async function createContact(page: Page): Promise<string> {
+async function createContact(
+  page: Page,
+): Promise<{ readonly id: string; readonly name: string }> {
+  const lastName = `Shell ${Date.now()}`;
   const response = await page.request.post(
     new URL('api/crmContacts/create', appRoot).toString(),
     {
-      data: { firstName: 'Mobile', lastName: `Shell ${Date.now()}` },
+      data: { firstName: 'Mobile', lastName },
       headers: {
         origin: applicationOrigin,
         'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
@@ -46,7 +49,7 @@ async function createContact(page: Page): Promise<string> {
   };
   const id = body.data?.record?.id ?? body.data?.id;
   expect(id).toBeTruthy();
-  return id!;
+  return { id: id!, name: `Mobile ${lastName}` };
 }
 
 test('the phone navigation sheet carries the shortcut badges and closes on a chosen page', async ({
@@ -91,17 +94,29 @@ test('a phone returns from a detail page and an overlay through the shell', asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
 
-  const contactId = await createContact(page);
+  const contact = await createContact(page);
   await page.goto(
     new URL(
-      `crm/customers/contact/${encodeURIComponent(contactId)}`,
+      `crm/customers/contact/${encodeURIComponent(contact.id)}`,
       appRoot,
     ).toString(),
   );
+  // `page.goto` waits for the document, not the route's dynamic component or
+  // its customer read. Prove the detail itself rendered before checking its
+  // app-provided parent breadcrumb.
+  await expect(
+    page.getByRole('heading', { name: contact.name, exact: true }),
+  ).toBeVisible();
   const back = page.getByRole('link', { name: 'Back to Contacts' });
   await expect(back).toBeVisible();
   await back.click();
   await expect(page).toHaveURL(/\/crm\/contacts(?:[?#]|$)/);
+  await expect(
+    page.getByRole('heading', { name: 'Contacts', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: contact.name, exact: true }),
+  ).toBeVisible();
 
   // A route dialog opened by its URL returns to its parent page on Escape.
   await page.goto(new URL('crm/leads/new', appRoot).toString());

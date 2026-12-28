@@ -4,6 +4,7 @@ import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataTable } from '../../client/components/data-table/index.js';
 import enUS from '../../client/locales/en-US.js';
+import plPL from '../../client/locales/pl-PL.js';
 import zhCN from '../../client/locales/zh-CN.js';
 
 const namespace = '@nocobase/list-loading-test';
@@ -82,6 +83,13 @@ describe('standard list loading feedback', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('keeps the delayed pending feedback translated in Polish', () => {
+    expect(plPL.pendingFeedback).toMatchObject({
+      working: 'Pracuję…',
+      longWait: 'To trwa dłużej niż zwykle. Możesz poczekać.',
+    });
   });
 
   it('marks a first load busy at once and shows one status only after 300ms', async () => {

@@ -84,6 +84,9 @@ the toaster, the CRM inbox source/renderer and the document title.
   `authz` declaration. `client/routing/route-tree.tsx` and
   `client/routing/app-router.tsx` build the tree; `client/layouts/app-layout.tsx`
   renders the shell (sidebar, header, breadcrumbs, content width).
+- Customer 360's detail trail is declared by its page through `usePageBreadcrumb`
+  in `client/pages/crm/customer-profile.tsx`, so a direct detail URL keeps its
+  contacts/companies parent available after that lazy page module mounts.
 - `authz` on a route controls browser navigation only. The CRM API endpoints do
   their own authorization on every request (see the comment in
   `client/routes.ts` and section 5).
@@ -105,7 +108,8 @@ the toaster, the CRM inbox source/renderer and the document title.
 - Client locales are loaded per language by `client/locales/index.ts`:
   `en-US`, `pl-PL` and `zh-CN`. The application's copy is `en-US.ts` and
   `zh-CN.ts`; `pl-PL.ts` is an override layer over English and translates only
-  part of the interface, so much of the Polish UI falls back to English.
+  part of the interface, including CRM navigation and shared pending feedback
+  (`working`, `longWait`); untranslated copy falls back to English.
   Template copy lives in `client/locales/system/` and is replaced by a template
   upgrade.
 - Server locales are `server/locales/index.ts` (`en-US`, `zh-CN`).
@@ -334,7 +338,9 @@ Tests live in `tests/`:
 - `tests/project/` (repository-level checks such as the AGENTS.md size and links,
   config example, package checks)
 - `tests/playwright/` (browser flows, run with `pnpm test:e2e` or
-  `pnpm test:e2e:app`, which starts a disposable application)
+  `pnpm test:e2e:app`, which starts a disposable application with a per-run
+  Vite cache so separate local runs cannot invalidate lazy route modules for
+  each other)
 
 GitHub workflows in `.github/workflows/`:
 
