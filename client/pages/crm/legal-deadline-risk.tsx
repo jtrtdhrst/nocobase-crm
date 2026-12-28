@@ -1,10 +1,23 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ShieldCheckIcon } from 'lucide-react';
+import {
+  CircleAlertIcon,
+  ClockAlertIcon,
+  ClockIcon,
+  ListChecksIcon,
+  OctagonAlertIcon,
+  ShieldCheckIcon,
+  ShieldQuestionIcon,
+  TriangleAlertIcon,
+  UserXIcon,
+  type LucideIcon,
+} from 'lucide-react';
 import { useMemo, type ReactElement } from 'react';
 import { DataTable } from '#components/data-table';
 import { RowActions } from '#components/row-actions';
 import { StatusBadge } from '#components/status-badge';
+import { Alert, AlertDescription, AlertTitle } from '#components/ui/alert';
+import { Button } from '#components/ui/button';
 import { Empty, EmptyHeader, EmptyTitle } from '#components/ui/empty';
 import {
   Card,
@@ -13,16 +26,60 @@ import {
   CardHeader,
   CardTitle,
 } from '#components/ui/card';
-import type { CrmLegalDeadline, CrmLegalDeadlineRisk } from './model.js';
+import { Skeleton } from '#components/ui/skeleton';
+import type {
+  CrmLegalDeadline,
+  CrmLegalDeadlineRisk,
+  CrmLegalRiskFlag,
+  CrmLegalRiskLevel,
+} from './model.js';
 import {
   atRiskDeadlines,
   dueDistanceLabel,
   formatDueAt,
+  FULFILLMENT_TONES,
   LEGAL_FULFILLMENT_STATUSES,
   RISK_FLAG_TONES,
   RISK_LEVEL_TONES,
   summarizeDeadlineRisk,
+  VERIFICATION_TONES,
 } from './legal-deadline-utils.js';
+
+/**
+ * One icon per risk level, so the level reads without its colour: the badge
+ * always keeps its text, the icon and tone only reinforce it.
+ */
+const RISK_LEVEL_ICONS: Readonly<Record<CrmLegalRiskLevel, LucideIcon>> = {
+  none: ShieldCheckIcon,
+  attention: CircleAlertIcon,
+  warning: TriangleAlertIcon,
+  critical: OctagonAlertIcon,
+};
+
+/** One icon per risk condition, paired with the condition's text. */
+const RISK_FLAG_ICONS: Readonly<Record<CrmLegalRiskFlag, LucideIcon>> = {
+  overdue: ClockAlertIcon,
+  approaching: ClockIcon,
+  unfulfilled: ListChecksIcon,
+  missingVerification: ShieldQuestionIcon,
+  missingResponsible: UserXIcon,
+};
+
+/** A risk level as a badge carrying its icon and its text. */
+export function RiskLevelBadge({
+  level,
+}: {
+  readonly level: CrmLegalRiskLevel;
+}): ReactElement {
+  const { t } = useTranslation();
+  const Icon = RISK_LEVEL_ICONS[level];
+  return (
+    <StatusBadge tone={RISK_LEVEL_TONES[level]}>
+      <Icon aria-hidden='true' data-risk-icon={level} />
+      {t(`crm.legalRiskLevel.${level}`)}
+    </StatusBadge>
+  );
+}
 
 /** The risk conditions of one deadline as badges, or nothing when it is safe. */
 export function RiskFlags({
@@ -34,11 +91,15 @@ export function RiskFlags({
   if (!risk || risk.flags.length === 0) return null;
   return (
     <span className='flex flex-wrap gap-1'>
-      {risk.flags.map((flag) => (
-        <StatusBadge key={flag} tone={RISK_FLAG_TONES[flag] ?? 'neutral'}>
-          {t(`crm.legalRisk.${flag}`)}
-        </StatusBadge>
-      ))}
+      {risk.flags.map((flag) => {
+        const Icon = RISK_FLAG_ICONS[flag] ?? CircleAlertIcon;
+        return (
+          <StatusBadge key={flag} tone={RISK_FLAG_TONES[flag] ?? 'neutral'}>
+            <Icon aria-hidden='true' data-risk-icon={flag} />
+            {t(`crm.legalRisk.${flag}`)}
+          </StatusBadge>
+        );
+      })}
     </span>
   );
 }
@@ -51,6 +112,14 @@ export interface DeadlineRiskViewProps {
   readonly locale: string;
   readonly canEdit: boolean;
   readonly busyId: string | null;
+  /** The register is being read or refreshed. */
+  readonly loading?: boolean;
+  /** Why the last read failed, kept beside whatever rows are still shown. */
+  readonly error?: string | null;
+  /** Reads the register again after a failure. */
+  readonly onRetry?: () => void;
+  /** A search or filter is applied, so an empty table is "no results". */
+  readonly filtered?: boolean;
   readonly onOpen: (deadline: CrmLegalDeadline) => void;
   readonly onSetStatus: (deadline: CrmLegalDeadline, status: string) => void;
 }
@@ -68,6 +137,10 @@ export function DeadlineRiskView({
   locale,
   canEdit,
   busyId,
+  loading = false,
+  error = null,
+  onRetry,
+  filtered = false,
   onOpen,
   onSetStatus,
 }: DeadlineRiskViewProps): ReactElement {
@@ -153,13 +226,24 @@ export function DeadlineRiskView({
         header: t('crm.legalDeadlines.risk'),
         cell: ({ row }) => (
           <span className='flex flex-wrap gap-1'>
-            <StatusBadge
-              tone={RISK_LEVEL_TONES[row.original.risk?.level ?? 'none']}
-            >
-              {t(`crm.legalRiskLevel.${row.original.risk?.level ?? 'none'}`)}
-            </StatusBadge>
+            <RiskLevelBadge level={row.original.risk?.level ?? 'none'} />
             <RiskFlags risk={row.original.risk} />
           </span>
+        ),
+      },
+      {
+        accessorKey: 'verificationStatus',
+        header: t('crm.legalDeadlines.verificationStatus'),
+        cell: ({ row }) => (
+          <StatusBadge
+            tone={
+              VERIFICATION_TONES[row.original.verificationStatus] ?? 'neutral'
+            }
+          >
+            {t(`crm.verificationStatus.${row.original.verificationStatus}`, {
+              defaultValue: row.original.verificationStatus,
+            })}
+          </StatusBadge>
         ),
       },
       {
@@ -168,11 +252,7 @@ export function DeadlineRiskView({
         cell: ({ row }) => (
           <StatusBadge
             tone={
-              row.original.fulfillmentStatus === 'fulfilled'
-                ? 'success'
-                : row.original.fulfillmentStatus === 'cancelled'
-                  ? 'neutral'
-                  : 'info'
+              FULFILLMENT_TONES[row.original.fulfillmentStatus] ?? 'neutral'
             }
           >
             {t(`crm.fulfillmentStatus.${row.original.fulfillmentStatus}`, {
@@ -236,61 +316,98 @@ export function DeadlineRiskView({
     ],
   );
 
+  // The table owns the same read states as the rest of the page: a failure
+  // keeps the rows it already has and offers a retry, an empty register shows
+  // its own empty state.
+  const listState = error
+    ? deadlines.length > 0
+      ? 'refresh-failed'
+      : 'failed'
+    : undefined;
+  const showBreakdowns = !loading || deadlines.length > 0;
+
   return (
-    <div className='flex flex-col gap-6'>
+    <div className='flex min-w-0 flex-col gap-6'>
+      {error ? (
+        <Alert variant='destructive'>
+          <CircleAlertIcon />
+          <AlertTitle>{t('crm.legalDeadlines.loadFailedTitle')}</AlertTitle>
+          <AlertDescription className='flex flex-wrap items-center gap-2'>
+            <span className='min-w-0 break-words'>{error}</span>
+            {onRetry ? (
+              <Button variant='outline' size='sm' onClick={onRetry}>
+                {t('crm.legalDeadlines.retry')}
+              </Button>
+            ) : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <div className='grid grid-cols-2 gap-4 xl:grid-cols-6'>
         {metrics.map((metric) => (
-          <Card key={metric.key}>
+          <Card key={metric.key} aria-busy={loading || undefined}>
             <CardHeader>
               <CardDescription>{metric.label}</CardDescription>
               <CardTitle className='text-2xl tabular-nums sm:text-3xl'>
-                {metric.value}
+                {loading ? (
+                  <Skeleton aria-hidden='true' className='h-8 w-10' />
+                ) : (
+                  metric.value
+                )}
               </CardTitle>
             </CardHeader>
           </Card>
         ))}
       </div>
-      <div className='grid gap-4 lg:grid-cols-2'>
-        <BreakdownCard
-          title={t('crm.legalDeadlines.statusBreakdown')}
-          description={t('crm.legalDeadlines.statusBreakdownHint')}
-          total={summary.total ?? 0}
-          entries={LEGAL_FULFILLMENT_STATUSES.map((status) => ({
-            key: status,
-            label: t(`crm.fulfillmentStatus.${status}`),
-            count: summary.byFulfillmentStatus[status] ?? 0,
-          }))}
-        />
-        <BreakdownCard
-          title={t('crm.legalDeadlines.severityBreakdown')}
-          description={t('crm.legalDeadlines.severityBreakdownHint')}
-          total={summary.total ?? 0}
-          entries={(['critical', 'warning', 'attention', 'none'] as const).map(
-            (level) => ({
+      {showBreakdowns ? (
+        <div className='grid gap-4 lg:grid-cols-2'>
+          <BreakdownCard
+            title={t('crm.legalDeadlines.statusBreakdown')}
+            description={t('crm.legalDeadlines.statusBreakdownHint')}
+            total={summary.total ?? 0}
+            entries={LEGAL_FULFILLMENT_STATUSES.map((status) => ({
+              key: status,
+              label: t(`crm.fulfillmentStatus.${status}`),
+              count: summary.byFulfillmentStatus[status] ?? 0,
+            }))}
+          />
+          <BreakdownCard
+            title={t('crm.legalDeadlines.severityBreakdown')}
+            description={t('crm.legalDeadlines.severityBreakdownHint')}
+            total={summary.total ?? 0}
+            entries={(
+              ['critical', 'warning', 'attention', 'none'] as const
+            ).map((level) => ({
               key: level,
               label: t(`crm.legalRiskLevel.${level}`),
               count: summary.byLevel[level] ?? 0,
-            }),
-          )}
-        />
-      </div>
+            }))}
+          />
+        </div>
+      ) : null}
       <DataTable
         columns={columns}
         data={rows}
         getRowId={(row) => row.id}
+        loading={loading}
+        listState={listState}
+        onRetry={onRetry}
         summary={t('crm.legalDeadlines.atRiskCount', { count: rows.length })}
         emptyMessage={
           <Empty>
             <EmptyHeader>
               <ShieldCheckIcon />
-              <EmptyTitle>{t('crm.legalDeadlines.noRisk')}</EmptyTitle>
+              <EmptyTitle>
+                {filtered
+                  ? t('crm.legalDeadlines.noResults')
+                  : t('crm.legalDeadlines.noRisk')}
+              </EmptyTitle>
             </EmptyHeader>
           </Empty>
         }
         renderCard={(row, card) => {
           const deadline = row.original;
           return (
-            <div className='grid gap-2 rounded-lg border p-3'>
+            <div className='grid min-w-0 gap-2 rounded-lg border p-3'>
               <div className='flex items-start justify-between gap-2'>
                 <div className='min-w-0'>
                   <p className='truncate font-medium' title={deadline.title}>
@@ -304,11 +421,7 @@ export function DeadlineRiskView({
                 {card.actions}
               </div>
               <div className='flex flex-wrap gap-1.5'>
-                <StatusBadge
-                  tone={RISK_LEVEL_TONES[deadline.risk?.level ?? 'none']}
-                >
-                  {t(`crm.legalRiskLevel.${deadline.risk?.level ?? 'none'}`)}
-                </StatusBadge>
+                <RiskLevelBadge level={deadline.risk?.level ?? 'none'} />
                 <RiskFlags risk={deadline.risk} />
               </div>
               <p className='truncate text-sm text-muted-foreground'>
