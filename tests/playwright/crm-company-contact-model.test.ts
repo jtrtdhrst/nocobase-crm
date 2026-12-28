@@ -122,7 +122,10 @@ test('company and contact persons: one email per person, previews, lead and proj
   }
 
   // 4. The company profile shows both people, their addresses and links.
-  await preview.getByRole('button', { name: 'Close' }).click();
+  await preview
+    .locator('[data-slot="dialog-footer"]')
+    .getByRole('button', { name: 'Close', exact: true })
+    .click();
   await expect(preview).toBeHidden();
   await companyRow
     .getByRole('button', { name: `Actions for ${companyName}` })
