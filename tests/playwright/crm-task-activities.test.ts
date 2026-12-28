@@ -131,10 +131,17 @@ test('manages sales tasks from the list and the kanban without time tracking', a
   await expect(createDialog.locator('input[type="date"]')).toHaveCount(0);
   // The label of the field is the trigger's accessible name.
   await createDialog.getByRole('button', { name: 'Due date' }).click();
-  const today = new Date();
-  await page
-    .locator(`[data-day="${today.toLocaleDateString('en-US')}"]`)
-    .click();
+  const pickedDay = await page.evaluate(() => {
+    const now = new Date();
+    const picked = new Date(now.getFullYear(), now.getMonth(), 15);
+    return {
+      dataDay: picked.toLocaleDateString('en-US'),
+      label: new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(
+        picked,
+      ),
+    };
+  });
+  await page.locator(`[data-day="${pickedDay.dataDay}"]`).click();
   await createDialog.getByLabel('Project').click();
   await page.getByRole('option', { name: opportunityTitle }).click();
   await capture(page, 'tasks-create-1440-light');
@@ -146,11 +153,7 @@ test('manages sales tasks from the list and the kanban without time tracking', a
   await expect(taskRow).toBeVisible();
   await expect(taskRow).toContainText('Call');
   await expect(taskRow).toContainText(opportunityTitle);
-  await expect(
-    taskRow.getByText(
-      new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(today),
-    ),
-  ).toBeVisible();
+  await expect(taskRow.getByText(pickedDay.label)).toBeVisible();
   await expect(page.getByText('Tracked time')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Add time/ })).toHaveCount(0);
 
@@ -177,7 +180,7 @@ test('manages sales tasks from the list and the kanban without time tracking', a
   await page
     .getByRole('row')
     .filter({ hasText: subject })
-    .getByRole('button', { name: subject })
+    .getByRole('button', { name: subject, exact: true })
     .click();
   const detail = page.getByRole('dialog').filter({ hasText: subject });
   await expect(detail.getByText(opportunityTitle)).toBeVisible();
