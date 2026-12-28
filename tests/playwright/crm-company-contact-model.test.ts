@@ -286,7 +286,7 @@ test('company and contact persons: one email per person, previews, lead and proj
     ).toString(),
   );
   await expect(
-    page.getByRole('link', { name: 'Private Person' }),
+    page.getByRole('main').getByRole('link', { name: 'Private Person' }),
   ).toBeVisible();
   await expect(page.getByText(privateEmail)).toBeVisible();
 
