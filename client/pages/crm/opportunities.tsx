@@ -1080,7 +1080,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
         <CrmSelectField
           label={t('crm.opportunities.company')}
           name='companyId'
-          required
+          required={!form.contactId}
           value={form.companyId}
           onChange={set('companyId')}
           options={companyOptions}
@@ -1088,6 +1088,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
         <CrmSelectField
           label={t('crm.opportunities.contact')}
           name='contactId'
+          required={!form.companyId}
           value={form.contactId}
           onChange={set('contactId')}
           options={contactOptions}

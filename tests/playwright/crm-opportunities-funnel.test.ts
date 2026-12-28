@@ -5,6 +5,9 @@ import { randomUUID } from 'node:crypto';
 
 const applicationUrl = process.env.APP_URL?.replace(/\/$/, '');
 test.skip(!applicationUrl, 'Set APP_URL to the running application entry.');
+// Touch is enabled for the phone scenario's tap; the application's layout
+// decisions are width-based, so desktop scenarios are unaffected.
+test.use({ hasTouch: true });
 const adminCredentials =
   process.env.E2E_USERNAME && process.env.E2E_PASSWORD
     ? {
@@ -21,6 +24,17 @@ const adminCredentials =
 function appPath(pathname: string): string {
   if (!applicationUrl) throw new Error('APP_URL must be set.');
   return `${applicationUrl}${pathname.startsWith('/') ? pathname : `/${pathname}`}`;
+}
+
+function themeModeStorageKey(basePath: string): string {
+  const base = basePath.replace(/^\/+|\/+$/g, '');
+  const scope = base ? encodeURIComponent(base) : '%2F';
+  return `nocobase:${scope}:theme:color-scheme`;
+}
+
+function configuredThemeModeStorageKey(): string {
+  if (!applicationUrl) throw new Error('APP_URL must be set.');
+  return themeModeStorageKey(new URL(applicationUrl).pathname);
 }
 
 function apiPath(pathname: string): string {
@@ -72,6 +86,29 @@ async function createCompany(page: Page): Promise<{
     });
   expect(response.status()).toBe(200);
   return { id: responseId(await response.json()), name };
+}
+
+async function createContact(
+  page: Page,
+  companyId?: string,
+): Promise<{ readonly id: string; readonly name: string }> {
+  const firstName = `Contact ${randomUUID().slice(0, 8)}`;
+  const lastName = 'Opportunity';
+  const response = await page
+    .context()
+    .request.post(apiPath('/crmContacts/create'), {
+      headers: writeHeaders(),
+      data: {
+        ...(companyId ? { companyId } : {}),
+        firstName,
+        lastName,
+      },
+    });
+  expect(response.status()).toBe(200);
+  return {
+    id: responseId(await response.json()),
+    name: `${firstName} ${lastName}`,
+  };
 }
 
 async function createOpportunity(
@@ -141,6 +178,12 @@ function inColumn(page: Page, stage: string, opportunityId: string) {
     .getByRole('region', { name: stage })
     .locator(`[data-opportunity-id="${opportunityId}"]`);
 }
+
+test('scopes theme preferences to the deployment base path', () => {
+  expect(themeModeStorageKey('/preview-app/')).toBe(
+    'nocobase:preview-app:theme:color-scheme',
+  );
+});
 
 test('keeps the funnel on active stages and advances a card with the keyboard', async ({
   page,
@@ -270,6 +313,25 @@ test('records Won and Lost as outcomes and keeps the outcome filter in the URL',
   const lostRow = page.getByRole('row').filter({ hasText: lostTitle });
   await expect(lostRow).toBeVisible();
   await expect(lostRow.getByText('Lost', { exact: true })).toBeVisible();
+
+  // Open is the default outcome and lives without a `status` parameter; All deals lists
+  // both outcomes together.
+  const outcomeSearch = page.getByRole('searchbox', {
+    name: 'Search deals or companies',
+  });
+  await outcomeSearch.fill('');
+  await page.getByRole('button', { name: /^Open \d+$/ }).click();
+  await expect(page).toHaveURL((url) => !url.searchParams.get('status'));
+  await page.getByRole('button', { name: /^All deals \d+$/ }).click();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get('status') === 'all',
+  );
+  await expect(
+    page.getByRole('row').filter({ hasText: wonTitle }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row').filter({ hasText: lostTitle }),
+  ).toBeVisible();
 });
 
 test('keeps the filters and the view in the URL across reload and the drawer', async ({
@@ -285,15 +347,21 @@ test('keeps the filters and the view in the URL across reload and the drawer', a
   await page.goto(appPath('/crm/opportunities'));
   await page.locator('#crm-opportunities-stage-filter').click();
   await page.getByRole('option', { name: 'Proposal' }).click();
+  await page.locator('#crm-opportunities-owner-filter').click();
+  await page.getByRole('option', { name: 'My deals' }).click();
   const search = page.getByRole('searchbox', {
     name: 'Search deals or companies',
   });
   await search.fill(title);
   await expect(page).toHaveURL((url) => url.searchParams.get('q') === title);
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get('owner') === 'mine',
+  );
   await page.getByRole('tab', { name: 'List' }).click();
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get('stage') === 'proposal' &&
+      url.searchParams.get('owner') === 'mine' &&
       url.searchParams.get('q') === title &&
       url.searchParams.get('view') === 'list',
   );
@@ -301,6 +369,9 @@ test('keeps the filters and the view in the URL across reload and the drawer', a
   await page.reload();
   await expect(page.locator('#crm-opportunities-stage-filter')).toContainText(
     'Proposal',
+  );
+  await expect(page.locator('#crm-opportunities-owner-filter')).toContainText(
+    'My deals',
   );
   await expect(
     page.getByRole('searchbox', { name: 'Search deals or companies' }),
@@ -317,12 +388,103 @@ test('keeps the filters and the view in the URL across reload and the drawer', a
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get('stage') === 'proposal' &&
+      url.searchParams.get('owner') === 'mine' &&
       url.searchParams.get('q') === title &&
       url.searchParams.get('view') === 'list',
   );
   await expect(page.locator('#crm-opportunities-stage-filter')).toContainText(
     'Proposal',
   );
+  await expect(page.locator('#crm-opportunities-owner-filter')).toContainText(
+    'My deals',
+  );
+});
+
+test('requires a company or contact and creates opportunities with either or both', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  const company = await createCompany(page);
+  const individual = await createContact(page);
+  const companyContact = await createContact(page, company.id);
+  await page.goto(appPath('/crm/opportunities'));
+
+  const contactOnlyTitle = `Contact-only deal ${randomUUID().slice(0, 8)}`;
+  await page.getByRole('button', { name: 'New opportunity' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill(contactOnlyTitle);
+  const companyField = dialog.getByRole('combobox', { name: 'Company' });
+  const contactField = dialog.getByRole('combobox', { name: 'Contact' });
+
+  // Neither relationship is allowed, but a person-only client is valid.
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(companyField).toHaveAttribute('aria-invalid', 'true');
+  await expect(contactField).toHaveAttribute('aria-invalid', 'true');
+  await contactField.click();
+  await page
+    .getByRole('option', { name: individual.name, exact: true })
+    .click();
+  await expect(companyField).not.toHaveAttribute('aria-required', 'true');
+
+  const contactOnlyResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/crmOpportunities/create') &&
+      response.request().method() === 'POST',
+  );
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  const contactOnlyRequest = await contactOnlyResponse;
+  expect(contactOnlyRequest.status()).toBe(200);
+  expect(contactOnlyRequest.request().postDataJSON()).toMatchObject({
+    title: contactOnlyTitle,
+    contactId: individual.id,
+  });
+  expect(contactOnlyRequest.request().postDataJSON()).not.toHaveProperty(
+    'companyId',
+  );
+  await expect(dialog).toHaveCount(0);
+
+  const search = page.getByRole('searchbox', {
+    name: 'Search deals or companies',
+  });
+  await search.fill(contactOnlyTitle);
+  const contactOnlyCard = page
+    .locator('[data-opportunity-id]')
+    .filter({ hasText: contactOnlyTitle });
+  await expect(contactOnlyCard).toBeVisible();
+  await page.reload();
+  await expect(contactOnlyCard).toBeVisible();
+
+  const bothTitle = `Company and contact deal ${randomUUID().slice(0, 8)}`;
+  await search.fill('');
+  await page.getByRole('button', { name: 'New opportunity' }).click();
+  const bothDialog = page.getByRole('dialog');
+  await bothDialog.getByLabel('Title').fill(bothTitle);
+  await bothDialog.getByRole('combobox', { name: 'Company' }).click();
+  await page.getByRole('option', { name: company.name, exact: true }).click();
+  await bothDialog.getByRole('combobox', { name: 'Contact' }).click();
+  await page
+    .getByRole('option', { name: companyContact.name, exact: true })
+    .click();
+
+  const bothResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/crmOpportunities/create') &&
+      response.request().method() === 'POST',
+  );
+  await bothDialog.getByRole('button', { name: 'Create' }).click();
+  const bothRequest = await bothResponse;
+  expect(bothRequest.status()).toBe(200);
+  expect(bothRequest.request().postDataJSON()).toMatchObject({
+    title: bothTitle,
+    companyId: company.id,
+    contactId: companyContact.id,
+  });
+  await expect(bothDialog).toHaveCount(0);
+  await search.fill(bothTitle);
+  await expect(
+    page.locator('[data-opportunity-id]').filter({ hasText: bothTitle }),
+  ).toBeVisible();
 });
 
 test('creates and deletes an opportunity from the page', async ({ page }) => {
@@ -384,18 +546,20 @@ test('phone layout keeps the page inside the viewport and the board its own scro
   }));
   expect(boardScroll.scrollWidth).toBeGreaterThan(boardScroll.clientWidth);
 
-  // Touch has the same alternative to dragging: the card's advance button.
-  await expect(
-    inColumn(page, 'New', id).getByRole('button', {
-      name: 'Advance to Qualified',
-    }),
-  ).toBeVisible();
+  // Touch has the same alternative to dragging: tapping the card's advance button.
+  const advance = inColumn(page, 'New', id).getByRole('button', {
+    name: 'Advance to Qualified',
+  });
+  await expect(advance).toBeVisible();
+  await advance.tap();
+  await expect(inColumn(page, 'Qualified', id)).toBeVisible();
 
   // Dark and light both render the board.
   for (const scheme of ['dark', 'light'] as const) {
-    await page.evaluate((value) => {
-      localStorage.setItem('nocobase:main:theme:color-scheme', value);
-    }, scheme);
+    await page.evaluate(({ key, value }) => localStorage.setItem(key, value), {
+      key: configuredThemeModeStorageKey(),
+      value: scheme,
+    });
     await page.reload();
     await expect(board).toBeVisible();
     await expect(page.locator('html')).toHaveClass(new RegExp(scheme));
