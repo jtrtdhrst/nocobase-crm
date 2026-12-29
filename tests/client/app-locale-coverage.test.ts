@@ -5,6 +5,7 @@ import { resolveLocalesContribution } from '@nocobase/i18n';
 import { describe, expect, it } from 'vitest';
 
 import enUS from '../../client/locales/en-US.ts';
+import plPL from '../../client/locales/pl-PL.ts';
 import zhCN from '../../client/locales/zh-CN.ts';
 import clientPlugins from '../../client/plugins.ts';
 
@@ -150,6 +151,40 @@ async function referencedKeys(): Promise<References[]> {
 }
 
 const references = await referencedKeys();
+const previewCopyFiles = new Set([
+  'components/date-picker.tsx',
+  'components/discard-guard.tsx',
+  'components/feedback-form.tsx',
+  'components/loading.tsx',
+  'components/pending-button.tsx',
+  'components/record-link.tsx',
+  'components/route-drawer.tsx',
+  'components/route-overlay.tsx',
+  'components/status-badge.tsx',
+  'pages/crm/opportunity-preview.tsx',
+]);
+const englishKeys = translationKeys(enUS as Record<string, unknown>);
+const previewCopyKeys = new Set(
+  references
+    .filter(({ file }) => previewCopyFiles.has(file))
+    .flatMap(({ keys, prefixes }) => [
+      ...keys,
+      ...englishKeys.filter((key) =>
+        prefixes.some((prefix) => key.startsWith(prefix)),
+      ),
+    ]),
+);
+
+function translationValue(
+  resource: Record<string, unknown>,
+  key: string,
+): unknown {
+  if (Object.hasOwn(resource, key)) return resource[key];
+  return key.split('.').reduce<unknown>((current, part) => {
+    if (!current || typeof current !== 'object') return undefined;
+    return (current as Record<string, unknown>)[part];
+  }, resource);
+}
 
 describe('application translations', () => {
   const missing = (written: ReadonlySet<string>): string[] =>
@@ -200,6 +235,28 @@ describe('application translations', () => {
 
   it('translates every key the application uses into Chinese', () => {
     expect(missing(chinese)).toEqual([]);
+  });
+
+  it('does not leave opportunity-preview copy in English in Polish', () => {
+    const allowedSameWords = new Set(['crm.tasks.status']);
+    const untranslated = [...previewCopyKeys]
+      .filter((key) => {
+        const englishValue = translationValue(
+          enUS as Record<string, unknown>,
+          key,
+        );
+        const polishValue = translationValue(
+          plPL as Record<string, unknown>,
+          key,
+        );
+        return (
+          typeof englishValue === 'string' &&
+          (typeof polishValue !== 'string' || polishValue === englishValue) &&
+          !allowedSameWords.has(key)
+        );
+      })
+      .sort();
+    expect(untranslated).toEqual([]);
   });
 
   it('translates the key families the application completes at runtime', () => {

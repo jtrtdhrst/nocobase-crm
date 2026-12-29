@@ -334,6 +334,7 @@ const projectOpportunitySourceData = defineDatabasePermission((p) =>
 const taskFields = [
   'id',
   'subject',
+  'activityType',
   'description',
   'dueAt',
   'status',
@@ -358,6 +359,7 @@ const taskData = defineDatabasePermission((p) =>
       // its strict request schema controls what the caller may supply.
       'id',
       'subject',
+      'activityType',
       'description',
       'dueAt',
       'status',
@@ -372,7 +374,7 @@ const taskData = defineDatabasePermission((p) =>
       'timeEstimateMinutes',
       'assigneeId',
     ])
-    .update(['subject', 'description', 'dueAt', 'status'])
+    .update(['subject', 'activityType', 'description', 'dueAt', 'status'])
     .delete(),
 );
 

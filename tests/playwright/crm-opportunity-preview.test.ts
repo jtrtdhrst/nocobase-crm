@@ -168,8 +168,16 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   const opportunity = await createOpportunity(page, title, expectedCloseDate);
 
   await page.goto(appPath('/crm/opportunities'));
-  await expect(page.getByTestId('opportunities-kanban')).toBeVisible();
+  // The disposable dev app may need more than the default 15 seconds to
+  // transform this page's lazy CRM modules on its first browser navigation.
+  await expect(page.getByTestId('opportunities-kanban')).toBeVisible({
+    timeout: 60_000,
+  });
   await page.getByRole('tab', { name: 'List' }).click();
+  // Typing before the first list render can lose the debounced value on rerender.
+  await expect(
+    page.getByRole('link', { name: title, exact: true }),
+  ).toBeVisible();
   // A populated list pages, so narrow it to the deal this test created.
   const dealsSearch = page.getByRole('searchbox', {
     name: 'Search deals or companies',
@@ -312,6 +320,8 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await page
     .getByRole('textbox', { name: 'Activity', exact: true })
     .fill('Review the revised proposal');
+  await page.getByLabel('Activity type').click();
+  await page.getByRole('option', { name: 'Call' }).click();
   await page
     .getByLabel('Description')
     .fill('Confirm the updated commercial terms with Morgan.');
@@ -325,14 +335,64 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   // the same input can be recognised instead of creating a second activity.
   const activityCreate = page.waitForRequest(
     (request) =>
-      request.url().endsWith('/crmTasks/create') && request.method() === 'POST',
+      request
+        .url()
+        .endsWith(
+          `/crmOpportunities/${encodeURIComponent(opportunity.id)}/activities`,
+        ) && request.method() === 'POST',
   );
   await page.getByRole('button', { name: 'Add activity' }).click();
-  expect((await activityCreate).headers()['idempotency-key']).toMatch(
-    /^\d{13}\.[0-9a-f-]{36}$/i,
-  );
+  const activityCreateRequest = await activityCreate;
+  const activityIdempotencyKey =
+    activityCreateRequest.headers()['idempotency-key'];
+  expect(activityIdempotencyKey).toMatch(/^\d{13}\.[0-9a-f-]{36}$/i);
+  if (!activityIdempotencyKey) {
+    throw new Error('The activity create request had no idempotency key.');
+  }
+  expect(activityCreateRequest.postDataJSON()).toMatchObject({
+    subject: 'Review the revised proposal',
+    activityType: 'call',
+    description: 'Confirm the updated commercial terms with Morgan.',
+  });
+  const activityCreateResponse = await activityCreateRequest.response();
+  expect(activityCreateResponse?.status()).toBe(200);
+  if (!activityCreateResponse) {
+    throw new Error('The activity create request had no response.');
+  }
+  const activityId = responseId(await activityCreateResponse.json());
+  const activityRetry = await page
+    .context()
+    .request.post(activityCreateRequest.url(), {
+      headers: {
+        ...writeHeaders(),
+        'Idempotency-Key': activityIdempotencyKey,
+      },
+      data: activityCreateRequest.postDataJSON(),
+    });
+  expect(activityRetry.status()).toBe(200);
+  expect(responseId(await activityRetry.json())).toBe(activityId);
+  const persistedActivitiesResponse = await page
+    .context()
+    .request.post(apiPath('/crmTasks/findMany'), {
+      headers: {
+        'Content-Type': 'application/json',
+        origin: apiOrigin(),
+      },
+      data: { filter: { opportunityId: opportunity.id } },
+    });
+  expect(persistedActivitiesResponse.status()).toBe(200);
+  const persistedActivitiesBody =
+    (await persistedActivitiesResponse.json()) as {
+      data: { id: string; subject: string }[];
+    };
+  expect(
+    persistedActivitiesBody.data.filter(
+      (activity) => activity.subject === 'Review the revised proposal',
+    ),
+  ).toHaveLength(1);
   const focus = page.getByRole('region', { name: 'Focus' });
   await expect(focus.getByText('Review the revised proposal')).toBeVisible();
+  await expect(focus).toContainText('Call');
   await expect(focus.getByText(/^Scheduled for /)).toBeVisible();
   await expect(
     focus.getByText('Confirm the updated commercial terms with Morgan.'),
@@ -348,7 +408,7 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   const activityEdit = page.getByTestId('opportunity-activity-edit-form');
   await expect(activityEdit).toBeVisible();
   await activityEdit.getByLabel('Activity type').click();
-  await page.getByRole('option', { name: 'Call' }).click();
+  await page.getByRole('option', { name: 'Meeting' }).click();
   await activityEdit.getByLabel('Status').click();
   await page.getByRole('option', { name: 'Done' }).click();
   const activityUpdate = page.waitForRequest(
@@ -364,7 +424,7 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await expect(
     pastActivities.getByText('Review the revised proposal'),
   ).toBeVisible();
-  await expect(pastActivities).toContainText('Call');
+  await expect(pastActivities).toContainText('Meeting');
   await expect(pastActivities).toContainText('Done');
   await expect(page.getByTestId('opportunity-activity-edit-form')).toHaveCount(
     0,
@@ -561,6 +621,53 @@ async function newBrowserContext(browser: Browser) {
   return browser.newContext({ locale: 'en-US' });
 }
 
+test('does not repeat user-name requests when the activity read fails', async ({
+  page,
+}) => {
+  await signIn(page, adminCredentials);
+  const opportunity = await createOpportunity(
+    page,
+    `Activity read failure ${randomUUID().slice(0, 8)}`,
+  );
+  let userScopeRequests = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/users/scopes/candidates')) {
+      userScopeRequests += 1;
+    }
+  });
+  await page.route(apiPath('/crmTasks/findMany'), async (route) => {
+    const body = route.request().postDataJSON() as {
+      filter?: { opportunityId?: string };
+    };
+    if (body.filter?.opportunityId !== opportunity.id) {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 403,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: {
+          status: 'FORBIDDEN',
+          reason: 'ACCESS_DENIED',
+          domain: 'authorization',
+          message: 'Access denied.',
+        },
+      }),
+    });
+  });
+  await page.goto(
+    appPath(`/crm/opportunities/${encodeURIComponent(opportunity.id)}/drawer`),
+  );
+  await expect(
+    page.getByText('Your role cannot view activities for this opportunity.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.waitForLoadState('networkidle', { timeout: 5000 });
+  expect(userScopeRequests).toBe(1);
+});
+
 test('Escape closes the preview immediately and guards unsaved activity input', async ({
   page,
 }) => {
@@ -620,17 +727,26 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
   const taskDeal = await createOpportunity(page, taskTitle);
 
   // Drive the real lifecycle to Negotiation; the UI then performs the Win transition.
-  for (const [index, transition] of [
-    'qualify',
-    'propose',
-    'negotiate',
-  ].entries()) {
-    // Creating the record already writes version 1, so the i-th transition expects i + 1.
+  for (const transition of ['qualify', 'propose', 'negotiate']) {
+    const viewResponse = await page
+      .context()
+      .request.get(apiPath(`/crmOpportunities/${wonDeal.id}/view`));
+    expect(viewResponse.status()).toBe(200);
+    const viewBody = (await viewResponse.json()) as {
+      data?: { version?: unknown; record?: { version?: unknown } };
+    };
+    const currentVersion =
+      viewBody.data?.record?.version ?? viewBody.data?.version;
+    if (typeof currentVersion !== 'number') {
+      throw new Error(
+        'The opportunity lifecycle view did not return its current version.',
+      );
+    }
     const response = await page
       .context()
       .request.post(apiPath(`/crmOpportunities/${wonDeal.id}/fire`), {
         headers: writeHeaders(),
-        data: { transition, expectVersion: index + 1 },
+        data: { transition, expectVersion: currentVersion },
       });
     expect(response.status()).toBe(200);
   }
@@ -666,7 +782,13 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
     'scheduled',
   );
   await taskIndicator.click();
-  await expect(page.getByText('Send pricing follow-up')).toBeVisible();
+  const activityPopover = page.locator('[data-slot="popover-content"]');
+  await expect(
+    activityPopover.getByText('Next activity scheduled', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    activityPopover.getByText('Send pricing follow-up', { exact: true }),
+  ).toBeVisible();
   await page.keyboard.press('Escape');
 
   const wonCard = page.locator(`[data-opportunity-id="${wonDeal.id}"]`);

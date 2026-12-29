@@ -46,7 +46,6 @@ import { DatePicker } from '#components/date-picker';
 import { announceDataChange } from '#hooks/use-data-changes';
 import { useListData } from '#hooks/use-list-data';
 import {
-  createCrmRecord,
   createProjectFromOpportunity,
   CRM_TASK_ACTIVITY_TYPES,
   CRM_TASK_STATUSES,
@@ -127,6 +126,7 @@ const EMPTY_ACTIVITY: ActivityFormValues = {
   dueAtTime: '',
   status: 'open',
 };
+const EMPTY_ACTIVITIES: readonly CrmTask[] = [];
 const TASK_STATUS_TONES: Readonly<
   Record<string, 'neutral' | 'info' | 'warning' | 'success'>
 > = {
@@ -260,7 +260,9 @@ function useOpportunityActivities(opportunityId: string, allowed: boolean) {
     result.revision === revision;
 
   return {
-    activities: matchesCurrentRequest ? (result.activities ?? []) : [],
+    activities: matchesCurrentRequest
+      ? (result.activities ?? EMPTY_ACTIVITIES)
+      : EMPTY_ACTIVITIES,
     loading: Boolean(opportunityId && allowed && !matchesCurrentRequest),
     error: matchesCurrentRequest ? result.error : undefined,
     reload,
@@ -273,8 +275,11 @@ function usePeopleNames(
   currentUser: { readonly id: string; readonly name?: string | null } | null,
 ): Readonly<Record<string, string>> {
   const api = useApiClient();
-  const uniqueIds = useMemo(() => [...new Set(ids)].sort(), [ids]);
-  const idKey = uniqueIds.join('\u0000');
+  const idKey = [...new Set(ids)].sort().join('\u0000');
+  const uniqueIds = useMemo(
+    () => (idKey ? idKey.split('\u0000') : []),
+    [idKey],
+  );
   const [result, setResult] = useState<{
     readonly idKey: string;
     readonly names: Readonly<Record<string, string>>;
@@ -803,14 +808,10 @@ export default function CrmOpportunityPreview(): ReactElement {
               formatDate={formatDate}
               ownerNames={people}
               onReload={activityQuery.reload}
-              companyId={opportunity.companyId ?? null}
-              contactId={opportunity.contactId ?? null}
               createForm={
                 taskRead.can && taskCreate.can ? (
                   <ActivityForm
                     opportunityId={opportunity.id}
-                    companyId={opportunity.companyId ?? null}
-                    contactId={opportunity.contactId ?? null}
                     onSaved={activityQuery.reload}
                   />
                 ) : null
@@ -1344,8 +1345,6 @@ function OpportunityActivities({
   formatDate,
   ownerNames,
   onReload,
-  companyId,
-  contactId,
   createForm,
 }: {
   readonly opportunityId: string;
@@ -1356,8 +1355,6 @@ function OpportunityActivities({
   readonly formatDate: (value: string | null | undefined) => string | null;
   readonly ownerNames: Readonly<Record<string, string>>;
   readonly onReload: () => void;
-  readonly companyId: string | null;
-  readonly contactId: string | null;
   readonly createForm: ReactNode;
 }): ReactElement {
   const { t } = useTranslation();
@@ -1379,8 +1376,6 @@ function OpportunityActivities({
       {editingId === activity.id ? (
         <ActivityForm
           opportunityId={opportunityId}
-          companyId={companyId}
-          contactId={contactId}
           activity={activity}
           onCancel={() => setEditingId(null)}
           onSaved={() => {
@@ -1511,15 +1506,11 @@ function OpportunityActivities({
 
 function ActivityForm({
   opportunityId,
-  companyId,
-  contactId,
   activity,
   onSaved,
   onCancel,
 }: {
   readonly opportunityId: string;
-  readonly companyId: string | null;
-  readonly contactId: string | null;
   /** Present when an existing activity is edited instead of a new one created. */
   readonly activity?: CrmTask;
   readonly onSaved: () => void;
@@ -1580,22 +1571,23 @@ function ActivityForm({
               write,
             );
           } else {
-            await createCrmRecord(
-              api,
-              'crmTasks',
-              {
+            await api.request({
+              path: `/crmOpportunities/${encodeURIComponent(opportunityId)}/activities`,
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': key,
+              },
+              signal,
+              body: JSON.stringify({
                 subject: input.subject.trim(),
                 activityType: input.activityType,
                 ...(input.description.trim()
                   ? { description: input.description.trim() }
                   : {}),
                 ...(dueAt ? { dueAt } : {}),
-                opportunityId,
-                ...(companyId ? { companyId } : {}),
-                ...(contactId ? { contactId } : {}),
-              },
-              write,
-            );
+              }),
+            });
           }
           return { saved: true };
         },
