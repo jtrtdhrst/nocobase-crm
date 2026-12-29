@@ -27,6 +27,7 @@ import {
   RepositoryError,
   type DatabaseConnection,
   type DatabaseManager,
+  type FilterAst,
   type FilterBuilder,
   type RepositoryPolicy,
   type RepositoryRecord,
@@ -1124,6 +1125,30 @@ export default defineApiRoutes(async (app: Application) => {
       : typeof value === 'number'
         ? String(value)
         : fallback;
+
+  /**
+   * Matches any of the ids on one field. The filter grammar has no `$in`
+   * operator, so several ids become one union of equality conditions.
+   */
+  const anyIdFilter = (
+    collection: string,
+    field: string,
+    ids: readonly string[],
+  ): FilterAst => ({
+    kind: 'filter',
+    version: 1,
+    collection,
+    root: {
+      kind: 'group',
+      logic: 'or',
+      items: ids.map((id) => ({
+        kind: 'condition',
+        path: [field],
+        operator: '$eq',
+        value: id,
+      })),
+    },
+  });
 
   const syncLeadClientRelationship = async (
     tx: DatabaseConnection,
@@ -3237,35 +3262,63 @@ export default defineApiRoutes(async (app: Application) => {
         'view',
         ['crmProjects', 'crmOpportunities', 'crmCompanies', 'crmContacts'],
       );
-      const [projects, opportunities, companies, contacts] = await Promise.all([
-        connection
-          .repository('crmProjects')
-          .withPolicy(policies.crmProjects)
-          .findMany({
-            limit: 100,
-            sort: (sort) => sort.field('createdAt').desc(),
-          }),
-        connection
-          .repository('crmOpportunities')
-          .withPolicy(policies.crmOpportunities)
-          .findMany({
-            limit: 100,
-            select: (select) => select.fields('id', 'title'),
-          }),
-        connection
-          .repository('crmCompanies')
-          .withPolicy(policies.crmCompanies)
-          .findMany({
-            limit: 100,
-            select: (select) => select.fields('id', 'name'),
-          }),
-        connection
-          .repository('crmContacts')
-          .withPolicy(policies.crmContacts)
-          .findMany({
-            limit: 100,
-            select: (select) => select.fields('id', 'firstName', 'lastName'),
-          }),
+      const projects = await connection
+        .repository('crmProjects')
+        .withPolicy(policies.crmProjects)
+        .findMany({
+          limit: 100,
+          sort: (sort) => sort.field('createdAt').desc(),
+        });
+      // Load only the records the returned projects reference, so a large
+      // table cannot push a project's client out of a fixed first-100 page.
+      const referencedIds = (values: readonly unknown[]): string[] => [
+        ...new Set(
+          values
+            .map((value) => storedString(value))
+            .filter((id) => id.length > 0),
+        ),
+      ];
+      const opportunityIds = referencedIds(
+        projects.map((project) => project.sourceOpportunityId),
+      );
+      const companyIds = referencedIds(
+        projects.map((project) => project.companyId),
+      );
+      const contactIds = referencedIds(
+        projects.map((project) => project.contactId),
+      );
+      const [opportunities, companies, contacts] = await Promise.all([
+        opportunityIds.length
+          ? connection
+              .repository('crmOpportunities')
+              .withPolicy(policies.crmOpportunities)
+              .findMany({
+                filter: anyIdFilter('crmOpportunities', 'id', opportunityIds),
+                limit: opportunityIds.length,
+                select: (select) => select.fields('id', 'title'),
+              })
+          : Promise.resolve([]),
+        companyIds.length
+          ? connection
+              .repository('crmCompanies')
+              .withPolicy(policies.crmCompanies)
+              .findMany({
+                filter: anyIdFilter('crmCompanies', 'id', companyIds),
+                limit: companyIds.length,
+                select: (select) => select.fields('id', 'name'),
+              })
+          : Promise.resolve([]),
+        contactIds.length
+          ? connection
+              .repository('crmContacts')
+              .withPolicy(policies.crmContacts)
+              .findMany({
+                filter: anyIdFilter('crmContacts', 'id', contactIds),
+                limit: contactIds.length,
+                select: (select) =>
+                  select.fields('id', 'firstName', 'lastName'),
+              })
+          : Promise.resolve([]),
       ]);
       return c.json({ data: { projects, opportunities, companies, contacts } });
     },
