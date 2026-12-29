@@ -285,7 +285,11 @@ test('flags at-risk deadlines, controls fulfillment and clears the flags', async
   await expect(row(safeTitle)).toBeVisible();
   await expect(row(overdueTitle)).toBeHidden();
   await page.getByRole('tab', { name: 'At risk' }).click();
-  await expect(page.getByText('No deadline is at risk.')).toBeVisible();
+  // A filtered empty at-risk view says that nothing matches the filter, not
+  // that nothing is at risk.
+  await expect(
+    page.getByText('No deadline matches these filters.'),
+  ).toBeVisible();
   await expect(atRiskIndicator(page)).toHaveText('0');
   await page.getByRole('tab', { name: 'List' }).click();
   await search.fill(overdueTitle);

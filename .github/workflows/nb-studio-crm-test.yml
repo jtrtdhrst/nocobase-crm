@@ -84,6 +84,44 @@ jobs:
       - name: Opportunity activity E2E
         if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
         run: pnpm test:e2e:app tests/playwright/crm-opportunity-activity-indicator.test.ts
+      # Keep each spec on a fresh disposable SQLite app so permissions and
+      # records from one UI flow cannot affect another.
+      - name: CRM navigation shortcuts E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/navigation-shortcuts.test.ts
+      - name: CRM navigation badges E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/navigation-badges.test.ts
+      - name: CRM shared dialog footer E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/dialog-footer.test.ts
+      - name: CRM workspace and legal matters E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/crm-workspace.test.ts
+      - name: CRM leads E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/crm-leads.test.ts
+      - name: CRM lead to opportunity and project E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/crm-lead-opportunity-project.test.ts
+      - name: CRM opportunity preview E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/crm-opportunity-preview.test.ts
+      - name: CRM task activities E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/crm-task-activities.test.ts
+      - name: CRM legal deadlines E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/crm-legal-deadlines.test.ts
+      - name: CRM legal deadline risk E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/crm-legal-deadline-risk.test.ts
+      - name: CRM company NIP E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        env:
+          # A deterministic local registry stub; no external Ministry request.
+          CRM_VAT_REGISTRY_ENDPOINT: http://127.0.0.1:45899/registry
+        run: pnpm test:e2e:app tests/playwright/crm-company-nip.test.ts
       - name: Build deployment archive
         run: pnpm build --target linux-x64 --tar
       # Workflow/docs/tests-only commits validate but never deploy an old artifact.
