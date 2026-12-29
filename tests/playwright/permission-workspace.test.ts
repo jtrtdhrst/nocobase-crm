@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
+import path from 'node:path';
 
 const applicationUrl = process.env.APP_URL;
 test.skip(!applicationUrl, 'Set APP_URL to an isolated running application.');
@@ -17,6 +18,15 @@ const adminCredentials =
         username: process.env.APP_USERNAME ?? 'nocobase',
         password: process.env.APP_PASSWORD ?? 'admin123',
       };
+const evidenceDirectory = process.env.CRM_UI_EVIDENCE;
+
+async function capture(page: Page, name: string): Promise<void> {
+  if (!evidenceDirectory) return;
+  await page.screenshot({
+    path: path.join(evidenceDirectory, `${name}.png`),
+    fullPage: true,
+  });
+}
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(new URL('login', appRoot).toString());
@@ -90,6 +100,7 @@ test('the role editor lists the CRM operations this application declares', async
   await expect(
     tasks.getByText('Record time entries for tasks within the selected scope.'),
   ).toBeVisible();
+  await capture(page, 'permission-workspace-operations-1440');
 
   // A business object lists its own actions, translated through the application locales.
   const leads = page.getByRole('region', { name: 'Leads' });
@@ -249,6 +260,7 @@ test.describe('on a phone with touch', () => {
     await expect(
       page.getByRole('region', { name: 'Opportunities' }),
     ).toBeVisible();
+    await capture(page, 'permission-workspace-390-touch');
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth + 1,

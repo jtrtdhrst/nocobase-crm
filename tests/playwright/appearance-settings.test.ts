@@ -82,6 +82,12 @@ test('appearance switches colour mode and preset, and is restored before the app
   await expect(page.locator('html')).toHaveClass(/light/);
   await capture(page, 'appearance-390-light');
 
+  // System follows both operating-system modes without leaving this page.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveClass(/light/);
+
   // Reload keeps both choices.
   await page.reload();
   await expect(page.locator('html')).toHaveClass(/light/);
@@ -176,4 +182,80 @@ test('the Mail lead intake is readable on a phone', async ({ page }) => {
     ),
   ).toBe(true);
   await capture(page, 'leads-390-mail-intake');
+});
+
+test('settings and Mail lead intake use each shipped application locale', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  await page.goto(new URL('me/preferences', appRoot).toString());
+
+  const languageGroup = (name: RegExp) =>
+    page.getByRole('group', { name }).getByRole('radio');
+  await expect(languageGroup(/Language|Język|语言/)).toHaveCount(3);
+
+  // client/locales/index.ts registers these in English, Polish, Chinese order.
+  await languageGroup(/Language|Język|语言/)
+    .nth(1)
+    .click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Preferencje' }),
+  ).toBeVisible();
+  await page.goto(
+    new URL('settings/workflows/definitions', appRoot).toString(),
+  );
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Zarządzanie procesami' }),
+  ).toBeVisible();
+  await capture(page, 'settings-workflows-1440-pl');
+  await page.goto(new URL('crm/leads', appRoot).toString());
+  await expect(
+    page.getByRole('region', { name: 'Przychodzące e-maile jako leady' }),
+  ).toBeVisible();
+  await capture(page, 'leads-1440-mail-intake-pl');
+
+  await page.goto(new URL('me/preferences', appRoot).toString());
+  await languageGroup(/Language|Język|语言/)
+    .nth(2)
+    .click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: '偏好设置' }),
+  ).toBeVisible();
+  await page.goto(
+    new URL('settings/workflows/definitions', appRoot).toString(),
+  );
+  await expect(
+    page.getByRole('heading', { level: 1, name: '流程管理' }),
+  ).toBeVisible();
+  await capture(page, 'settings-workflows-1440-zh');
+  await page.goto(new URL('crm/leads', appRoot).toString());
+  await expect(
+    page.getByRole('region', { name: '新进邮件线索' }),
+  ).toBeVisible();
+  await capture(page, 'leads-1440-mail-intake-zh');
+});
+
+test.describe('Appearance with touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('mode and preset choices respond to touch on a phone', async ({
+    page,
+  }) => {
+    await signIn(page);
+    await page.goto(new URL('me/preferences', appRoot).toString());
+
+    const mode = page.getByRole('group', { name: 'Color mode' });
+    const preset = page.getByRole('group', { name: 'Theme' });
+    await mode.getByRole('radio', { name: 'Dark' }).tap();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await preset.getByRole('radio', { name: 'Spacious' }).tap();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'default');
+    await capture(page, 'appearance-390-dark-touch');
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+      ),
+    ).toBe(true);
+  });
 });

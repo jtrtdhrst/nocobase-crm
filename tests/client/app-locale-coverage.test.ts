@@ -5,6 +5,7 @@ import { resolveLocalesContribution } from '@nocobase/i18n';
 import { describe, expect, it } from 'vitest';
 
 import enUS from '../../client/locales/en-US.ts';
+import plPL from '../../client/locales/pl-PL.ts';
 import zhCN from '../../client/locales/zh-CN.ts';
 import clientPlugins from '../../client/plugins.ts';
 
@@ -36,6 +37,7 @@ function sourceFiles(directory: string): string[] {
 }
 
 const english = new Set(translationKeys(enUS as Record<string, unknown>));
+const polish = new Set(translationKeys(plPL as Record<string, unknown>));
 const chinese = new Set(translationKeys(zhCN as Record<string, unknown>));
 /** The literal first argument of `t()`: `t('projects.title')`, but not the prefix of `t('appearance.' + mode)`. */
 const calledKey = /\bt\(\s*'([^'$]+)'(?!\s*\+)/gu;
@@ -202,8 +204,13 @@ describe('application translations', () => {
     expect(missing(chinese)).toEqual([]);
   });
 
+  it('translates every key the application uses into Polish', () => {
+    expect(missing(polish)).toEqual([]);
+  });
+
   it('translates the key families the application completes at runtime', () => {
     expect(missingFamilies(english)).toEqual([]);
+    expect(missingFamilies(polish)).toEqual([]);
     expect(missingFamilies(chinese)).toEqual([]);
   });
 });
