@@ -455,6 +455,45 @@ test('requires a company or contact and creates opportunities with either or bot
   await page.reload();
   await expect(contactOnlyCard).toBeVisible();
 
+  const companyOnlyTitle = `Company-only deal ${randomUUID().slice(0, 8)}`;
+  await search.fill('');
+  await page.getByRole('button', { name: 'New opportunity' }).click();
+  const companyOnlyDialog = page.getByRole('dialog');
+  await companyOnlyDialog.getByLabel('Title').fill(companyOnlyTitle);
+  const companyOnlyCompanyField = companyOnlyDialog.getByRole('combobox', {
+    name: 'Company',
+  });
+  const companyOnlyContactField = companyOnlyDialog.getByRole('combobox', {
+    name: 'Contact',
+  });
+  await companyOnlyCompanyField.click();
+  await page.getByRole('option', { name: company.name, exact: true }).click();
+  await expect(companyOnlyContactField).not.toHaveAttribute(
+    'aria-required',
+    'true',
+  );
+
+  const companyOnlyResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/crmOpportunities/create') &&
+      response.request().method() === 'POST',
+  );
+  await companyOnlyDialog.getByRole('button', { name: 'Create' }).click();
+  const companyOnlyRequest = await companyOnlyResponse;
+  expect(companyOnlyRequest.status()).toBe(200);
+  expect(companyOnlyRequest.request().postDataJSON()).toMatchObject({
+    title: companyOnlyTitle,
+    companyId: company.id,
+  });
+  expect(companyOnlyRequest.request().postDataJSON()).not.toHaveProperty(
+    'contactId',
+  );
+  await expect(companyOnlyDialog).toHaveCount(0);
+  await search.fill(companyOnlyTitle);
+  await expect(
+    page.locator('[data-opportunity-id]').filter({ hasText: companyOnlyTitle }),
+  ).toBeVisible();
+
   const bothTitle = `Company and contact deal ${randomUUID().slice(0, 8)}`;
   await search.fill('');
   await page.getByRole('button', { name: 'New opportunity' }).click();
