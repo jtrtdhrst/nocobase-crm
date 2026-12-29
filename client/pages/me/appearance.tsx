@@ -5,7 +5,7 @@ import { useId, type ReactElement, type ReactNode } from 'react';
 
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
-import { Badge } from '#components/ui/badge';
+import { StatusBadge } from '#components/status-badge';
 import { buttonVariants } from '#components/ui/button';
 import { Card, CardContent } from '#components/ui/card';
 import {
@@ -122,9 +122,9 @@ function AppearancePreview({
               })}
             </p>
           </div>
-          <Badge>
+          <StatusBadge tone='info'>
             {t('appearance.previewBadge', { defaultValue: 'In progress' })}
-          </Badge>
+          </StatusBadge>
         </div>
         <div className='flex flex-wrap items-center gap-2'>
           <span className={buttonVariants({ size: 'sm' })}>
