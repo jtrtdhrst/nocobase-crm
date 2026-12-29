@@ -221,6 +221,21 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
+      - name: Warm the preview App before browser tests
+        env:
+          APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
+        # Preview Apps stop when idle and answer 503 while waking, so wake the
+        # App and wait for a healthy response before starting Playwright.
+        run: |
+          for attempt in $(seq 1 45); do
+            if curl -fsS -o /dev/null "$APP_URL/api/healthz"; then
+              echo "Preview App answered api/healthz on attempt $attempt"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Preview App did not answer api/healthz within 90 seconds" >&2
+          exit 1
       - name: Run preview smoke browser tests against this PR preview
         env:
           APP_URL: ${{ env.NB_STUDIO_ORIGIN }}/nocobase-crm-pr-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-ci
@@ -235,4 +250,7 @@ jobs:
         # (Vite fixtures, empty database) and cannot pass against a persistent
         # production-built preview. preview-smoke.test.ts proves this preview
         # App answers: UI sign-in, CRM routes render, API stores records.
-        run: pnpm exec playwright test tests/playwright/preview-smoke.test.ts
+        # A shared preview gateway can briefly return 502 while another
+        # deployment restarts; one retry absorbs a transient blip while a real
+        # defect still fails both attempts.
+        run: pnpm exec playwright test tests/playwright/preview-smoke.test.ts --retries=1

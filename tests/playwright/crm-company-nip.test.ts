@@ -142,7 +142,11 @@ test('a company NIP is validated, prefetched, changed and cleared', async ({
   await expect(createDialog.getByLabel('Working address')).toHaveValue(
     `Working ${oldestNip}`,
   );
-  await expect(createDialog.getByLabel('Address')).toHaveValue('');
+  await expect(createDialog.getByLabel('Address', { exact: true })).toHaveValue(
+    '',
+  );
+  // The registry answer also fills the name; a later manual edit wins again.
+  await createDialog.getByLabel('Name', { exact: true }).fill(companyName);
 
   await createDialog
     .getByRole('button', { name: 'Create', exact: true })
@@ -164,6 +168,7 @@ test('a company NIP is validated, prefetched, changed and cleared', async ({
   await expect(editDialog.getByLabel('REGON')).toHaveValue(
     `regon-${newestNip.slice(0, 9)}`,
   );
+  await editDialog.getByLabel('Name', { exact: true }).fill(companyName);
   await editDialog.getByRole('button', { name: 'Save' }).click();
   await expect
     .poll(async () => (await findCompanyByNip(page, newestNip))?.regon)
