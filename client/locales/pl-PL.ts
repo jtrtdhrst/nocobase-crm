@@ -39,22 +39,6 @@ const plPL = {
     crmCompanies: 'Firmy',
     crmLeads: 'Leady',
   },
-  'status.loading': 'Ładowanie…',
-  'status.saving': 'Zapisywanie…',
-  listFeedback: {
-    ...enUS.listFeedback,
-    loading: 'Ładowanie',
-    empty: 'Brak danych',
-    noResults: 'Brak wyników',
-    forbidden: 'Brak dostępu',
-    unauthenticated: 'Sesja wygasła',
-    failed: 'Nie udało się wczytać listy',
-    refreshFailed: 'Odświeżenie nie udało się; pokazujemy poprzednie dane',
-    retry: 'Spróbuj ponownie',
-    retrying: 'Ponawianie…',
-    clear: 'Wyczyść filtry',
-    signIn: 'Zaloguj się',
-  },
   dataTable: {
     ...enUS.dataTable,
     noResults: 'Brak wyników',
@@ -318,6 +302,7 @@ const plPL = {
       leadOutcomeConverted: 'Przekonwertowany',
       leadOutcomeRejected: 'Odrzucony',
       alreadyDecided: 'Decyzja już podjęta.',
+    },
     legalDeadlines: {
       title: 'Terminy prawne',
       description:
