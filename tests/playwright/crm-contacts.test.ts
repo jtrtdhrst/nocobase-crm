@@ -214,8 +214,12 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
   await page.getByRole('button', { name: 'Clear filters' }).click();
 
   // Edit: changing the company never rewrites the person's email.
+  await search.fill(personA.email);
+  await expect(rowA).toBeVisible();
   await rowA.getByRole('button', { name: 'Actions for Anna Kowalska' }).click();
-  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const editAction = page.getByRole('menuitem', { name: 'Edit' });
+  await expect(editAction).toBeVisible();
+  await editAction.press('Enter');
   const editDialog = page.getByRole('dialog', { name: 'Edit contact' });
   await expect(editDialog.getByLabel('Email')).toHaveValue(personA.email);
   await editDialog.getByRole('combobox', { name: 'Company' }).click();
@@ -247,6 +251,7 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
   await expect(preview).toBeHidden();
 
   // Pagination stays in the URL.
+  await page.getByRole('button', { name: 'Clear filters' }).click();
   await page.getByRole('button', { name: 'Go to next page' }).click();
   await expect(page).toHaveURL(/[?&]page=2(?:&|$)/u);
   await page.getByRole('button', { name: 'Go to first page' }).click();
@@ -256,6 +261,9 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
   await setTheme(page, 'dark');
   await page.reload();
   await expect(page.locator('html')).toHaveClass(/dark/u);
+  await expect(
+    page.getByRole('heading', { name: 'Contacts', level: 1 }),
+  ).toBeVisible();
   const cards = page.locator('[data-slot="data-table-card"]');
   await expect(cards.first()).toBeVisible();
   const cardAction = page.getByRole('button', {
