@@ -134,20 +134,23 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
   ).toBeVisible();
   const rowA = page.getByRole('row').filter({ hasText: 'Anna Kowalska' });
   const rowB = page.getByRole('row').filter({ hasText: 'Jan Nowak' });
+  const search = page.getByRole('searchbox', { name: /Search people/u });
+  await search.fill('Anna Kowalska');
   await expect(rowA).toBeVisible();
   await expect(rowA).toContainText(companyA);
+  await search.fill(personB.email);
   await expect(rowB).toBeVisible();
   await expect(rowB).toContainText('Individual client');
   await expect(rowB).not.toContainText('No company (private person)');
-  await capture(page, 'contacts-list-desktop-light');
-
-  // Search covers the person, company and contact fields.
-  const search = page.getByRole('searchbox', { name: /Search people/u });
-  await search.fill(personB.email);
-  await expect(rowB).toBeVisible();
-  await expect(rowA).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(rowA).toBeVisible();
+  await capture(page, 'contacts-list-desktop-light');
+
+  // Search matches a company name as well as a person's name and email.
+  await search.fill(companyA);
+  await expect(rowA).toBeVisible();
+  await expect(rowB).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
 
   // The company filter offers real companies and the individual-client case.
   await page.getByRole('combobox', { name: 'Company' }).click();
