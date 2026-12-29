@@ -12,7 +12,7 @@ on:
     types: [opened, synchronize, reopened]
 
 concurrency:
-  group: crm-ci-${{ github.ref }}
+  group: crm-ci-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
