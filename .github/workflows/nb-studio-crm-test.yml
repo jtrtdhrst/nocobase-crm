@@ -1,12 +1,12 @@
 # Adapted from the Studio-managed workflow on build/pristine-template (nb-studio-crm-test.yml):
-# pushes to agent/** run lint, format, typecheck, unit/integration tests and an archive build before PR.
-# Pull requests run the full gate; pushes to main additionally deploy the exact commit to Studio Test
-# (crm/test). Regenerate from Studio (Releases > NocoBase CRM > Staging > Deployment / CI setup) when used.
+# Pull requests to main run lint, format, typecheck, tests, and an archive build.
+# Pushes to main additionally deploy the exact commit to Studio Test (crm/test).
+# Regenerate from Studio (Releases > NocoBase CRM > Staging > Deployment / CI setup) when used.
 name: NocoBase Studio CRM Test
 
 on:
   push:
-    branches: ['main', 'agent/**']
+    branches: ['main']
   pull_request:
     branches: ['main']
     types: [opened, synchronize, reopened]
