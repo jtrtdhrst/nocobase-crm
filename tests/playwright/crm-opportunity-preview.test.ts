@@ -53,7 +53,9 @@ async function signIn(
     .getByRole('textbox', { name: 'Password' })
     .fill(credentials.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('link', { name: 'Opportunities', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Opportunities', exact: true }),
+  ).toBeVisible();
 }
 
 function responseId(body: unknown): string {
