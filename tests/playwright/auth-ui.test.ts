@@ -76,13 +76,11 @@ for (const [locale, copy] of Object.entries({
           exact: true,
         });
         await expect(identifier).toBeFocused();
-        await identifier.fill(`missing.${Date.now()}`);
         await identifier.press('Tab');
         const password = page.getByLabel(copy['auth.password'], {
           exact: true,
         });
         await expect(password).toBeFocused();
-        await password.fill('wrong-password');
         await password.press('Tab');
         const toggle = page.getByRole('button', {
           name: copy['auth.showPassword'],
@@ -93,14 +91,20 @@ for (const [locale, copy] of Object.entries({
         ).toBe(true);
         await toggle.press('Enter');
         await expect(password).toHaveAttribute('type', 'text');
-        await page
-          .getByRole('button', { name: copy['auth.signIn'], exact: true })
-          .click();
-        await expect(page.getByRole('alert')).toContainText(
-          copy['auth.invalidCredentials'],
-        );
-        await expect(identifier).not.toHaveValue('');
-        await expect(password).toHaveValue('wrong-password');
+        // The server allows 3 sign-in attempts per 10 seconds, so only the
+        // first layout submits bad credentials and checks the localized error.
+        if (width === 1440 && mode === 'light') {
+          await identifier.fill(`missing.${Date.now()}@example.test`);
+          await password.fill('wrong-password');
+          await page
+            .getByRole('button', { name: copy['auth.signIn'], exact: true })
+            .click();
+          await expect(page.getByRole('alert')).toContainText(
+            copy['auth.invalidCredentials'],
+          );
+          await expect(identifier).not.toHaveValue('');
+          await expect(password).toHaveValue('wrong-password');
+        }
         await expect(page.locator('html')).toHaveClass(new RegExp(mode));
         expect(
           await page.evaluate(
@@ -122,7 +126,7 @@ for (const [locale, copy] of Object.entries({
             ),
           ).toBe('rgb(16, 28, 59)');
         }
-        await capture(page, `login-error-${locale}-${width}-${mode}`);
+        await capture(page, `login-${locale}-${width}-${mode}`);
       }
     }
   });
@@ -139,6 +143,8 @@ test('Auth: registration persists, device sign-in returns after login and approv
     localStorage.setItem(`nocobase.guest-locale:${mount}`, 'en-US');
   }, mount);
   await page.goto(new URL('register', root).toString());
+  await expect(page.getByLabel('Name', { exact: true })).toBeVisible();
+  await capture(page, 'register');
   await page.getByLabel('Name', { exact: true }).fill('Authentication test');
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page
@@ -158,6 +164,7 @@ test('Auth: registration persists, device sign-in returns after login and approv
     'aria-describedby',
     /confirmation-error/u,
   );
+  await capture(page, 'register-password-mismatch');
   await confirmation.fill(password);
   await page
     .getByRole('button', { name: 'Create account', exact: true })
@@ -187,8 +194,12 @@ test('Auth: registration persists, device sign-in returns after login and approv
     },
   );
   expect(requested.ok()).toBe(true);
-  const code = (await requested.json()) as { user_code: string };
+  const code = (await requested.json()) as {
+    device_code: string;
+    user_code: string;
+  };
   expect(typeof code.user_code).toBe('string');
+  expect(typeof code.device_code).toBe('string');
   await context.clearCookies();
   await page.goto(
     new URL(
@@ -202,11 +213,28 @@ test('Auth: registration persists, device sign-in returns after login and approv
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(/\/device\?user_code=/u);
+  await expect(
+    page.getByRole('button', { name: 'Approve', exact: true }),
+  ).toBeVisible();
+  await capture(page, 'device-confirm');
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Device approved.');
-  await page.reload();
-  await expect(page.getByRole('status')).toContainText('Device approved.');
   await capture(page, 'device-approved');
+  // Redeem the approved code as the CLI does: approval stays in the database,
+  // and this avoids extra GET /device checks that the server limits to 5 per 10 minutes.
+  const redeem = (deviceCode: string) =>
+    page.request.post(new URL('api/auth/device/token', root).toString(), {
+      data: {
+        client_id: 'nocobase-cli',
+        device_code: deviceCode,
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      },
+      headers: { origin: new URL(root).origin },
+    });
+  const approvedToken = await redeem(code.device_code);
+  expect(approvedToken.ok()).toBe(true);
+  const token = (await approvedToken.json()) as { access_token?: unknown };
+  expect(typeof token.access_token).toBe('string');
   const secondRequest = await page.request.post(
     new URL('api/auth/device/code', root).toString(),
     {
@@ -215,7 +243,10 @@ test('Auth: registration persists, device sign-in returns after login and approv
     },
   );
   expect(secondRequest.ok()).toBe(true);
-  const secondCode = (await secondRequest.json()) as { user_code: string };
+  const secondCode = (await secondRequest.json()) as {
+    device_code: string;
+    user_code: string;
+  };
   await page.goto(
     new URL(
       `device?user_code=${encodeURIComponent(secondCode.user_code)}`,
@@ -224,8 +255,11 @@ test('Auth: registration persists, device sign-in returns after login and approv
   );
   await page.getByRole('button', { name: 'Deny', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Request denied.');
-  await page.reload();
-  await expect(page.getByRole('status')).toContainText('Request denied.');
+  const deniedToken = await redeem(secondCode.device_code);
+  expect(deniedToken.ok()).toBe(false);
+  expect(await deniedToken.json()).toMatchObject({
+    error: 'access_denied',
+  });
   await page.goto(new URL('device?user_code=INVALIDCODE', root).toString());
   await expect(page.getByRole('alert')).toContainText(
     'This code is not valid.',
