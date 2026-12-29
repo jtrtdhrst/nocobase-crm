@@ -76,6 +76,17 @@ async function openMatters(page: Page): Promise<void> {
   ).toBeVisible({ timeout: 60_000 });
 }
 
+// The search applies 300ms after typing stops; the Clear filters button is
+// shown only once the applied query is in effect. Wait for that state instead
+// of racing the debounce, and let the list's data requests finish first.
+async function searchMatters(page: Page, value: string): Promise<void> {
+  await page.getByLabel('Search matters').fill(value);
+  await expect(
+    page.getByRole('button', { name: 'Clear filters' }),
+  ).toBeVisible();
+  await page.waitForLoadState('networkidle');
+}
+
 test('a duplicate matter number shows a readable error and saves nothing', async ({
   page,
 }) => {
@@ -156,7 +167,7 @@ test('linking a matter to a lead or an opportunity keeps the client it has and f
   await createDialog
     .getByRole('button', { name: 'Create', exact: true })
     .click();
-  await page.getByLabel('Search matters').fill(number);
+  await searchMatters(page, number);
   await expect(
     page.getByRole('row').filter({ hasText: `Inherited ${suffix}` }),
   ).toContainText(`Alpha ${suffix}`);
@@ -199,7 +210,7 @@ test('linking a matter to a lead or an opportunity keeps the client it has and f
     matterNumber: emptyNumber,
   });
   await page.reload();
-  await page.getByLabel('Search matters').fill(emptyNumber);
+  await searchMatters(page, emptyNumber);
   await page
     .getByRole('row')
     .filter({ hasText: `Empty client ${suffix}` })
@@ -245,10 +256,8 @@ test('editing a closed matter keeps its closed date, and only a status change se
   expect(closedTime(closed)).toBe(new Date(closedAt).getTime());
 
   await openMatters(page);
-  // Let the first render and its data requests settle: a click that lands
-  // while the table is still re-rendering is lost with its DOM node.
   await page.waitForLoadState('networkidle');
-  await page.getByLabel('Search matters').fill(token);
+  await searchMatters(page, token);
   const row = page.getByRole('row').filter({ hasText: token });
   const openEdit = async (title: string): Promise<void> => {
     await row.getByRole('button', { name: `Actions for ${title}` }).click();
@@ -261,6 +270,9 @@ test('editing a closed matter keeps its closed date, and only a status change se
   await dialog.getByLabel('Title').fill(`Renamed ${token}`);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
+  await expect(row).toContainText(`Renamed ${token}`);
+  await expect(row).toContainText('Closed');
+  await page.waitForLoadState('networkidle');
   const [renamed] = await findMatters(page, { matterNumber: token });
   expect(renamed.title).toBe(`Renamed ${token}`);
   expect(closedTime(renamed)).toBe(new Date(closedAt).getTime());
@@ -271,6 +283,8 @@ test('editing a closed matter keeps its closed date, and only a status change se
   await page.getByRole('option', { name: 'Open' }).click();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
+  await expect(row).toContainText('Open');
+  await page.waitForLoadState('networkidle');
   const [reopened] = await findMatters(page, { matterNumber: token });
   expect(reopened.status).toBe('open');
   expect(reopened.closedAt ?? null).toBeNull();
@@ -281,6 +295,8 @@ test('editing a closed matter keeps its closed date, and only a status change se
   await page.getByRole('option', { name: 'Closed' }).click();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
+  await expect(row).toContainText('Closed');
+  await page.waitForLoadState('networkidle');
   const [reclosed] = await findMatters(page, { matterNumber: token });
   expect(reclosed.status).toBe('closed');
   expect(reclosed.closedAt).toEqual(expect.any(String));
@@ -347,14 +363,29 @@ test('the list shows loading, a failed read with retry, and recovers', async ({
     matterNumber: token,
   });
 
+  let releaseLoad!: () => void;
+  const loadGate = new Promise<void>((resolve) => {
+    releaseLoad = resolve;
+  });
+  let loadHandled!: () => void;
+  const loadFinished = new Promise<void>((resolve) => {
+    loadHandled = resolve;
+  });
   await page.route('**/crmMatters/findMany', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    await route.continue();
+    await loadGate;
+    try {
+      await route.continue();
+    } finally {
+      loadHandled();
+    }
   });
   await page.goto(new URL('crm/matters', appRoot).toString());
   await expect(page.getByText('Loading').first()).toBeVisible();
+  releaseLoad();
+  await loadFinished;
   await page.unroute('**/crmMatters/findMany');
-  await page.getByLabel('Search matters').fill(token);
+  await expect(page.getByRole('row').filter({ hasText: token })).toBeVisible();
+  await searchMatters(page, token);
   await expect(page.getByRole('row').filter({ hasText: token })).toBeVisible();
 
   await page.route('**/crmMatters/findMany', (route) =>
@@ -368,8 +399,9 @@ test('the list shows loading, a failed read with retry, and recovers', async ({
   await expect(page.getByText('Unable to load list')).toBeVisible();
   await capture(page, 'matters-load-failed');
   await page.unroute('**/crmMatters/findMany');
-  await page.getByLabel('Search matters').fill(token);
   await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('row').filter({ hasText: token })).toBeVisible();
+  await searchMatters(page, token);
   await expect(page.getByRole('row').filter({ hasText: token })).toBeVisible();
 });
 
@@ -387,7 +419,8 @@ test('a phone gets cards and every row action works by touch', async ({
   await expect(
     page.locator('[data-slot="data-table-card"]').first(),
   ).toBeVisible();
-  await page.getByLabel('Search matters').fill(token);
+  await page.waitForLoadState('networkidle');
+  await searchMatters(page, token);
   const card = page
     .locator('[data-slot="data-table-card"]')
     .filter({ hasText: token });

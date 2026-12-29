@@ -323,7 +323,7 @@ export default function CrmMattersPage(): ReactElement {
     setCreateNumberError(null);
     setOpen(true);
   };
-  const startEdit = (matter: CrmMatter): void => {
+  const startEdit = useCallback((matter: CrmMatter): void => {
     setEditForm({
       matterNumber: matter.matterNumber ?? '',
       title: matter.title ?? '',
@@ -337,7 +337,7 @@ export default function CrmMattersPage(): ReactElement {
     setEditError(null);
     setEditNumberError(null);
     setEditing(matter);
-  };
+  }, []);
 
   const submit = async (): Promise<void> => {
     setCreateError(null);
@@ -441,116 +441,119 @@ export default function CrmMattersPage(): ReactElement {
     }
   };
 
-  const columns: ColumnDef<CrmMatter>[] = [
-    {
-      accessorKey: 'matterNumber',
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title={t('crm.matters.number')}
-        />
-      ),
-      cell: ({ row }) => (
-        <span className='font-medium tabular-nums'>
-          {row.original.matterNumber}
-        </span>
-      ),
-    },
-    {
-      accessorKey: 'title',
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title={t('crm.matters.matterTitle')}
-        />
-      ),
-    },
-    {
-      accessorKey: 'status',
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title={t('crm.matters.status')}
-        />
-      ),
-      cell: ({ row }) => (
-        <StatusBadge tone={matterStatusTone(row.original.status)}>
-          {t(`crm.matters.statuses.${row.original.status}`)}
-        </StatusBadge>
-      ),
-    },
-    {
-      id: 'client',
-      accessorFn: (matter) => clientOf(matter).label,
-      header: t('crm.matters.client'),
-      enableSorting: false,
-      cell: ({ row }) => (
-        <ClientValue matter={row.original} clientOf={clientOf} />
-      ),
-    },
-    {
-      id: 'lead',
-      accessorFn: (matter) =>
-        matter.leadId ? (leadById.get(matter.leadId)?.title ?? '') : '',
-      header: t('crm.matters.lead'),
-      enableSorting: false,
-      cell: ({ row }) =>
-        row.original.leadId
-          ? (leadById.get(row.original.leadId)?.title ?? '—')
-          : '—',
-    },
-    {
-      id: 'opportunity',
-      accessorFn: (matter) =>
-        matter.opportunityId
-          ? (opportunityById.get(matter.opportunityId)?.title ?? '')
-          : '',
-      header: t('crm.matters.opportunity'),
-      enableSorting: false,
-      cell: ({ row }) =>
-        row.original.opportunityId
-          ? (opportunityById.get(row.original.opportunityId)?.title ?? '—')
-          : '—',
-    },
-    {
-      id: 'owner',
-      accessorFn: (matter) => ownerName(matter.ownerId),
-      header: t('crm.matters.owner'),
-      enableSorting: false,
-      cell: ({ row }) => (
-        <span className='block max-w-40 truncate'>
-          {ownerName(row.original.ownerId)}
-        </span>
-      ),
-    },
-    {
-      id: 'actions',
-      header: () => <span className='sr-only'>{t('crm.actions')}</span>,
-      enableSorting: false,
-      cell: ({ row }) => {
-        const matter = row.original;
-        return (
-          <RowActions
-            label={t('crm.actionsFor', { subject: matter.title })}
-            actions={[
-              {
-                key: 'view',
-                label: t('crm.view'),
-                onClick: () => setViewing(matter),
-              },
-              canEdit
-                ? {
-                    key: 'edit',
-                    label: t('crm.edit'),
-                    onClick: () => startEdit(matter),
-                  }
-                : null,
-            ]}
+  const columns = useMemo<ColumnDef<CrmMatter>[]>(
+    () => [
+      {
+        accessorKey: 'matterNumber',
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t('crm.matters.number')}
           />
-        );
+        ),
+        cell: ({ row }) => (
+          <span className='font-medium tabular-nums'>
+            {row.original.matterNumber}
+          </span>
+        ),
       },
-    },
-  ];
+      {
+        accessorKey: 'title',
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t('crm.matters.matterTitle')}
+          />
+        ),
+      },
+      {
+        accessorKey: 'status',
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t('crm.matters.status')}
+          />
+        ),
+        cell: ({ row }) => (
+          <StatusBadge tone={matterStatusTone(row.original.status)}>
+            {t(`crm.matters.statuses.${row.original.status}`)}
+          </StatusBadge>
+        ),
+      },
+      {
+        id: 'client',
+        accessorFn: (matter) => clientOf(matter).label,
+        header: t('crm.matters.client'),
+        enableSorting: false,
+        cell: ({ row }) => (
+          <ClientValue matter={row.original} clientOf={clientOf} />
+        ),
+      },
+      {
+        id: 'lead',
+        accessorFn: (matter) =>
+          matter.leadId ? (leadById.get(matter.leadId)?.title ?? '') : '',
+        header: t('crm.matters.lead'),
+        enableSorting: false,
+        cell: ({ row }) =>
+          row.original.leadId
+            ? (leadById.get(row.original.leadId)?.title ?? '—')
+            : '—',
+      },
+      {
+        id: 'opportunity',
+        accessorFn: (matter) =>
+          matter.opportunityId
+            ? (opportunityById.get(matter.opportunityId)?.title ?? '')
+            : '',
+        header: t('crm.matters.opportunity'),
+        enableSorting: false,
+        cell: ({ row }) =>
+          row.original.opportunityId
+            ? (opportunityById.get(row.original.opportunityId)?.title ?? '—')
+            : '—',
+      },
+      {
+        id: 'owner',
+        accessorFn: (matter) => ownerName(matter.ownerId),
+        header: t('crm.matters.owner'),
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className='block max-w-40 truncate'>
+            {ownerName(row.original.ownerId)}
+          </span>
+        ),
+      },
+      {
+        id: 'actions',
+        header: () => <span className='sr-only'>{t('crm.actions')}</span>,
+        enableSorting: false,
+        cell: ({ row }) => {
+          const matter = row.original;
+          return (
+            <RowActions
+              label={t('crm.actionsFor', { subject: matter.title })}
+              actions={[
+                {
+                  key: 'view',
+                  label: t('crm.view'),
+                  onClick: () => setViewing(matter),
+                },
+                canEdit
+                  ? {
+                      key: 'edit',
+                      label: t('crm.edit'),
+                      onClick: () => startEdit(matter),
+                    }
+                  : null,
+              ]}
+            />
+          );
+        },
+      },
+    ],
+    [canEdit, clientOf, leadById, opportunityById, ownerName, startEdit, t],
+  );
 
   const matterForm = (
     values: MatterFormValues,
