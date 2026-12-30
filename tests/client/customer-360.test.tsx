@@ -221,7 +221,7 @@ const api = vi.fn((call: ApiCall) => {
   return new Response(null, { status: 404 });
 });
 
-async function renderProfile(): Promise<void> {
+async function renderProfile(locale = 'en-US'): Promise<void> {
   await renderWithApp(
     <AuthenticationProvider>
       <Routes>
@@ -233,7 +233,7 @@ async function renderProfile(): Promise<void> {
     </AuthenticationProvider>,
     {
       route: '/crm/customers/company/company-1',
-      locale: 'en-US',
+      locale,
       namespace,
       namespaces,
       fetch: answerApi(api),
@@ -318,6 +318,18 @@ describe('Customer 360 profile', () => {
       await screen.findByText(/Lead → Opportunity → Won → Project/),
     ).toBeVisible();
   });
+
+  it.each([
+    ['pl-PL', 'Firma i osoba kontaktowa', 'Dodaj notatkę'],
+    ['zh-CN', '公司与联系人', '添加备注'],
+  ])(
+    'renders Customer 360 actions and form entry points in %s',
+    async (locale, identity, addNote) => {
+      await renderProfile(locale);
+      expect(await screen.findByText(identity, { exact: true })).toBeVisible();
+      expect(screen.getByRole('button', { name: addNote })).toBeVisible();
+    },
+  );
 
   it('offers a won opportunity when creating a project', async () => {
     wonOpportunities = [

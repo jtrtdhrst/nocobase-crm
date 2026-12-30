@@ -1,8 +1,7 @@
 # CRM — product requirements and system documentation
 
-> Deliverable copy for the CRM Knowledge tab (`/crm/knowledge`). This run had no
-> authorized session or API key for the CRM app, so the entry still needs to be
-> added to the Knowledge tab from this file.
+> Product and system documentation source for the CRM Knowledge tab
+> (`/crm/knowledge`). Keep the Knowledge entries aligned with shipped behavior.
 
 ## Goal
 
@@ -88,6 +87,34 @@ client; with one, it is that organization's person. The contact owns its
 The company quick preview and Customer 360 list its people (name, title,
 email, phone) with a link to each profile, an empty state with **Add contact
 person**, and an error state when the contacts read is refused.
+
+### Customer 360 and company relationships
+
+The profile at `/crm/customers/:customerType/:customerId` uses the existing
+company and contact records. It groups identity and company people, the
+relationship timeline, opportunities, delivery projects, lead history, tasks
+and meetings, emails, attachments, notes and decisions, legal matters, and
+recent activity. Related records open in a drawer at
+`/crm/customers/:customerType/:customerId/record/:recordKind/:recordId`.
+
+- Relationship sections show their own loading, failure and empty states.
+  A contacts read failure remains an error; it never tells the user that the
+  company has no people. Delivery projects use their existing list read and
+  keep its failure separate from the profile sections.
+- Companies show linked people and each person's email. The organization has
+  no email field or email value in its identity card.
+- **Create lead** opens the lead form with the company selected. **Create
+  project** lists the caller-visible won opportunities, creates a project from
+  the selected one, or opens its existing project. With no won opportunity,
+  the action is disabled and explains Lead → Opportunity → Won → Project.
+- **Add contact person** saves a person linked to the company. **Add note**
+  records a note, decision, arrangement, meeting or email. **Upload
+  attachment** stores a file up to 20 MB. The related-record drawer shows the
+  saved record and supports its authorized delete or download action; changes
+  refresh the mounted profile.
+- The profile, company relationship actions, forms and record drawer have
+  complete en-US, zh-CN and pl-PL text. The profile fits 1440 px and 390 px,
+  supports light and dark themes, keyboard actions and touch.
 
 ### Legacy company email migration
 

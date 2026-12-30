@@ -38,7 +38,6 @@ const plPL = {
     ...enUS.navigation,
     crmCompanies: 'Firmy',
   },
-  'status.loading': 'Ładowanie…',
   crm: {
     ...enUS.crm,
     actions: 'Akcje',

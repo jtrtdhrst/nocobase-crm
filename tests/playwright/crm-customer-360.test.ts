@@ -226,6 +226,78 @@ test('Customer 360: people and their emails, every section, and the project sequ
   await expect(
     page.getByRole('button', { name: 'Create project' }),
   ).toBeEnabled();
+
+  // Both relationship actions keep the existing company and won-project
+  // context when they open their destination.
+  await page.getByRole('button', { name: 'Create lead' }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/crm/leads/new\\?companyId=${encodeURIComponent(companyId)}`),
+  );
+  await page.goto(profileUrl(companyId));
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Create project' }).click();
+  const projectDialog = page.getByRole('dialog', { name: 'Create project' });
+  await expect(projectDialog).toBeVisible();
+  await projectDialog
+    .getByRole('combobox', { name: 'Won opportunity' })
+    .click();
+  await page.getByRole('option', { name: opportunityTitle }).click();
+  await projectDialog.getByRole('button', { name: 'Open project' }).click();
+  await expect(page).toHaveURL(/\/crm\/projects\/[^/]+$/u);
+});
+
+test('Customer 360: contact errors stay errors, and project errors stay local', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  await signIn(page);
+  const { companyId } = await createCompanyWithPeople(page);
+  let profileFailed = false;
+  await page.route('**/api/crmCustomers/company/*/360', async (route) => {
+    if (!profileFailed) {
+      profileFailed = true;
+      await route.fulfill({ status: 503, body: 'temporarily unavailable' });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto(profileUrl(companyId));
+  const peopleSection = page.locator('section[aria-labelledby^="contacts-"]');
+  await expect(
+    peopleSection.getByText('Contact persons could not be loaded.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    peopleSection.getByText('No contact person is recorded yet.'),
+  ).toHaveCount(0);
+  await page.screenshot({
+    path: testInfo.outputPath('customer-360-contact-read-error.png'),
+    fullPage: true,
+  });
+  await peopleSection.getByRole('button', { name: 'Retry' }).click();
+  await expect(
+    page.getByRole('link', { name: /anna\.\d+@example\.test/u }),
+  ).toBeVisible();
+
+  await page.route('**/api/crmProjects/list', async (route) => {
+    await route.fulfill({ status: 503, body: 'temporarily unavailable' });
+  });
+  await page.reload();
+  const projectCard = page
+    .locator('[data-slot="card"]')
+    .filter({ hasText: 'Delivery projects' });
+  await expect(
+    projectCard.getByText('This section could not be loaded.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    projectCard.getByText('No delivery projects for this customer.'),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('link', { name: /anna\.\d+@example\.test/u }),
+  ).toBeVisible();
 });
 
 test('Customer 360: 1440 and 390, light and dark, keyboard, note and record drawer', async ({
@@ -277,6 +349,20 @@ test('Customer 360: 1440 and 390, light and dark, keyboard, note and record draw
   await expect(noteDialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'Add note' })).toBeFocused();
 
+  // Add a person through the relationship form; the new record is linked to
+  // this company and its email belongs to the person.
+  await page.getByRole('button', { name: 'Add contact person' }).click();
+  const contactDialog = page.getByRole('dialog', {
+    name: 'Add contact person',
+  });
+  await contactDialog.getByLabel('First name').fill('Ewa');
+  await contactDialog.getByLabel('Last name').fill('Testowa');
+  await contactDialog.getByLabel('Email').fill('ewa.testowa@example.test');
+  await contactDialog.getByRole('button', { name: 'Create' }).click();
+  await expect(
+    page.getByRole('link', { name: 'ewa.testowa@example.test' }),
+  ).toHaveAttribute('href', 'mailto:ewa.testowa@example.test');
+
   // A note saved through the form appears in the profile.
   const noteTitle = `PM40 note ${Date.now()}`;
   await page.getByRole('button', { name: 'Add note' }).click();
@@ -297,4 +383,25 @@ test('Customer 360: 1440 and 390, light and dark, keyboard, note and record draw
     .click();
   await expect(page).not.toHaveURL(/\/record\/note\//u);
   await expect(page.getByRole('link', { name: noteTitle })).toHaveCount(0);
+
+  // A small uploaded file appears in the attachments section after the
+  // attachment form closes itself on a successful upload.
+  await page.getByRole('button', { name: 'Upload attachment' }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'Upload attachment' }),
+  ).toBeVisible();
+  const fileChooserPromise = page.waitForEvent('filechooser');
+  await page
+    .getByRole('dialog', { name: 'Upload attachment' })
+    .locator('[data-slot="file-upload-field"] button')
+    .click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles({
+    name: 'customer-contract.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Customer 360 attachment E2E'),
+  });
+  await expect(
+    page.getByRole('link', { name: 'customer-contract.txt', exact: true }),
+  ).toBeVisible();
 });
