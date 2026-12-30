@@ -602,9 +602,11 @@ export async function getCompanyClientRelationships(
       }),
     ),
   ]);
-  return [
-    ...new Map(filters.flat().map((relationship) => [relationship.id, relationship])).values(),
-  ];
+  const byId = new Map<string, CrmClientRelationship>();
+  for (const relationship of filters.flat()) {
+    byId.set(relationship.id, relationship);
+  }
+  return [...byId.values()];
 }
 
 /** Registers the client or another party for a lead or opportunity; repeats return the existing row. */
