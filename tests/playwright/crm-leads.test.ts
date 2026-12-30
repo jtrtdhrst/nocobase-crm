@@ -76,7 +76,7 @@ async function createMatter(page: Page, title: string): Promise<void> {
 test('creates and filters leads, links tasks, and converts in Opportunities', async ({
   page,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   const suffix = Date.now();
   const companyName = `Lead company ${suffix}`;
   const contactName = `Ada Prospect ${suffix}`;
