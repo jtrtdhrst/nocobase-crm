@@ -448,7 +448,9 @@ test('shows the leads workspace in Polish and dark mode', async ({ page }) => {
   await expect(polishOption).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Leady' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Do obsłużenia' })).toBeVisible();
+  await expect(
+    page.getByRole('tab', { name: 'Wymagają decyzji' }),
+  ).toBeVisible();
   await expect(page.getByRole('searchbox', { name: /Szukaj/ })).toBeVisible();
   if (evidenceDirectory) {
     await page.screenshot({
