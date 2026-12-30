@@ -166,6 +166,7 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   // The filters live in the URL, so a reload keeps the same view.
   await expect(page).toHaveURL(/[?&]label=HOT\+LEAD/);
   await page.reload();
+  await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
   const labelFilter = page.getByRole('combobox', { name: 'All labels' });
   await expect(labelFilter).toHaveText(/HOT LEAD/);
   await expect(leadRow).toBeVisible();
@@ -415,24 +416,14 @@ test('shows the leads workspace in Polish and dark mode', async ({ page }) => {
 
   // Switch the language like a user: the account menu updates the interface,
   // browser storage and the server preference together, so it survives a reload.
-  const accountMenuButton = page.getByRole('button', {
-    name: 'Open account menu',
-  });
-  await accountMenuButton.focus();
-  await page.keyboard.press('ArrowDown');
-  const accountMenu = page.getByRole('menu');
-  await expect(accountMenu).toBeVisible();
-  // Follow the menu's roving focus to the language submenu trigger.
+  // Return from the appearance submenu, then use the menu's roving focus to
+  // reach the language submenu trigger.
+  await page.keyboard.press('Escape');
+  const themeMenuItem = page.getByRole('menuitem', { name: 'Theme' });
+  await expect(themeMenuItem).toBeFocused();
   const languageMenuItem = page.getByRole('menuitem', { name: 'Language' });
   await expect(languageMenuItem).toBeVisible();
-  const menuItemCount = await accountMenu.getByRole('menuitem').count();
-  for (let index = 0; index < menuItemCount; index += 1) {
-    if (
-      await languageMenuItem.evaluate((item) => item === document.activeElement)
-    )
-      break;
-    await page.keyboard.press('ArrowDown');
-  }
+  await page.keyboard.press('ArrowUp');
   await expect(languageMenuItem).toBeFocused();
   await page.keyboard.press('ArrowRight');
   const polishOption = page.getByRole('menuitemradio', { name: 'polski' });
