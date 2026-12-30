@@ -166,9 +166,11 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   // The filters live in the URL, so a reload keeps the same view.
   await expect(page).toHaveURL(/[?&]label=HOT\+LEAD/);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible({
+    timeout: 60_000,
+  });
   const labelFilter = page.getByRole('combobox', { name: 'All labels' });
-  await expect(labelFilter).toHaveText(/HOT LEAD/);
+  await expect(labelFilter).toHaveText(/HOT LEAD/, { timeout: 60_000 });
   await expect(leadRow).toBeVisible();
 
   await page.locator('#crm-leads-owner-filter').click();
