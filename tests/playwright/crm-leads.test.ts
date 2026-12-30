@@ -92,7 +92,8 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await createContact(page, companyId, firstName, lastName);
   // Created before the lead drawer loads its matter list, so "Link a matter"
   // always has an option, even on a database no other test has touched.
-  await createMatter(page, `Linkable matter ${suffix}`);
+  const linkableMatterTitle = `Linkable matter ${suffix}`;
+  await createMatter(page, linkableMatterTitle);
 
   await page.goto(new URL('crm/leads', appRoot).toString());
   await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
@@ -269,10 +270,21 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await linkMatterDialog
     .getByRole('combobox', { name: 'Existing matter' })
     .click();
-  await page.getByRole('option').first().click();
+  const linkableMatterOption = page.getByRole('option', {
+    name: new RegExp(linkableMatterTitle),
+  });
+  await expect(linkableMatterOption).toBeVisible();
+  await linkableMatterOption.click();
   await linkMatterDialog
     .getByRole('button', { name: 'Link a matter', exact: true })
     .click();
+  await expect(linkMatterDialog).toHaveCount(0);
+  await expect(
+    persistedLeadDrawer.getByText(linkableMatterTitle),
+  ).toBeVisible();
+  await expect(
+    persistedLeadDrawer.getByText(`Contract review ${suffix}`),
+  ).toBeVisible();
   await expect(
     persistedLeadDrawer.getByRole('listitem').filter({ hasText: '·' }),
   ).toHaveCount(2);
