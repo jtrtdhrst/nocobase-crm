@@ -592,13 +592,19 @@ export async function getCompanyClientRelationships(
   companyId: string,
   contactIds: readonly string[] = [],
 ): Promise<CrmClientRelationship[]> {
-  const filters: Record<string, unknown>[] = [{ companyId }];
-  if (contactIds.length > 0) {
-    filters.push({ contactId: { $in: contactIds } });
-  }
-  return listAllCrmRows<CrmClientRelationship>(api, 'crmClientRelationships', {
-    filter: filters.length === 1 ? filters[0] : { $or: filters },
-  });
+  const filters = await Promise.all([
+    listAllCrmRows<CrmClientRelationship>(api, 'crmClientRelationships', {
+      filter: { companyId },
+    }),
+    ...[...new Set(contactIds)].map((contactId) =>
+      listAllCrmRows<CrmClientRelationship>(api, 'crmClientRelationships', {
+        filter: { contactId },
+      }),
+    ),
+  ]);
+  return [
+    ...new Map(filters.flat().map((relationship) => [relationship.id, relationship])).values(),
+  ];
 }
 
 /** Registers the client or another party for a lead or opportunity; repeats return the existing row. */
