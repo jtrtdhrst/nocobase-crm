@@ -110,17 +110,21 @@ test('companies list: search, industry filter, registry filter, phone cards, pre
     firstName: 'Alex',
     lastName: `Client ${suffix}`,
   });
-  const relationship = await page.request.post(
-    new URL('api/crmClientRelationships/create', appRoot).toString(),
+  const lead = await page.request.post(
+    new URL('api/crmLeads/create', appRoot).toString(),
     {
-      data: { partyRole: 'client', contactId: acmeContactId },
+      data: {
+        title: `Company list lead ${suffix}`,
+        companyId: acmeCompanyId,
+        contactId: acmeContactId,
+      },
       headers: {
         origin: applicationOrigin,
         'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
       },
     },
   );
-  expect(relationship.ok(), await relationship.text()).toBe(true);
+  expect(lead.ok(), await lead.text()).toBe(true);
 
   await page.goto(new URL('crm/companies', appRoot).toString());
   await expect(page.getByRole('link', { name: acme })).toBeVisible();
