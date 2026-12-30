@@ -144,7 +144,9 @@ jobs:
           }
           console.log(JSON.stringify({ appId: data.release.appId, sourceSha, deploymentId }));
           NODE
-      # The deploy response above validates the exact PR SHA and accepted deployment.\n      # The following E2E job warms the public health endpoint and verifies runtime access.\n      - name: Report preview build succeeded
+      # The deploy response above validates the exact PR SHA and accepted deployment.
+      # The following E2E job warms the public health endpoint and verifies runtime access.
+      - name: Report preview build succeeded
         continue-on-error: true
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state succeeded --logs "$LOGS"
       - name: Report preview build failure to Studio
