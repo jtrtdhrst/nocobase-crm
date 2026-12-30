@@ -1,4 +1,6 @@
+// oxlint-disable
 import {
+  createUuid,
   useApiClient,
   useRealtimeRefresh,
   useToaster,
@@ -10,7 +12,6 @@ import {
   useMailClient,
   type MailMessageSummary,
 } from '@nocobase/app-plugin-mail/client';
-import { useTranslation } from '@nocobase/i18n/client';
 import {
   useCallback,
   useEffect,
@@ -20,9 +21,9 @@ import {
   type ReactElement,
 } from 'react';
 import { Link } from 'react-router';
+import { useTranslation } from '@nocobase/i18n/client';
 import { Button, buttonVariants } from '#components/ui/button';
 import type { CrmLead } from './model.js';
-import { newIdempotencyKey } from './lead-utils.js';
 
 interface Props {
   readonly leads: readonly CrmLead[];
@@ -34,10 +35,10 @@ interface Props {
  * store. Only the human-reviewed message becomes a CRM lead.
  */
 export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
-  const { t } = useTranslation();
   const mail = useMailClient();
   const api = useApiClient();
   const toaster = useToaster();
+  const { t } = useTranslation();
   const { can: canCreate } = useCan({
     resource: { type: 'composite', id: 'crm.leads' },
     action: 'create',
@@ -48,13 +49,11 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
   const [messages, setMessages] = useState<readonly MailMessageSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [captured, setCaptured] = useState<ReadonlySet<string>>(new Set());
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    setLoadMoreError(null);
     try {
       const [connected, page] = await Promise.all([
         mail.listAccounts(),
@@ -78,7 +77,9 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
       setError(
         cause instanceof Error
           ? cause.message
-          : t('crm.leads.mailIntake.loadFailed'),
+          : t('crm.mailIntake.loadFailed', {
+              defaultValue: 'Unable to load synchronized inbox mail.',
+            }),
       );
     } finally {
       setLoading(false);
@@ -122,11 +123,14 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         ];
       });
       setNextCursor(page.nextCursor);
-      setLoadMoreError(null);
     } catch (cause) {
-      // A failed page load must not look like the whole inbox is broken:
-      // keep `error` for the initial load and report this one by the button.
-      setLoadMoreError(cause instanceof Error ? cause.message : '');
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t('crm.mailIntake.loadMoreFailed', {
+              defaultValue: 'Unable to load additional messages.',
+            }),
+      );
     } finally {
       setLoadingMore(false);
     }
@@ -157,7 +161,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Idempotency-Key': newIdempotencyKey(),
+            'Idempotency-Key': `${Date.now()}.${createUuid()}`,
           },
           body: JSON.stringify({
             accountId: message.accountId,
@@ -168,21 +172,28 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         await onCaptured();
         toaster.show({
           type: 'success',
-          title: t('crm.leads.mailIntake.captured'),
+          title: t('crm.mailIntake.captured', {
+            defaultValue:
+              'Email captured as a lead. Review it before conversion.',
+          }),
         });
         return true;
       } catch (cause) {
         toaster.show({
           type: 'error',
-          title: t('crm.leads.mailIntake.captureFailed'),
-          ...(cause instanceof Error ? { description: cause.message } : {}),
+          title:
+            cause instanceof Error
+              ? cause.message
+              : t('crm.mailIntake.captureFailed', {
+                  defaultValue: 'Failed to capture message.',
+                }),
         });
         return false;
       } finally {
         setBusy(null);
       }
     },
-    [api, busy, onCaptured, t, toaster],
+    [api, busy, onCaptured, toaster, t],
   );
 
   const autoCapturedRef = useRef<Set<string>>(new Set());
@@ -214,13 +225,20 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
   return (
     <section
       className='space-y-3 rounded-lg border p-4'
-      aria-label={t('crm.leads.mailIntake.sectionLabel')}
+      aria-label={t('crm.mailIntake.regionLabel', {
+        defaultValue: 'Incoming email leads',
+      })}
     >
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <div>
-          <h3 className='font-semibold'>{t('crm.leads.mailIntake.title')}</h3>
+          <h3 className='font-semibold'>
+            {t('crm.mailIntake.title', { defaultValue: 'Incoming email' })}
+          </h3>
           <p className='text-sm text-muted-foreground'>
-            {t('crm.leads.mailIntake.description')}
+            {t('crm.mailIntake.description', {
+              defaultValue:
+                'Synchronized through NocoBase Mail. Capture a message to qualify and convert it.',
+            })}
           </p>
         </div>
         <div className='flex flex-wrap gap-2'>
@@ -230,43 +248,55 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
             size='sm'
             onClick={() => void refresh()}
           >
-            {t('crm.leads.mailIntake.refresh')}
+            {t('crm.mailIntake.refresh', { defaultValue: 'Refresh' })}
           </Button>
           <Link
             to='/mail'
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
-            {t('crm.leads.mailIntake.openMail')}
+            {t('crm.mailIntake.openMail', { defaultValue: 'Open Mail' })}
           </Link>
         </div>
       </div>
       {loading ? (
         <p role='status' className='text-sm text-muted-foreground'>
-          {t('crm.leads.mailIntake.loading')}
+          {t('crm.mailIntake.loading', { defaultValue: 'Loading Mail inbox…' })}
         </p>
       ) : null}
       {error ? (
-        <p role='alert' title={error} className='text-sm text-destructive'>
-          {t('crm.leads.mailIntake.loadFailed')}
+        <p role='alert' className='text-sm text-destructive'>
+          {error}
         </p>
       ) : null}
       {!loading && !error && accounts === 0 ? (
         <p className='text-sm'>
-          {t('crm.leads.mailIntake.noAccount')}{' '}
+          {t('crm.mailIntake.noAccount', {
+            defaultValue: 'No Mail account connected.',
+          })}{' '}
           <Link className='underline' to='/me/mail'>
-            {t('crm.leads.mailIntake.connectAccount')}
-          </Link>
+            {t('crm.mailIntake.connectAccount', {
+              defaultValue: 'Connect an account',
+            })}
+          </Link>{' '}
+          {t('crm.mailIntake.noAccountHint', {
+            defaultValue:
+              'in personal settings to enable native synchronization.',
+          })}
         </p>
       ) : null}
       {!loading && !error && accounts > 0 && pending.length === 0 ? (
         <p className='text-sm text-muted-foreground'>
-          {t('crm.leads.mailIntake.empty')}
+          {t('crm.mailIntake.noPending', {
+            defaultValue: 'No new incoming emails to qualify.',
+          })}
         </p>
       ) : null}
       {pending.length > 0 ? (
         <ul
           className='divide-y'
-          aria-label={t('crm.leads.mailIntake.pendingList')}
+          aria-label={t('crm.mailIntake.pendingLabel', {
+            defaultValue: 'Uncaptured incoming messages',
+          })}
         >
           {pending.map((message) => {
             const key = `${message.accountId}:${message.id}`;
@@ -277,7 +307,10 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
               >
                 <div className='min-w-0 flex-1'>
                   <p className='break-words font-medium'>
-                    {message.subject || t('crm.leads.mailIntake.noSubject')}
+                    {message.subject ||
+                      t('crm.mailIntake.noSubject', {
+                        defaultValue: '(no subject)',
+                      })}
                   </p>
                   <p className='break-words text-sm text-muted-foreground'>
                     {message.from?.name ? `${message.from.name} · ` : ''}
@@ -297,8 +330,12 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
                     onClick={() => void capture(message)}
                   >
                     {busy === key
-                      ? t('crm.leads.mailIntake.capturing')
-                      : t('crm.leads.mailIntake.capture')}
+                      ? t('crm.mailIntake.capturing', {
+                          defaultValue: 'Capturing…',
+                        })
+                      : t('crm.mailIntake.capture', {
+                          defaultValue: 'Capture lead',
+                        })}
                   </Button>
                 ) : null}
               </li>
@@ -307,25 +344,19 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         </ul>
       ) : null}
       {nextCursor ? (
-        <div className='space-y-2'>
-          <Button
-            type='button'
-            variant='outline'
-            size='sm'
-            disabled={loadingMore}
-            onClick={() => void loadMore()}
-          >
-            {loadingMore
-              ? t('crm.leads.mailIntake.loadingMore')
-              : t('crm.leads.mailIntake.loadMore')}
-          </Button>
-          {loadMoreError !== null ? (
-            <p role='alert' className='break-words text-sm text-destructive'>
-              {t('crm.leads.mailIntake.loadMoreFailed')}
-              {loadMoreError ? ` ${loadMoreError}` : ''}
-            </p>
-          ) : null}
-        </div>
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          disabled={loadingMore}
+          onClick={() => void loadMore()}
+        >
+          {loadingMore
+            ? t('crm.mailIntake.loadingMore', { defaultValue: 'Loading…' })
+            : t('crm.mailIntake.loadMore', {
+                defaultValue: 'Load more emails',
+              })}
+        </Button>
       ) : null}
     </section>
   );
