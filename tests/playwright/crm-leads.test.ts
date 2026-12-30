@@ -414,8 +414,11 @@ test('shows the leads workspace in Polish and dark mode', async ({ page }) => {
   // Switch the language like a user: the account menu updates the interface,
   // browser storage and the server preference together, so it survives a reload.
   await page.getByRole('button', { name: 'Open account menu' }).click();
-  // The language entry is a submenu: hovering opens it without toggling it shut.
-  await page.getByRole('menuitem', { name: 'Language' }).hover();
+  // Open the language submenu with the keyboard to verify its accessible path.
+  const languageMenuItem = page.getByRole('menuitem', { name: 'Language' });
+  await expect(languageMenuItem).toBeVisible();
+  await languageMenuItem.focus();
+  await page.keyboard.press('ArrowRight');
   await page.getByRole('menuitemradio', { name: 'polski' }).click();
   await expect(page.getByRole('heading', { name: 'Leady' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Do obsłużenia' })).toBeVisible();
