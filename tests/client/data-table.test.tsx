@@ -12,12 +12,14 @@ import {
   type DataTableViews,
 } from '../../client/components/data-table/index.js';
 import enUS from '../../client/locales/en-US.js';
+import plPL from '../../client/locales/pl-PL.js';
 import zhCN from '../../client/locales/zh-CN.js';
 import { dataTableBaseline } from '../fixtures/data-table-baseline.js';
 const namespace = '@nocobase/datatable-test';
 const namespaces = {
   [namespace]: {
     'en-US': async () => ({ default: enUS }),
+    'pl-PL': async () => ({ default: plPL }),
     'zh-CN': async () => ({ default: zhCN }),
   },
 };
@@ -131,6 +133,26 @@ describe('standard DataTable', () => {
     expect(
       screen.queryByRole('button', { name: zhCN.dataTable.nextPage }),
     ).not.toBeInTheDocument();
+  });
+
+  it('uses Polish sorting and pagination labels', async () => {
+    await renderWithApp(
+      <DataTable
+        columns={columns}
+        data={rows}
+        getRowId={(row) => row.id}
+        showSelectedCount={false}
+      />,
+      { namespace, namespaces, locale: 'pl-PL' },
+    );
+
+    expect(screen.getByText('Strona 1 z 2')).toBeVisible();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Amount', exact: true }),
+    );
+    expect(
+      await screen.findByRole('menuitem', { name: 'Malejąco', exact: true }),
+    ).toBeVisible();
   });
 });
 

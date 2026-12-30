@@ -182,6 +182,8 @@ export default function CrmTasksPage(): ReactElement {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<CrmTask | null>(null);
   const [editing, setEditing] = useState<CrmTask | null>(null);
@@ -217,6 +219,7 @@ export default function CrmTasksPage(): ReactElement {
   };
 
   const startEdit = (task: CrmTask): void => {
+    setEditError(null);
     setViewing(null);
     if (taskIdParam) {
       const next = new URLSearchParams(searchParams);
@@ -332,7 +335,7 @@ export default function CrmTasksPage(): ReactElement {
   };
 
   const submit = async (): Promise<void> => {
-    setActionError(null);
+    setCreateError(null);
     try {
       await createCrmRecord(api, 'crmTasks', {
         subject: form.subject,
@@ -348,13 +351,13 @@ export default function CrmTasksPage(): ReactElement {
       setForm(EMPTY_FORM);
       await reload();
     } catch {
-      setActionError(t('crm.tasks.createFailed'));
+      setCreateError(t('crm.tasks.createFailed'));
     }
   };
 
   const submitEdit = async (): Promise<void> => {
     if (!editing) return;
-    setActionError(null);
+    setEditError(null);
     try {
       await updateCrmRecord(api, 'crmTasks', editing.id, {
         subject: editForm.subject,
@@ -366,7 +369,7 @@ export default function CrmTasksPage(): ReactElement {
       setEditing(null);
       await reload();
     } catch {
-      setActionError(t('crm.tasks.saveFailed'));
+      setEditError(t('crm.tasks.saveFailed'));
     }
   };
 
@@ -581,7 +584,14 @@ export default function CrmTasksPage(): ReactElement {
         description={t('crm.tasks.pageDescription')}
         actions={
           canCreate ? (
-            <Button onClick={() => setOpen(true)}>{t('crm.tasks.new')}</Button>
+            <Button
+              onClick={() => {
+                setCreateError(null);
+                setOpen(true);
+              }}
+            >
+              {t('crm.tasks.new')}
+            </Button>
           ) : null
         }
       />
@@ -739,10 +749,14 @@ export default function CrmTasksPage(): ReactElement {
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          if (!next) setForm(EMPTY_FORM);
+          if (!next) {
+            setForm(EMPTY_FORM);
+            setCreateError(null);
+          }
         }}
         title={t('crm.tasks.new')}
         onSubmit={submit}
+        error={createError}
       >
         <CrmTextField
           label={t('crm.tasks.subject')}
@@ -847,11 +861,15 @@ export default function CrmTasksPage(): ReactElement {
       <CrmFormDialog
         open={editing !== null}
         onOpenChange={(next) => {
-          if (!next) setEditing(null);
+          if (!next) {
+            setEditing(null);
+            setEditError(null);
+          }
         }}
         title={t('crm.tasks.editTitle')}
         submitLabel={t('crm.save')}
         onSubmit={submitEdit}
+        error={editError}
       >
         <CrmTextField
           label={t('crm.tasks.subject')}

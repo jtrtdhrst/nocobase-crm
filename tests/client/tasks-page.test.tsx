@@ -1,4 +1,5 @@
 import { apiClientToken } from '@nocobase/app-client';
+import { useTranslation } from '@nocobase/i18n/client';
 import {
   AuthenticationProvider,
   authenticationClientToken,
@@ -96,6 +97,8 @@ const getSession = vi.fn(async () => ({
 }));
 
 let taskListResponse: unknown = { data: tasks };
+let taskCreateResponse: unknown = { data: { id: 'task-new' } };
+let taskUpdateResponse: unknown = { data: { id: 'task-1' } };
 
 const api = vi.fn((call: ApiCall) => {
   if (
@@ -124,10 +127,12 @@ const api = vi.fn((call: ApiCall) => {
     return projects;
   }
   if (call.method === 'POST' && call.path.endsWith('crmTasks/create')) {
-    return { data: { id: 'task-new' } };
+    if (taskCreateResponse instanceof Error) throw taskCreateResponse;
+    return taskCreateResponse;
   }
   if (call.method === 'POST' && call.path.endsWith('crmTasks/updateOne')) {
-    return { data: { id: 'task-1' } };
+    if (taskUpdateResponse instanceof Error) throw taskUpdateResponse;
+    return taskUpdateResponse;
   }
   return new Response(null, { status: 404 });
 });
@@ -135,6 +140,17 @@ const api = vi.fn((call: ApiCall) => {
 function LocationSearch() {
   const location = useLocation();
   return <div data-testid='location-search'>{location.search}</div>;
+}
+
+function FilteredTaskCountSamples() {
+  const { t } = useTranslation();
+  return (
+    <div>
+      {[1, 2, 5].map((count) => (
+        <span key={count}>{t('crm.tasks.filteredCount', { count })}</span>
+      ))}
+    </div>
+  );
 }
 
 async function renderTasks(initialEntry: string): Promise<void> {
@@ -166,6 +182,8 @@ describe('CRM tasks page', () => {
   beforeEach(() => {
     api.mockClear();
     taskListResponse = { data: tasks };
+    taskCreateResponse = { data: { id: 'task-new' } };
+    taskUpdateResponse = { data: { id: 'task-1' } };
   });
 
   it('applies filters from the URL and updates the URL when filters change', async () => {
@@ -191,6 +209,18 @@ describe('CRM tasks page', () => {
         'status=',
       );
     });
+  });
+
+  it('uses Polish singular and plural forms for filtered task counts', async () => {
+    await renderWithApp(<FilteredTaskCountSamples />, {
+      namespaces,
+      namespace,
+      locale: 'pl-PL',
+    });
+
+    expect(screen.getByText('1 zadanie')).toBeVisible();
+    expect(screen.getByText('2 zadania')).toBeVisible();
+    expect(screen.getByText('5 zadań')).toBeVisible();
   });
 
   it('opens task detail from deep-link taskId', async () => {
@@ -246,6 +276,67 @@ describe('CRM tasks page', () => {
     await userEvent.click(retry);
 
     expect(await screen.findByText('Call Acme')).toBeVisible();
+  });
+
+  it('shows create errors inside the dialog and clears them when it is reopened', async () => {
+    taskCreateResponse = new Error('create rejected');
+    await renderTasks('/crm/tasks');
+
+    await screen.findByText('Call Acme');
+    await userEvent.click(screen.getByRole('button', { name: 'New task' }));
+    let dialog = await screen.findByRole('dialog', { name: 'New task' });
+    await userEvent.type(
+      within(dialog).getByLabelText(/^Subject/),
+      'Ship feature',
+    );
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Create' }),
+    );
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'The task could not be created.',
+    );
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Cancel' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'New task' }));
+    dialog = await screen.findByRole('dialog', { name: 'New task' });
+    expect(
+      within(dialog).queryByText('The task could not be created.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows edit errors inside the dialog and clears them when it is reopened', async () => {
+    taskUpdateResponse = new Error('update rejected');
+    await renderTasks('/crm/tasks');
+
+    await screen.findByText('Call Acme');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Actions for Call Acme' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Edit' }),
+    );
+
+    let dialog = await screen.findByRole('dialog', { name: 'Edit task' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'The task could not be saved.',
+    );
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Cancel' }),
+    );
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Actions for Call Acme' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Edit' }),
+    );
+    dialog = await screen.findByRole('dialog', { name: 'Edit task' });
+    expect(
+      within(dialog).queryByText('The task could not be saved.'),
+    ).not.toBeInTheDocument();
   });
 
   it('saves task edits without relation fields blocked by role permissions', async () => {

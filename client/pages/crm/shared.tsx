@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { DatePicker } from '#components/date-picker';
 import { Button } from '#components/ui/button';
+import { Alert, AlertDescription } from '#components/ui/alert';
 import {
   Dialog,
   DialogContent,
@@ -338,6 +339,7 @@ export interface CrmFormDialogProps {
   readonly submitLabel?: string;
   readonly children: ReactNode;
   readonly onSubmit: () => void | Promise<void>;
+  readonly error?: string | null;
 }
 
 export function CrmFormDialog({
@@ -347,6 +349,7 @@ export function CrmFormDialog({
   submitLabel,
   children,
   onSubmit,
+  error,
 }: CrmFormDialogProps): ReactElement {
   const { t } = useTranslation();
   const [validationAttempted, setValidationAttempted] = useState(false);
@@ -379,6 +382,11 @@ export function CrmFormDialog({
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
+          {error ? (
+            <Alert variant='destructive'>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
           <CrmFormValidationContext.Provider value={validationAttempted}>
             <div className='grid gap-4'>{children}</div>
           </CrmFormValidationContext.Provider>
