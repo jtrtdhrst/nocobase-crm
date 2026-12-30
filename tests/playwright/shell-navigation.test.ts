@@ -110,7 +110,7 @@ test('a phone returns from a detail page and an overlay through the shell', asyn
   const back = page.getByRole('link', { name: 'Back to Contacts' });
   await expect(back).toBeVisible();
   await back.click();
-  await expect(page).toHaveURL(/\/crm\/contacts(?:[?#]|$)/);
+  await expect(page).toHaveURL(new URL('crm/contacts', appRoot).toString());
   await expect(
     page.getByRole('heading', { name: 'Contacts', exact: true }),
   ).toBeVisible();
