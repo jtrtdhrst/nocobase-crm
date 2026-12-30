@@ -181,6 +181,19 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   // One visible control clears every list filter and drops them from the URL.
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page).not.toHaveURL(/label=|owner=/);
+  const search = page.getByRole('searchbox', {
+    name: 'Search title, contact, organization or labels',
+  });
+  await search.fill(`No matching lead ${suffix}`);
+  await expect(page.getByText('No leads match these filters.')).toBeVisible();
+  if (evidenceDirectory) {
+    await page.screenshot({
+      path: path.join(evidenceDirectory, 'crm-leads-inbox-empty.png'),
+      fullPage: true,
+    });
+  }
+  await search.fill('');
+  await expect(leadRow).toBeVisible();
 
   // Row actions are one menu per row, reachable from the keyboard without hover.
   const actionsButton = leadRow.getByRole('button', {
@@ -359,6 +372,49 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
       fullPage: true,
     });
   }
+});
+
+test('shows a lead read failure separately from an empty list and retries', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await signIn(page, adminUsername, adminPassword);
+  const title = `Retry lead ${Date.now()}`;
+  const createLeadResponse = await postApi(page, 'crmLeads/create', {
+    title,
+    labels: [],
+  });
+  expect(createLeadResponse.ok()).toBe(true);
+
+  let failLeadRead = true;
+  await page.route('**/api/crmLeads/findMany', async (route) => {
+    if (!failLeadRead) {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 503,
+      json: { errors: [{ message: 'Seeded lead list failure' }] },
+    });
+  });
+  await page.goto(new URL('crm/leads', appRoot).toString());
+  await expect(
+    page.getByText('Unable to load list', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('No leads yet.', { exact: true })).toHaveCount(0);
+  const retryButton = page.getByRole('button', { name: 'Retry' });
+  await expect(retryButton).toBeVisible();
+  if (evidenceDirectory) {
+    await page.screenshot({
+      path: path.join(evidenceDirectory, 'crm-leads-inbox-error.png'),
+      fullPage: true,
+    });
+  }
+
+  failLeadRead = false;
+  await retryButton.click();
+  await expect(page.getByRole('row').filter({ hasText: title })).toBeVisible();
+  await page.unroute('**/api/crmLeads/findMany');
 });
 
 test('denies lead access to a signed-in user without lead permission', async ({
