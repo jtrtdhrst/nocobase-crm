@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
 // Runs against an isolated application: `pnpm test:e2e:app` starts a fresh
 // SQLite database on a free port and passes APP_URL, APP_USERNAME and
@@ -16,6 +18,19 @@ const appRoot = applicationUrl
 const applicationOrigin = new URL(appRoot).origin;
 const adminUsername = process.env.APP_USERNAME ?? 'nocobase';
 const adminPassword = process.env.APP_PASSWORD ?? 'admin123';
+const screenshotDirectory = process.env.CRM_E2E_SCREENSHOT_DIR;
+
+async function captureAcceptanceScreenshot(
+  page: Page,
+  filename: string,
+): Promise<void> {
+  if (!screenshotDirectory) return;
+  await mkdir(screenshotDirectory, { recursive: true });
+  await page.screenshot({
+    path: join(screenshotDirectory, filename),
+    fullPage: true,
+  });
+}
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(new URL('login', appRoot).toString());
@@ -110,6 +125,7 @@ test('companies list: search, industry filter, registry filter, phone cards, pre
   await page.goto(new URL('crm/companies', appRoot).toString());
   await expect(page.getByRole('link', { name: acme })).toBeVisible();
   await expect(page.getByRole('link', { name: beta })).toBeVisible();
+  await captureAcceptanceScreenshot(page, 'companies-1440-light.png');
 
   // Search narrows the list to the matching company.
   await page.getByLabel('Search companies').fill(acme);
@@ -129,6 +145,7 @@ test('companies list: search, industry filter, registry filter, phone cards, pre
   // The same content renders in the dark colour scheme.
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.getByRole('link', { name: acme })).toBeVisible();
+  await captureAcceptanceScreenshot(page, 'companies-1440-dark.png');
   await page.emulateMedia({ colorScheme: 'light' });
 
   // The industry filter offers the industries the rows carry.
@@ -172,6 +189,7 @@ test('companies list: search, industry filter, registry filter, phone cards, pre
   await page.setViewportSize({ width: 390, height: 844 });
   const cards = page.locator('[data-slot="data-table-card"]');
   await expect(cards.first()).toBeVisible();
+  await captureAcceptanceScreenshot(page, 'companies-390-touch.png');
   const cardActions = cards
     .first()
     .getByRole('button', { name: /Actions for/ });

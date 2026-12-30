@@ -37,6 +37,7 @@ export interface CompanyEmailReview {
 
 type ReviewStatusFilter = 'all' | 'pending' | 'resolved';
 
+const REVIEW_PAGE_SIZE = 100;
 const STATUS_FILTERS: readonly ReviewStatusFilter[] = [
   'all',
   'pending',
@@ -46,12 +47,19 @@ const STATUS_FILTERS: readonly ReviewStatusFilter[] = [
 async function listReviews(
   api: ReturnType<typeof useApiClient>,
 ): Promise<CompanyEmailReview[]> {
-  const body = await api.request<unknown>({
-    path: '/crmCompanyEmailMigrationReview/list',
-    method: 'GET',
-  });
-  const data = (body as { data?: unknown } | null)?.data;
-  return Array.isArray(data) ? (data as CompanyEmailReview[]) : [];
+  const rows: CompanyEmailReview[] = [];
+  for (let offset = 0; ; offset += REVIEW_PAGE_SIZE) {
+    const body = await api.request<unknown>({
+      path: `/crmCompanyEmailMigrationReview/list?limit=${REVIEW_PAGE_SIZE}&offset=${offset}`,
+      method: 'GET',
+    });
+    const data = (body as { data?: unknown } | null)?.data;
+    if (!Array.isArray(data)) {
+      throw new Error('The legacy company email review response was invalid.');
+    }
+    rows.push(...(data as CompanyEmailReview[]));
+    if (data.length < REVIEW_PAGE_SIZE) return rows;
+  }
 }
 
 async function resolveReview(
@@ -322,7 +330,7 @@ export function CompanyEmailReviewPanel({
           ? review.status === 'pending'
           : review.status !== 'pending',
     );
-    // Waiting decisions lead; the server's createdAt order stays inside each group.
+    // Waiting decisions lead; server order stays intact inside each group.
     return [...rows].sort(
       (left, right) =>
         Number(right.status === 'pending') - Number(left.status === 'pending'),

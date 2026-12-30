@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -18,6 +20,19 @@ const appRoot = applicationUrl
 const applicationOrigin = new URL(appRoot).origin;
 const adminUsername = process.env.APP_USERNAME ?? 'nocobase';
 const adminPassword = process.env.APP_PASSWORD ?? 'admin123';
+const screenshotDirectory = process.env.CRM_E2E_SCREENSHOT_DIR;
+
+async function captureAcceptanceScreenshot(
+  page: Page,
+  filename: string,
+): Promise<void> {
+  if (!screenshotDirectory) return;
+  await mkdir(screenshotDirectory, { recursive: true });
+  await page.screenshot({
+    path: join(screenshotDirectory, filename),
+    fullPage: true,
+  });
+}
 
 async function signIn(
   page: Page,
@@ -83,6 +98,7 @@ function seedReviews(
     companyId: string;
     companyName: string;
     legacyEmail: string;
+    status?: 'pending' | 'outdated';
   }[],
 ): string[] {
   if (!databaseFile) throw new Error('E2E_DATABASE_FILE is not set.');
@@ -93,7 +109,7 @@ function seedReviews(
     const insert = database.prepare(
       `INSERT INTO crm_company_email_migration_review
          (id, company_id, company_name, legacy_email, status, created_at)
-       VALUES (?, ?, ?, ?, 'pending', ?)`,
+       VALUES (?, ?, ?, ?, ?, ?)`,
     );
     values.forEach((value, index) => {
       insert.run(
@@ -101,6 +117,7 @@ function seedReviews(
         value.companyId,
         value.companyName,
         value.legacyEmail,
+        value.status ?? 'pending',
         new Date(Date.now() + index).toISOString(),
       );
     });
@@ -264,11 +281,27 @@ test('the legacy queue counts and shows entries after the first 100', async ({
     companyId,
     companyName,
     legacyEmail: `legacy.${suffix}.${String(index + 1).padStart(3, '0')}@example.test`,
+    ...(index >= 103 ? { status: 'outdated' as const } : {}),
   }));
   seedReviews(entries);
 
   await page.goto(new URL('crm/companies', appRoot).toString());
-  await expect(page.getByText('105 waiting')).toBeVisible();
+  await expect(page.getByText('103 waiting')).toBeVisible();
   await expect(page.locator('li[data-review-id]')).toHaveCount(105);
   await expect(reviewRow(page, entries[104]!.legacyEmail)).toBeVisible();
+
+  // Both the status filter and the waiting count include records after row 100.
+  await page.getByLabel('Review status').click();
+  await page.getByRole('option', { name: 'Decided' }).click();
+  await expect(page.locator('li[data-review-id]')).toHaveCount(2);
+  await expect(reviewRow(page, entries[104]!.legacyEmail)).toBeVisible();
+  await captureAcceptanceScreenshot(
+    page,
+    'legacy-email-queue-1440-filtered.png',
+  );
+
+  await page.getByLabel('Review status').click();
+  await page.getByRole('option', { name: 'Waiting' }).click();
+  await expect(page.getByText('103 waiting')).toBeVisible();
+  await expect(page.locator('li[data-review-id]')).toHaveCount(103);
 });

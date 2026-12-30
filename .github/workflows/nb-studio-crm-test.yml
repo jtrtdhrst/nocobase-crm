@@ -122,6 +122,12 @@ jobs:
           # A deterministic local registry stub; no external Ministry request.
           CRM_VAT_REGISTRY_ENDPOINT: http://127.0.0.1:45899/registry
         run: pnpm test:e2e:app tests/playwright/crm-company-nip.test.ts
+      - name: CRM companies list E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/crm-companies-list.test.ts
+      - name: CRM legacy company email review E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/crm-company-email-review.test.ts
       - name: Build deployment archive
         run: pnpm build --target linux-x64 --tar
       # Workflow/docs/tests-only commits validate but never deploy an old artifact.

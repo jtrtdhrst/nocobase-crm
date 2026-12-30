@@ -106,6 +106,8 @@ losing a value:
 - An administrator can assign the address to a chosen person (refused when
   that person already has a different email) or mark it outdated; the decision
   trail stays on the row.
+- The review endpoint exposes stable pages of up to 100 rows; the queue loads
+  every page before calculating the waiting count or applying the status filter.
 - `down` restores the column and the values that were not resolved by a
   person. A manual resolution makes the rollback refuse explicitly instead of
   overwriting contact data.
