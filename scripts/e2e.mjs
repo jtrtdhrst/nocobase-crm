@@ -165,7 +165,13 @@ let exitCode = 1;
 try {
   await waitForApp(`${baseUrl}/api/healthz`, app, readLog);
   console.log(`Application ready at ${baseUrl}`);
-  const tests = spawn(...pnpmCommand(['exec', 'playwright', 'test', ...forwarded]), {
+  const [testCommand, testArgs] = pnpmCommand([
+    'exec',
+    'playwright',
+    'test',
+    ...forwarded,
+  ]);
+  const tests = spawn(testCommand, testArgs, {
     cwd: root,
     env: {
       ...process.env,
