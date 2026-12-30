@@ -78,7 +78,13 @@ export function DataTablePagination<TData>({
             })
           : null}
       </div>
-      <div className='flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8'>
+      <div
+        role='group'
+        aria-label={t('dataTable.pagination', {
+          defaultValue: 'Pagination',
+        })}
+        className='flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 lg:gap-x-8'
+      >
         <div className='flex shrink-0 items-center gap-2'>
           <p className='text-sm font-medium whitespace-nowrap'>
             {t('dataTable.rowsPerPage', { defaultValue: 'Rows per page' })}

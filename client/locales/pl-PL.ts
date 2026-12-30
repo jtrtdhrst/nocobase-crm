@@ -20,6 +20,10 @@ const plPL = {
     working: 'Pracuję…',
     longWait: 'To trwa dłużej niż zwykle. Możesz poczekać.',
   },
+  navigation: {
+    ...enUS.navigation,
+    crmCompanies: 'Firmy',
+  },
   listFeedback: {
     ...enUS.listFeedback,
     loading: 'Wczytywanie',
@@ -33,13 +37,22 @@ const plPL = {
     retrying: 'Ponawianie…',
     clear: 'Wyczyść filtry',
     signIn: 'Zaloguj się',
+    emptyDescription:
+      'Nic tu jeszcze nie ma. Utwórz pierwszy rekord, aby zacząć.',
+    noResultsDescription:
+      'Nic nie pasuje do wyszukiwania lub filtrów. Wyczyść je, aby zobaczyć więcej.',
+    forbiddenDescription: 'Poproś administratora o dostęp do tej listy.',
+    unauthenticatedDescription: 'Zaloguj się ponownie, aby kontynuować.',
+    failedDescription: 'Sprawdź połączenie, a następnie ponów.',
   },
-  navigation: {
-    ...enUS.navigation,
-    crmCompanies: 'Firmy',
+  dataTable: {
+    ...enUS.dataTable,
+    pagination: 'Paginacja',
   },
   crm: {
     ...enUS.crm,
+    requestFailedTitle: 'Nie udało się wykonać żądania',
+    failed: 'Nie udało się wykonać żądania. Spróbuj ponownie.',
     actions: 'Akcje',
     actionsFor: 'Akcje dla „{{subject}}”',
     required: 'To pole jest wymagane.',
