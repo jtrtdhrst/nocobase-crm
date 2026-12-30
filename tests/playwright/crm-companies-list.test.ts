@@ -175,8 +175,11 @@ test('companies list: search, industry filter, registry filter, phone cards, pre
   await expect(preview).toBeVisible();
   await expect(preview.getByText('Contact persons')).toBeVisible();
   await expect(preview.getByText('Client relationships')).toBeVisible();
+  const clientRelationships = preview.getByRole('region', {
+    name: 'Client relationships',
+  });
   await expect(
-    preview.getByRole('link', { name: `Alex Client ${suffix}` }),
+    clientRelationships.getByRole('link', { name: `Alex Client ${suffix}` }),
   ).toBeVisible();
   await expect(preview.getByText('Email', { exact: true })).toHaveCount(0);
   await preview.getByRole('button', { name: 'Cancel' }).click();
