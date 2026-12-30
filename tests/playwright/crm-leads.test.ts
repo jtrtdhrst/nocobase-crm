@@ -185,7 +185,7 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
     name: 'Search title, contact, organization or labels',
   });
   await search.fill(`No matching lead ${suffix}`);
-  await expect(page.getByText('No leads match these filters.')).toBeVisible();
+  await expect(page.getByText('No results', { exact: true })).toBeVisible();
   if (evidenceDirectory) {
     await page.screenshot({
       path: path.join(evidenceDirectory, 'crm-leads-inbox-empty.png'),
