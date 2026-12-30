@@ -11,7 +11,7 @@ import {
 } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import enUS from '../../client/locales/en-US.ts';
 import LoginPage from '../../client/pages/auth/login.tsx';
@@ -37,6 +37,11 @@ const passwordResetRequest = vi.hoisted(() => ({
   isSuccess: false,
   submit: vi.fn(),
 }));
+const authentik = vi.hoisted(() => ({
+  enabled: false,
+  name: 'Authentik',
+  signInSocial: vi.fn(),
+}));
 
 vi.mock('@nocobase/app-plugin-authentication/client/actions', () => ({
   usePasswordLogin: () => passwordLoginAction,
@@ -44,7 +49,32 @@ vi.mock('@nocobase/app-plugin-authentication/client/actions', () => ({
   usePasswordResetRequest: () => passwordResetRequest,
 }));
 
+vi.mock('@nocobase/app-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@nocobase/app-client')>();
+  return {
+    ...actual,
+    resolveAppUrl: (path: string) => path,
+    useClientApplication: () => ({
+      config: {
+        public: {
+          get: (path: string) =>
+            path === 'authentik.enabled'
+              ? authentik.enabled
+              : path === 'authentik.name'
+                ? authentik.name
+                : undefined,
+          has: (path: string) =>
+            path === 'authentik.enabled' || path === 'authentik.name',
+        },
+      },
+    }),
+  };
+});
+
 vi.mock('@nocobase/app-plugin-authentication/client', () => ({
+  useAuthentication: () => ({
+    client: { signIn: { social: authentik.signInSocial } },
+  }),
   useSignUpAvailable: () => signUpAvailable.value,
   usePasswordResetCapability: () => resetCapability,
 }));
@@ -67,6 +97,11 @@ function renderAt(path: string, page: ReactElement) {
 }
 
 describe('application authentication pages', () => {
+  afterEach(() => {
+    authentik.enabled = false;
+    authentik.signInSocial.mockReset();
+  });
+
   it('wires the login form to the plugin authentication action', async () => {
     passwordLoginAction.submit.mockClear();
     renderAt('/', <LoginPage />);
@@ -95,6 +130,43 @@ describe('application authentication pages', () => {
     expect(
       screen.getByRole('link', { name: 'Forgot password?' }),
     ).toHaveAttribute('href', '/forgot-password');
+  });
+
+  it('starts Authentik sign-in only when the server configures it', async () => {
+    authentik.signInSocial.mockReset();
+    authentik.signInSocial.mockResolvedValue({
+      data: { url: 'https://authentik.example/authorize', redirect: true },
+    });
+    const { unmount } = renderAt('/', <LoginPage />);
+    expect(
+      screen.queryByRole('button', { name: 'Continue with Authentik' }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    authentik.enabled = true;
+    renderAt('/', <LoginPage />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Continue with Authentik' }),
+    );
+    await waitFor(() => {
+      expect(authentik.signInSocial).toHaveBeenCalledWith({
+        provider: 'authentik',
+        callbackURL: '/',
+      });
+    });
+  });
+
+  it('shows a message when Authentik sign-in cannot start', async () => {
+    authentik.enabled = true;
+    authentik.signInSocial.mockReset();
+    authentik.signInSocial.mockRejectedValueOnce(new Error('offline'));
+    renderAt('/', <LoginPage />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Continue with Authentik' }),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not start Authentik sign-in. Try again.',
+    );
   });
 
   it('puts the brand panel beside the form on wide screens', () => {

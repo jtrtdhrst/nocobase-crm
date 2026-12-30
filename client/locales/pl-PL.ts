@@ -2,6 +2,8 @@ import enUS from './en-US.js';
 
 const plPL = {
   ...enUS,
+  'auth.authentikSignInFailed':
+    'Nie udało się rozpocząć logowania przez Authentik. Spróbuj ponownie.',
   'status.loading': 'Wczytywanie',
   'status.refreshing': 'Odświeżanie',
   'status.retry': 'Spróbuj ponownie',

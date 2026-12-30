@@ -303,6 +303,19 @@ never shifts another number, and digits typed into a form, filter, search field
 or editor are left alone. The full specification is
 `docs/keyboard-number-navigation.md`.
 
+## Authentication and sign-in
+
+Sign-in uses NocoBase's native Better Auth stack. Local username/password sign-in remains available,
+including an emergency administrator account, and an optional OIDC provider (Authentik, issuer
+`https://authentik.kompaszbiorek.pl/application/o/nocobase-crm/`, scopes `openid email profile`) adds a
+“Continue with Authentik” button on the login page when the Coolify runtime environment supplies its
+client ID and secret. OIDC identity is the provider's issuer and stable subject; the verified ID token
+never links to an existing account by matching email. First OIDC sign-in creates an ordinary account
+with only the platform `member` assignment and no CRM business grants; administrators grant business
+roles explicitly. Disabled users and anonymous guests get no UI or API access. Logout ends the local
+session and offers the provider's end-session endpoint. MFA and account recovery belong to Authentik.
+Configuration details are in `docs/authentik-oidc.md`.
+
 ## Permissions
 
 `crm.clientRelationships`, `crm.matters`, `crm.projects` and
@@ -368,4 +381,7 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
 - The legal deadline risk level and each risk condition read as text or icon, never by colour alone; the register, at-risk table and calendar share loading, error with retry, empty and no-results states.
 - A critical deadline cannot be verified by its responsible person or without a second-person confirmation; the confirmation and the status history are visible in the detail dialog.
 - The calendar navigates months and days by keyboard, works on touch at 390 px without horizontal scrolling, and every legal deadline string is complete in en-US, zh-CN and pl-PL.
+- SSO through Authentik redirects to the native Better Auth callback, verifies the ID token, creates and
+  reuses a least-privilege account, never claims an existing account by email, rejects disabled users
+  and forged/replayed callbacks, and signs out locally.
 - No regressions in the existing CRM test suites.
