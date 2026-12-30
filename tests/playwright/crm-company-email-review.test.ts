@@ -287,13 +287,18 @@ test('the legacy queue counts and shows entries after the first 100', async ({
 
   await page.goto(new URL('crm/companies', appRoot).toString());
   await expect(page.getByText('103 waiting')).toBeVisible();
-  await expect(page.locator('li[data-review-id]')).toHaveCount(105);
+  // Earlier specs leave resolved rows in the shared disposable database, so
+  // count only this uniquely named batch instead of every queue row.
+  const seededRows = page
+    .locator('li[data-review-id]')
+    .filter({ hasText: companyName });
+  await expect(seededRows).toHaveCount(105);
   await expect(reviewRow(page, entries[104]!.legacyEmail)).toBeVisible();
 
   // Both the status filter and the waiting count include records after row 100.
   await page.getByLabel('Review status').click();
   await page.getByRole('option', { name: 'Decided' }).click();
-  await expect(page.locator('li[data-review-id]')).toHaveCount(2);
+  await expect(seededRows).toHaveCount(2);
   await expect(reviewRow(page, entries[104]!.legacyEmail)).toBeVisible();
   await captureAcceptanceScreenshot(
     page,
@@ -303,5 +308,5 @@ test('the legacy queue counts and shows entries after the first 100', async ({
   await page.getByLabel('Review status').click();
   await page.getByRole('option', { name: 'Waiting' }).click();
   await expect(page.getByText('103 waiting')).toBeVisible();
-  await expect(page.locator('li[data-review-id]')).toHaveCount(103);
+  await expect(seededRows).toHaveCount(103);
 });
