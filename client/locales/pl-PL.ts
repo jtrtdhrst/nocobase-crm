@@ -1357,7 +1357,7 @@ const plPL = {
         other_party: 'Druga strona',
         representative: 'Pełnomocnik',
       },
-      lead: 'Lead',
+      lead: 'Potencjalny klient',
       opportunity: 'Szansa',
       empty: 'Dla tej firmy nie zapisano relacji klienta.',
       loadFailed: 'Nie udało się wczytać relacji klienta.',
