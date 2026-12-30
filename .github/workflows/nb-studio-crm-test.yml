@@ -81,6 +81,9 @@ jobs:
       - name: CRM company and contact E2E
         if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
         run: pnpm test:e2e:app tests/playwright/crm-company-contact-model.test.ts
+      - name: CRM shell navigation E2E
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        run: pnpm test:e2e:app tests/playwright/shell-navigation.test.ts
       - name: Opportunity activity E2E
         if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
         run: pnpm test:e2e:app tests/playwright/crm-opportunity-activity-indicator.test.ts
