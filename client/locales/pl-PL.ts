@@ -258,7 +258,7 @@ const plPL = {
     close: 'Zamknij nawigację',
     collapse: 'Zwiń nawigację',
     crmClients: 'Klienci',
-        crmCompanies: 'Firmy',
+    crmCompanies: 'Firmy',
     crmContacts: 'Kontakty',
     crmLeads: 'Leady',
     crmLegalDeadlines: 'Terminy prawne',
@@ -276,7 +276,7 @@ const plPL = {
     shortcutsHint: 'Skróty: 1–8 · 9 Więcej',
     shortcutsHintMain: 'Skróty: 1–8',
     toggle: 'Rozwiń lub zwiń nawigację',
-      },
+  },
   'deviceApproval.description':
     'Wiersz poleceń lub inne urządzenie poprosiło o zalogowanie się jako Ty. Zatwierdź tylko wtedy, gdy sam rozpocząłeś logowanie.',
   'deviceApproval.title': 'Autoryzuj urządzenie',
@@ -661,7 +661,7 @@ const plPL = {
   'auth.signingIn': 'Logowanie…',
   'auth.username': 'Nazwa użytkownika',
   'auth.welcome': 'Witaj ponownie',
-    crm: {
+  crm: {
     ...enUS.crm,
     actions: 'Działania',
     actionsFor: 'Działania dla {{subject}}',
@@ -671,7 +671,7 @@ const plPL = {
     view: 'Zobacz',
     edit: 'Edytuj',
     save: 'Zapisz',
-                    dismiss: 'Zamknij',
+    dismiss: 'Zamknij',
     failed: 'Nie udało się wykonać żądania. Spróbuj ponownie.',
     forbidden: 'Nie masz uprawnień do wykonania tej operacji.',
     validation: {
@@ -701,7 +701,7 @@ const plPL = {
       wonOpportunity: 'Wygrana szansa',
       projectExists: 'projekt istnieje',
       openProject: 'Otwórz projekt',
-                                                                                    nip: 'NIP',
+      nip: 'NIP',
       regon: 'REGON',
       krs: 'KRS',
       legalForm: 'Forma prawna',
@@ -756,7 +756,7 @@ const plPL = {
       company: 'Firma',
       noCompany: 'Bez firmy (osoba prywatna)',
     },
-        matters: {
+    matters: {
       ...enUS.crm.matters,
       title: 'Sprawy prawne',
       matterTitle: 'Tytuł',
@@ -1207,7 +1207,7 @@ const plPL = {
       timeEntries: 'Historyczne wpisy czasu',
       statusUpdateFailed: 'Nie udało się zmienić statusu zadania.',
     },
-        customers: {
+    customers: {
       ...enUS.crm.customers,
       title: 'Customer 360',
       open: 'Otwórz Customer 360',
@@ -1346,7 +1346,7 @@ const plPL = {
       completed: 'Ukończone',
       cancelled: 'Anulowane',
     },
-        clientRelationships: {
+    clientRelationships: {
       ...enUS.crm.clientRelationships,
       title: 'Relacje klienta',
       client: 'Klient',
@@ -1362,7 +1362,7 @@ const plPL = {
       empty: 'Dla tej firmy nie zapisano relacji klienta.',
       loadFailed: 'Nie udało się wczytać relacji klienta.',
     },
-        companyEmailMigration: {
+    companyEmailMigration: {
       ...enUS.crm.companyEmailMigration,
       title: 'Historyczne e-maile firm',
       contact: 'Osoba kontaktowa',
