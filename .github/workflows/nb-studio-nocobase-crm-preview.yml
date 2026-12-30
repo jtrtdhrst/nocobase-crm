@@ -28,7 +28,7 @@ env:
   NB_STUDIO_ORIGIN: 'https://nocobase-git-hooks.kompaszbiorek.pl'
 
 concurrency:
-  group: nb-studio-nocobase-crm-preview-${{ github.event.pull_request.number || github.event.inputs.pull_request_number }}-${{ github.event_name }}
+  group: nb-studio-nocobase-crm-preview-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.pull_request_number || github.event.pull_request.number }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
