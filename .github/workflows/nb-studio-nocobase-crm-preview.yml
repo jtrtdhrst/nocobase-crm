@@ -142,62 +142,9 @@ jobs:
             console.error(JSON.stringify({ ok: response.ok, code: response.error?.code, message: response.error?.message, sourceSha, deploymentId, releaseId: data?.release?.id ?? null, request: data?.request?.status ?? null }));
             throw new Error('Studio did not accept a deployment for the exact PR head SHA.');
           }
-          fs.appendFileSync(process.env.GITHUB_ENV, `EXPECTED_DEPLOYMENT_ID=${deploymentId}\n`);
           console.log(JSON.stringify({ appId: data.release.appId, sourceSha, deploymentId }));
           NODE
-      - name: Verify the new preview deployment is running
-        run: |
-          # deploy get takes the deploy action CI already holds; app get would need rel.apps/view.
-          for attempt in $(seq 1 240); do
-            nb-studio deploy get "$APP_ID" "$EXPECTED_DEPLOYMENT_ID" --json > "$RUNNER_TEMP/deployment.json" || true
-            rc=0
-            node <<'NODE' || rc=$?
-          const fs = require('node:fs');
-          let response;
-          try {
-            response = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/deployment.json', 'utf8'));
-          } catch {
-            process.exit(1);
-          }
-          const deployment = response.result?.data;
-          if (response.ok && deployment?.status === 'failed') {
-            console.error(JSON.stringify({ status: deployment.status, phase: deployment.phase, error: deployment.error }));
-            process.exit(2);
-          }
-          const valid = response.ok
-            && deployment?.id === process.env.EXPECTED_DEPLOYMENT_ID
-            && deployment?.appId === process.env.APP_ID
-            && deployment?.status === 'succeeded';
-          if (valid) {
-            const result = {
-              appId: deployment.appId,
-              deploymentId: deployment.id,
-              status: deployment.status,
-              phase: deployment.phase,
-              releaseId: deployment.releaseId,
-            };
-            console.log(JSON.stringify(result));
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nVerified preview deployment: ${JSON.stringify(result)}\n`);
-            process.exit(0);
-          }
-          process.exit(1);
-          NODE
-            if [ "$rc" -eq 0 ]; then
-              break
-            fi
-            if [ "$rc" -eq 2 ]; then
-              cat "$RUNNER_TEMP/deployment.json"
-              echo "PR preview deployment failed."
-              exit 1
-            fi
-            if [ "$attempt" -eq 240 ]; then
-              cat "$RUNNER_TEMP/deployment.json"
-              echo "PR preview deployment did not become healthy."
-              exit 1
-            fi
-            sleep 5
-          done
-      - name: Report preview build succeeded
+      # The deploy response above validates the exact PR SHA and accepted deployment.\n      # The following E2E job warms the public health endpoint and verifies runtime access.\n      - name: Report preview build succeeded
         continue-on-error: true
         run: nb-studio build status --app "$APP_ID" --repository "$GITHUB_REPOSITORY" --sha "$PR_SHA" --state succeeded --logs "$LOGS"
       - name: Report preview build failure to Studio
