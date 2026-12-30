@@ -104,6 +104,7 @@ async function createWonProject(
 
 test('manages sales tasks from the list and the kanban without time tracking', async ({
   page,
+  browser,
 }) => {
   const suffix = Date.now();
   const subject = `CRM activity ${suffix}`;
@@ -201,6 +202,21 @@ test('manages sales tasks from the list and the kanban without time tracking', a
   await page.getByRole('option', { name: 'All activity types' }).click();
   await expect(taskRow).toContainText('Meeting');
 
+  // The create form stays usable at phone width.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'New task' }).click();
+  const phoneCreateDialog = page.getByRole('dialog', { name: 'New task' });
+  await expect(phoneCreateDialog.getByLabel('Subject')).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await capture(page, 'tasks-create-390-light');
+  await phoneCreateDialog.getByRole('button', { name: 'Cancel' }).click();
+
   // Kanban moves a task by keyboard, without drag and drop.
   await page.getByRole('tab', { name: 'Kanban' }).click();
   await expect(page).toHaveURL(/view=kanban/);
@@ -223,9 +239,15 @@ test('manages sales tasks from the list and the kanban without time tracking', a
       .locator('[data-task-id]')
       .filter({ hasText: subject }),
   ).toBeVisible();
+  await page.reload();
+  await expect(
+    page
+      .getByRole('region', { name: 'In progress' })
+      .locator('[data-task-id]')
+      .filter({ hasText: subject }),
+  ).toBeVisible();
 
   // The phone keeps the board readable and never scrolls sideways.
-  await page.setViewportSize({ width: 390, height: 844 });
   await expect(taskCard).toBeVisible();
   const sideways = () =>
     page.evaluate(
@@ -251,4 +273,43 @@ test('manages sales tasks from the list and the kanban without time tracking', a
   await page.getByRole('tab', { name: 'Kanban' }).click();
   await expect(taskCard).toBeVisible();
   await capture(page, 'tasks-kanban-390-dark');
+
+  // A real touch-enabled context moves the same saved task without dragging.
+  const touchContext = await browser.newContext({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    const touchPage = await touchContext.newPage();
+    await signIn(touchPage);
+    await touchPage.goto(new URL('crm/tasks?view=kanban', appRoot).toString());
+    const touchCard = touchPage
+      .locator('[data-task-id]')
+      .filter({ hasText: subject });
+    await expect(touchCard).toBeVisible();
+    const touchStatus = touchPage.getByRole('combobox', {
+      name: `Status: ${subject}`,
+    });
+    await touchStatus.tap();
+    await touchPage.getByRole('option', { name: 'Done', exact: true }).tap();
+    await expect(
+      touchPage
+        .getByRole('region', { name: 'Done' })
+        .locator('[data-task-id]')
+        .filter({ hasText: subject }),
+    ).toBeVisible();
+    await touchPage.reload();
+    await expect(
+      touchPage
+        .getByRole('region', { name: 'Done' })
+        .locator('[data-task-id]')
+        .filter({ hasText: subject }),
+    ).toBeVisible();
+    await touchPage.evaluate(() =>
+      document.documentElement.classList.add('dark'),
+    );
+    await capture(touchPage, 'tasks-kanban-390-dark-touch');
+  } finally {
+    await touchContext.close();
+  }
 });
