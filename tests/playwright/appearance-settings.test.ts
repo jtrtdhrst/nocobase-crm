@@ -37,6 +37,21 @@ async function signIn(page: Page): Promise<void> {
     .fill(adminCredentials.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
+  await selectEnglishLocale(page);
+}
+
+async function selectEnglishLocale(page: Page): Promise<void> {
+  await page.goto(new URL('me/preferences', appRoot).toString());
+  const choices = page
+    .getByRole('group', { name: /Language|Język|语言/ })
+    .getByRole('radio');
+  await expect(choices).toHaveCount(3);
+  const english = choices.nth(0);
+  if (!(await english.isChecked())) await english.click();
+  await expect(english).toBeEnabled();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Preferences' }),
+  ).toBeVisible();
 }
 
 test('appearance switches colour mode and preset, and is restored before the app paints', async ({
@@ -199,6 +214,8 @@ test('settings and Mail lead intake use each shipped application locale', async 
   await languageGroup(/Language|Język|语言/)
     .nth(1)
     .click();
+  await expect(languageGroup(/Language|Język|语言/).nth(1)).toBeChecked();
+  await expect(languageGroup(/Language|Język|语言/).nth(1)).toBeEnabled();
   await expect(
     page.getByRole('heading', { level: 1, name: 'Preferencje' }),
   ).toBeVisible();
@@ -219,6 +236,8 @@ test('settings and Mail lead intake use each shipped application locale', async 
   await languageGroup(/Language|Język|语言/)
     .nth(2)
     .click();
+  await expect(languageGroup(/Language|Język|语言/).nth(2)).toBeChecked();
+  await expect(languageGroup(/Language|Język|语言/).nth(2)).toBeEnabled();
   await expect(
     page.getByRole('heading', { level: 1, name: '偏好设置' }),
   ).toBeVisible();
@@ -234,6 +253,7 @@ test('settings and Mail lead intake use each shipped application locale', async 
     page.getByRole('region', { name: '新进邮件线索' }),
   ).toBeVisible();
   await capture(page, 'leads-1440-mail-intake-zh');
+  await selectEnglishLocale(page);
 });
 
 test.describe('Appearance with touch', () => {

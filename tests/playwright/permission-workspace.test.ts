@@ -36,6 +36,17 @@ async function signIn(page: Page): Promise<void> {
     .fill(adminCredentials.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL((url) => !url.pathname.endsWith('/login'));
+  await page.goto(new URL('me/preferences', appRoot).toString());
+  const languages = page
+    .getByRole('group', { name: /Language|Język|语言/ })
+    .getByRole('radio');
+  await expect(languages).toHaveCount(3);
+  const english = languages.nth(0);
+  if (!(await english.isChecked())) await english.click();
+  await expect(english).toBeEnabled();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Preferences' }),
+  ).toBeVisible();
 }
 
 /** Opens the member role's editor from System settings, the way an administrator reaches it. */
