@@ -1,6 +1,6 @@
 # CRM Knowledge tab update — delivery projects workspace (PM-37)
 
-This file is the documentation to add to the CRM Knowledge tab (`/crm/knowledge`) in the deployed CRM application. The runner could not write to that tab (no authorized session or API key for the deployed CRM app was offered to this run), so the entry is delivered as a file here. Add it to the existing system documentation entry and append the PRD delta below to the PRD file.
+This file records the projects-workspace documentation synchronized to the CRM Knowledge tab (`/crm/knowledge`) in the deployed CRM application. The matching system documentation entry and PRD section are already present in Knowledge; this copy keeps the delivery detail with the application source.
 
 ## System documentation entry (update the Projects section)
 

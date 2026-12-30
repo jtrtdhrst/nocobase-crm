@@ -125,7 +125,7 @@ test('the projects workspace lists, opens and keeps one project consistent', asy
   // 2. The status filter narrows the list and Clear filters restores it.
   await page.getByRole('combobox', { name: 'Status' }).click();
   await page.getByRole('option', { name: 'Completed', exact: true }).click();
-  await expect(row).toHaveCount(0);
+  await expect(row).toBeHidden();
   await expect(
     page.getByText('No projects match these filters.'),
   ).toBeVisible();
