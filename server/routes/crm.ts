@@ -390,6 +390,10 @@ const companyLookupSchema = z
     path: ['nip'],
   });
 const companyIdSchema = z.object({ id: z.string().min(1).max(64) });
+const reviewListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+});
 const reviewResolveSchema = z
   .strictObject({
     action: z.enum(['assign', 'outdated']),
@@ -2860,7 +2864,9 @@ export default defineApiRoutes(async (app: Application) => {
       z.array(z.unknown()),
       'This administrative queue is not part of the CRM company model; Agent reads are not offered.',
     ),
+    apiValidator('query', reviewListQuerySchema),
     async (c) => {
+      const { limit, offset } = c.req.valid('query');
       const { policies } = await requirePolicies(
         c.get('authz'),
         'crm.companyEmailMigration',
@@ -2871,8 +2877,12 @@ export default defineApiRoutes(async (app: Application) => {
         .repository('crmCompanyEmailMigrationReview')
         .withPolicy(policies.crmCompanyEmailMigrationReview)
         .findMany({
-          limit: 100,
-          sort: (sort) => sort.field('createdAt').asc(),
+          limit,
+          offset,
+          sort: (sort) => [
+            sort.field('createdAt').asc(),
+            sort.field('id').asc(),
+          ],
         });
       return c.json({ data: rows });
     },

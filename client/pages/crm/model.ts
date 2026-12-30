@@ -345,7 +345,7 @@ function unwrapRows<T>(body: unknown): T[] {
 /** Reads one CRM repository through its server-side Repository endpoint (`POST /{repository}/findMany`). */
 export function useCrmRows<T>(
   repository: CrmRepository,
-  options?: { readonly limit?: number },
+  options?: { readonly limit?: number; readonly all?: boolean },
 ) {
   const api = useApiClient();
   const [rows, setRows] = useState<readonly T[]>([]);
@@ -353,17 +353,22 @@ export function useCrmRows<T>(
   const [error, setError] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | undefined>();
   const limit = options?.limit;
+  const all = options?.all ?? false;
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const body = await api.request<unknown>({
-        path: `/${repository}/findMany`,
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(limit === undefined ? {} : { limit }),
-      });
-      setRows(unwrapRows<T>(body));
+      const nextRows = all
+        ? await listAllCrmRows<T>(api, repository, { limit })
+        : unwrapRows<T>(
+            await api.request<unknown>({
+              path: `/${repository}/findMany`,
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(limit === undefined ? {} : { limit }),
+            }),
+          );
+      setRows(nextRows);
       setError(null);
       setErrorStatus(undefined);
     } catch (cause) {
@@ -374,7 +379,7 @@ export function useCrmRows<T>(
     } finally {
       setLoading(false);
     }
-  }, [api, limit, repository]);
+  }, [all, api, limit, repository]);
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- The first load starts here; reload toggles the loading flag.
@@ -382,6 +387,36 @@ export function useCrmRows<T>(
   }, [reload]);
 
   return { api, rows, loading, error, errorStatus, reload };
+}
+
+/** Reads every permitted row in bounded requests; repository endpoints cap a single page at 100. */
+export async function listAllCrmRows<T>(
+  api: ApiClient,
+  repository: CrmRepository,
+  options?: {
+    readonly filter?: Readonly<Record<string, unknown>>;
+    readonly limit?: number;
+  },
+): Promise<T[]> {
+  const limit = Math.min(Math.max(options?.limit ?? 100, 1), 100);
+  const rows: T[] = [];
+  let offset = 0;
+  for (;;) {
+    const body = await api.request<unknown>({
+      path: `/${repository}/findMany`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...(options?.filter ? { filter: options.filter } : {}),
+        limit,
+        offset,
+      }),
+    });
+    const page = unwrapRows<T>(body);
+    rows.push(...page);
+    if (page.length < limit) return rows;
+    offset += page.length;
+  }
 }
 
 export async function createCrmLead(
@@ -548,6 +583,21 @@ export async function rejectCrmLead(
     method: 'POST',
     headers: { 'Idempotency-Key': idempotencyKey },
     signal,
+  });
+}
+
+/** Lists all client and other-party relationships recorded for a company. */
+export async function getCompanyClientRelationships(
+  api: ApiClient,
+  companyId: string,
+  contactIds: readonly string[] = [],
+): Promise<CrmClientRelationship[]> {
+  const filters: Record<string, unknown>[] = [{ companyId }];
+  if (contactIds.length > 0) {
+    filters.push({ contactId: { $in: contactIds } });
+  }
+  return listAllCrmRows<CrmClientRelationship>(api, 'crmClientRelationships', {
+    filter: filters.length === 1 ? filters[0] : { $or: filters },
   });
 }
 
