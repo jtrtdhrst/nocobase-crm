@@ -68,6 +68,10 @@ const plPL = {
   'auth.requestNewResetLink': 'Poproś o nowy link',
   'auth.invalidCredentials':
     'Nieprawidłowa nazwa użytkownika, e-mail lub hasło. Sprawdź dane i spróbuj ponownie.',
+  'auth.preparingSession': 'Przygotowywanie sesji…',
+  'auth.connectionFailed': 'Nie udało się połączyć',
+  'auth.connectionFailedDescription':
+    'Nie udało się przygotować połączenia w czasie rzeczywistym. Spróbuj ponownie, aby wejść do aplikacji, lub się wyloguj.',
   'auth.resumeDescription':
     'Zaloguj się, aby kontynuować. Jeśli sesja wygasła, ponownie podaj dane konta.',
   'auth.sessionExpired':

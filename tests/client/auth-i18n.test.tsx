@@ -94,11 +94,14 @@ describe('authentication translations', () => {
     );
   });
   it('has explicit Polish copy for every authentication and device key', () => {
+    const sharedPolishAuthKeys = new Set(['auth.marketingTitleFirst']);
     for (const key of Object.keys(enUS).filter((key) =>
       /^(auth|deviceApproval)\./u.test(key),
     )) {
-      expect(Object.hasOwn(plPL, key)).toBe(true);
-      expect(Reflect.get(plPL, key)).toEqual(expect.any(String));
+      const polishCopy = Reflect.get(plPL, key);
+      expect(polishCopy).toEqual(expect.any(String));
+      if (!sharedPolishAuthKeys.has(key))
+        expect(polishCopy).not.toBe(Reflect.get(enUS, key));
       expect(Reflect.get(zhCN, key)).toEqual(expect.any(String));
     }
   });
