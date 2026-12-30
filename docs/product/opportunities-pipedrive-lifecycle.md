@@ -4,7 +4,9 @@
 
 - The active pipeline contains only `New`, `Qualified`, `Proposal` and `Negotiation`.
 - `Won` and `Lost` are terminal outcomes, not Kanban stages. They are available through separate outcome filters.
+- Switching from a `Won`, `Lost` or `All` list to Kanban clears the outcome filter and opens the active pipeline; the resulting view is represented by one URL update.
 - Stage movement remains forward-only and uses the existing opportunity lifecycle. A deal can be marked Won from Negotiation and Lost from any active stage.
+- An opportunity can belong to a company, a contact, or both. Where there is no company, its contact is shown as the client on Kanban cards, in the List and on mobile cards; searching also matches the contact name. When both are linked, the company remains the displayed client.
 - Deal cards surface the next open task when the viewer has CRM task-read permission. Cards are ordered by overdue activity, due-today activity, future activity and deals with no activity.
 - Opportunity deletion is permission-checked, confirmed in the UI and blocked while linked tasks, legal matters, converted leads or client relationships still reference the opportunity.
 

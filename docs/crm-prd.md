@@ -174,6 +174,13 @@ mirror and extend them.
 contact, or both — never neither. Tasks and activities carry the contact
 without a company for person-only clients.
 
+The Opportunities page shows the linked company as the client, falling back
+to the linked contact when the opportunity has no company. That name appears
+on Kanban cards, desktop List rows and mobile List cards, and is included in
+search. Moving from a Won, Lost or All outcome list to Kanban clears that
+outcome filter and returns to the active pipeline in one URL update; Won and
+Lost remain outcomes rather than Kanban stages.
+
 The Opportunities page shows a Pipedrive-style next-activity health dot on
 every Kanban card and List row, computed by one shared helper in
 `client/pages/crm/opportunity-board-utils.ts`:

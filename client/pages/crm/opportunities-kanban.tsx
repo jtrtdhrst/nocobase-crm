@@ -37,6 +37,7 @@ export interface OpportunitiesKanbanProps {
   readonly rows: readonly CrmOpportunity[];
   readonly loading: boolean;
   readonly companyNames: ReadonlyMap<string, string>;
+  readonly contactNames: ReadonlyMap<string, string>;
   readonly movingId: string | null;
   readonly tasksByOpportunity: ReadonlyMap<string, readonly CrmTask[]>;
   readonly activityAccess: ActivityAccess;
@@ -64,6 +65,7 @@ export function OpportunitiesKanban({
   rows,
   loading,
   companyNames,
+  contactNames,
   movingId,
   tasksByOpportunity,
   activityAccess,
@@ -193,6 +195,11 @@ export function OpportunitiesKanban({
                   </Empty>
                 ) : null}
                 {cards.map((opportunity) => {
+                  const clientName = opportunity.companyId
+                    ? companyNames.get(opportunity.companyId)
+                    : opportunity.contactId
+                      ? contactNames.get(opportunity.contactId)
+                      : undefined;
                   const dueDate = parseDateOnly(opportunity.expectedCloseDate);
                   const dateState = closeDateState(opportunity);
                   const isOverdue = dateState === 'overdue';
@@ -283,16 +290,9 @@ export function OpportunitiesKanban({
                         </div>
                         <p
                           className='truncate text-xs text-muted-foreground'
-                          title={
-                            opportunity.companyId
-                              ? (companyNames.get(opportunity.companyId) ??
-                                undefined)
-                              : undefined
-                          }
+                          title={clientName ?? undefined}
                         >
-                          {opportunity.companyId
-                            ? (companyNames.get(opportunity.companyId) ?? '—')
-                            : '—'}
+                          {clientName ?? '—'}
                         </p>
                         <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5'>
                           <span className='text-sm font-semibold tabular-nums'>

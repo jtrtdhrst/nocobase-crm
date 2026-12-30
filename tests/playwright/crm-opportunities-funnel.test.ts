@@ -334,6 +334,44 @@ test('records Won and Lost as outcomes and keeps the outcome filter in the URL',
   ).toBeVisible();
 });
 
+test('switches Won, Lost and All outcome lists to the open Kanban in one URL update', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  await page.goto(appPath('/crm/opportunities'));
+  await expect(page.getByTestId('opportunities-kanban')).toBeVisible();
+
+  for (const [outcome, buttonName] of [
+    ['won', /^Won \d+$/],
+    ['lost', /^Lost \d+$/],
+    ['all', /^All deals \d+$/],
+  ] as const) {
+    await page.getByRole('button', { name: buttonName }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('status') === outcome,
+    );
+    await expect(page.getByRole('tab', { name: 'List' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.getByRole('tab', { name: 'Kanban' }).click();
+    await expect(page).toHaveURL((url) => {
+      return !url.searchParams.has('status') && !url.searchParams.has('view');
+    });
+    await expect(page.getByRole('tab', { name: 'Kanban' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByTestId('opportunities-kanban')).toBeVisible();
+    if (outcome === 'all') {
+      await page.screenshot({
+        path: testInfo.outputPath('opportunity-open-kanban.png'),
+      });
+    }
+  }
+});
+
 test('keeps the filters and the view in the URL across reload and the drawer', async ({
   page,
 }) => {
@@ -402,7 +440,7 @@ test('keeps the filters and the view in the URL across reload and the drawer', a
 
 test('requires a company or contact and creates opportunities with either or both', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signIn(page);
   const company = await createCompany(page);
@@ -452,9 +490,34 @@ test('requires a company or contact and creates opportunities with either or bot
     .locator('[data-opportunity-id]')
     .filter({ hasText: contactOnlyTitle });
   await expect(contactOnlyCard).toBeVisible();
-  await page.reload();
+  await expect(contactOnlyCard).toContainText(individual.name);
+  await page.screenshot({
+    path: testInfo.outputPath('opportunity-contact-only-kanban.png'),
+  });
+  await search.fill(individual.name);
   await expect(contactOnlyCard).toBeVisible();
 
+  await page.getByRole('tab', { name: 'List' }).click();
+  const contactOnlyRow = page
+    .getByRole('row')
+    .filter({ hasText: contactOnlyTitle });
+  await expect(contactOnlyRow).toContainText(individual.name);
+  await expect(page.getByText(individual.name, { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('opportunity-contact-only-list.png'),
+  });
+
+  // The phone's card representation carries the same client fallback as the table.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText(individual.name, { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('opportunity-contact-only-mobile.png'),
+  });
+  await page.reload();
+  await expect(page.getByText(individual.name, { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await page.getByRole('tab', { name: 'Kanban' }).click();
   const companyOnlyTitle = `Company-only deal ${randomUUID().slice(0, 8)}`;
   await search.fill('');
   await page.getByRole('button', { name: 'New opportunity' }).click();
@@ -493,6 +556,9 @@ test('requires a company or contact and creates opportunities with either or bot
   await expect(
     page.locator('[data-opportunity-id]').filter({ hasText: companyOnlyTitle }),
   ).toBeVisible();
+  await expect(
+    page.locator('[data-opportunity-id]').filter({ hasText: companyOnlyTitle }),
+  ).toContainText(company.name);
 
   const bothTitle = `Company and contact deal ${randomUUID().slice(0, 8)}`;
   await search.fill('');
