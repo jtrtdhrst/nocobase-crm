@@ -30,7 +30,10 @@ const root = path.resolve(import.meta.dirname, '..');
  */
 function pnpmCommand(args) {
   if (process.platform !== 'win32') return ['pnpm', args];
-  const quote = (arg) => (/^[\w@./:=+-]+$/.test(arg) ? arg : `"${arg.replace(/"/g, '""')}"`);
+  const quote = (arg) => {
+    if (/^[\w@./:=+-]+$/.test(arg)) return arg;
+    return `"${arg.replace(/"/g, '""')}"`;
+  };
   const line = ['pnpm', ...args].map(quote).join(' ');
   return [process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', line]];
 }
@@ -165,7 +168,13 @@ let exitCode = 1;
 try {
   await waitForApp(`${baseUrl}/api/healthz`, app, readLog);
   console.log(`Application ready at ${baseUrl}`);
-  const tests = spawn(...pnpmCommand(['exec', 'playwright', 'test', ...forwarded]), {
+  const [testCommand, testArgs] = pnpmCommand([
+    'exec',
+    'playwright',
+    'test',
+    ...forwarded,
+  ]);
+  const tests = spawn(testCommand, testArgs, {
     cwd: root,
     env: {
       ...process.env,
