@@ -44,20 +44,6 @@ const plPL = {
     crmCompanies: 'Firmy',
     crmContacts: 'Kontakty',
   },
-  listFeedback: {
-    ...enUS.listFeedback,
-    loading: 'Ładowanie',
-    empty: 'Brak danych',
-    noResults: 'Brak wyników',
-    forbidden: 'Brak dostępu',
-    unauthenticated: 'Sesja wygasła',
-    failed: 'Nie udało się wczytać listy',
-    refreshFailed: 'Odświeżanie nie powiodło się; pokazujemy poprzednie dane',
-    retry: 'Spróbuj ponownie',
-    retrying: 'Ponawianie…',
-    clear: 'Wyczyść filtry',
-    signIn: 'Zaloguj się',
-  },
   dataTable: {
     ...enUS.dataTable,
     noResults: 'Brak wyników',
@@ -87,8 +73,6 @@ const plPL = {
     resizeColumn:
       'Przeciągnij, aby zmienić szerokość; kliknij dwukrotnie, aby dopasować',
   },
-  'status.loading': 'Ładowanie…',
-  'status.refreshing': 'Odświeżanie…',
   crm: {
     ...enUS.crm,
     actions: 'Akcje',

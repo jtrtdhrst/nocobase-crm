@@ -42,6 +42,29 @@ async function createCompany(
   expect(response.ok()).toBe(true);
 }
 
+async function createContact(
+  page: Page,
+  values: { companyId: string; firstName: string; lastName: string },
+): Promise<string> {
+  const response = await page.request.post(
+    new URL('api/crmContacts/create', appRoot).toString(),
+    {
+      data: values,
+      headers: {
+        origin: applicationOrigin,
+        'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
+      },
+    },
+  );
+  expect(response.ok(), await response.text()).toBe(true);
+  const body = (await response.json()) as {
+    data: { id?: string; record?: { id?: string } };
+  };
+  const id = body.data.record?.id ?? body.data.id;
+  expect(id, 'created contact id').toBeTruthy();
+  return id as string;
+}
+
 test('companies list: search, industry filter, registry filter, phone cards, preview and the legacy queue', async ({
   page,
 }) => {
@@ -55,6 +78,34 @@ test('companies list: search, industry filter, registry filter, phone cards, pre
   const beta = `Beta ${suffix}`;
   await createCompany(page, { name: acme, industry: 'Construction' });
   await createCompany(page, { name: beta, industry: 'Software' });
+  const acmeRows = await page.request.post(
+    new URL('api/crmCompanies/findMany', appRoot).toString(),
+    {
+      data: { filter: { name: acme }, limit: 1 },
+      headers: { origin: applicationOrigin },
+    },
+  );
+  expect(acmeRows.ok()).toBe(true);
+  const acmeCompanyId = (
+    (await acmeRows.json()) as { data: Array<{ id: string }> }
+  ).data[0]?.id;
+  expect(acmeCompanyId).toBeTruthy();
+  const acmeContactId = await createContact(page, {
+    companyId: acmeCompanyId!,
+    firstName: 'Alex',
+    lastName: `Client ${suffix}`,
+  });
+  const relationship = await page.request.post(
+    new URL('api/crmClientRelationships/create', appRoot).toString(),
+    {
+      data: { partyRole: 'client', contactId: acmeContactId },
+      headers: {
+        origin: applicationOrigin,
+        'Idempotency-Key': `${Date.now()}.${randomUUID()}`,
+      },
+    },
+  );
+  expect(relationship.ok(), await relationship.text()).toBe(true);
 
   await page.goto(new URL('crm/companies', appRoot).toString());
   await expect(page.getByRole('link', { name: acme })).toBeVisible();
@@ -104,7 +155,7 @@ test('companies list: search, industry filter, registry filter, phone cards, pre
   await expect(preview.getByText('Contact persons')).toBeVisible();
   await expect(preview.getByText('Client relationships')).toBeVisible();
   await expect(
-    preview.getByText('No client relationship is recorded for this company.'),
+    preview.getByRole('link', { name: `Alex Client ${suffix}` }),
   ).toBeVisible();
   await expect(preview.getByText('Email', { exact: true })).toHaveCount(0);
   await preview.getByRole('button', { name: 'Cancel' }).click();

@@ -19,6 +19,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import locales from '../../client/locales/index.js';
 import CrmCompaniesPage from '../../client/pages/crm/companies.js';
+import { listAllCrmRows } from '../../client/pages/crm/model.js';
 import packageMetadata from '../../package.json' with { type: 'json' };
 
 const namespace = packageMetadata.name;
@@ -159,6 +160,33 @@ describe('companies list', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'New company' }));
     expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+  });
+
+  it('loads all repository rows in bounded pages', async () => {
+    const offsets: number[] = [];
+    const pageApi = {
+      request: vi.fn(async ({ body }: { body?: string }) => {
+        const input = JSON.parse(body ?? '{}') as { offset?: number };
+        const offset = input.offset ?? 0;
+        offsets.push(offset);
+        const data =
+          offset === 0
+            ? Array.from({ length: 100 }, (_, index) => ({
+                id: `contact-${index + 1}`,
+              }))
+            : [{ id: 'contact-101' }];
+        return { data };
+      }),
+    };
+
+    const rows = await listAllCrmRows<{ id: string }>(
+      pageApi as never,
+      'crmContacts',
+    );
+
+    expect(offsets).toEqual([0, 100]);
+    expect(rows).toHaveLength(101);
+    expect(rows.at(-1)?.id).toBe('contact-101');
   });
 });
 

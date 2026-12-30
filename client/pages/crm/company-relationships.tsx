@@ -166,7 +166,13 @@ export function ClientRelationshipsSection({
     let active = true;
     // oxlint-disable-next-line react/set-state-in-effect -- The first load starts here; the answer toggles the status.
     setStatus('loading');
-    getCompanyClientRelationships(api, companyId).then(
+    getCompanyClientRelationships(
+      api,
+      companyId,
+      contacts
+        .filter((contact) => contact.companyId === companyId)
+        .map((contact) => contact.id),
+    ).then(
       (next) => {
         if (!active) return;
         setRows(next);
@@ -179,7 +185,7 @@ export function ClientRelationshipsSection({
     return () => {
       active = false;
     };
-  }, [api, can, companyId, revision]);
+  }, [api, can, companyId, contacts, revision]);
 
   if (!can) return null;
   return (

@@ -75,28 +75,39 @@ function seedReview(values: {
   companyName: string;
   legacyEmail: string;
 }): string {
+  return seedReviews([values])[0]!;
+}
+
+function seedReviews(
+  values: readonly {
+    companyId: string;
+    companyName: string;
+    legacyEmail: string;
+  }[],
+): string[] {
   if (!databaseFile) throw new Error('E2E_DATABASE_FILE is not set.');
-  const id = randomUUID();
+  const ids = values.map(() => randomUUID());
   const database = new DatabaseSync(databaseFile);
   try {
     database.exec('PRAGMA busy_timeout = 15000');
-    database
-      .prepare(
-        `INSERT INTO crm_company_email_migration_review
-           (id, company_id, company_name, legacy_email, status, created_at)
-         VALUES (?, ?, ?, ?, 'pending', ?)`,
-      )
-      .run(
-        id,
-        values.companyId,
-        values.companyName,
-        values.legacyEmail,
-        new Date().toISOString(),
+    const insert = database.prepare(
+      `INSERT INTO crm_company_email_migration_review
+         (id, company_id, company_name, legacy_email, status, created_at)
+       VALUES (?, ?, ?, ?, 'pending', ?)`,
+    );
+    values.forEach((value, index) => {
+      insert.run(
+        ids[index],
+        value.companyId,
+        value.companyName,
+        value.legacyEmail,
+        new Date(Date.now() + index).toISOString(),
       );
+    });
   } finally {
     database.close();
   }
-  return id;
+  return ids;
 }
 
 function reviewRow(page: Page, legacyEmail: string) {
@@ -235,4 +246,29 @@ test('an unused address is marked outdated with its note, and the filter follows
   await page.getByLabel('Review status').click();
   await page.getByRole('option', { name: 'Waiting' }).click();
   await expect(row).toHaveCount(0);
+});
+
+test('the legacy queue counts and shows entries after the first 100', async ({
+  page,
+}) => {
+  test.skip(
+    !databaseFile,
+    'Set E2E_DATABASE_FILE (pnpm test:e2e:app provides it).',
+  );
+  test.setTimeout(300_000);
+  await signIn(page);
+  const suffix = Date.now();
+  const companyName = `Large queue company ${suffix}`;
+  const companyId = await createCompany(page, companyName);
+  const entries = Array.from({ length: 105 }, (_, index) => ({
+    companyId,
+    companyName,
+    legacyEmail: `legacy.${suffix}.${String(index + 1).padStart(3, '0')}@example.test`,
+  }));
+  seedReviews(entries);
+
+  await page.goto(new URL('crm/companies', appRoot).toString());
+  await expect(page.getByText('105 waiting')).toBeVisible();
+  await expect(page.locator('li[data-review-id]')).toHaveCount(105);
+  await expect(reviewRow(page, entries[104]!.legacyEmail)).toBeVisible();
 });

@@ -160,9 +160,11 @@ function useCompanyListState() {
 export default function CrmCompaniesPage(): ReactElement {
   const { t } = useTranslation();
   const api = useApiClient();
-  const { rows, loading, error, errorStatus, reload } =
-    useCrmRows<CrmCompany>('crmCompanies');
-  const contacts = useCrmRows<CrmContact>('crmContacts');
+  const { rows, loading, error, errorStatus, reload } = useCrmRows<CrmCompany>(
+    'crmCompanies',
+    { all: true },
+  );
+  const contacts = useCrmRows<CrmContact>('crmContacts', { all: true });
   const [contactCompanyId, setContactCompanyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const {
