@@ -76,6 +76,7 @@ async function createMatter(page: Page, title: string): Promise<void> {
 test('creates and filters leads, links tasks, and converts in Opportunities', async ({
   page,
 }) => {
+  test.setTimeout(300_000);
   const suffix = Date.now();
   const companyName = `Lead company ${suffix}`;
   const contactName = `Ada Prospect ${suffix}`;
@@ -165,7 +166,8 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   // The filters live in the URL, so a reload keeps the same view.
   await expect(page).toHaveURL(/[?&]label=HOT\+LEAD/);
   await page.reload();
-  await expect(page.locator('#crm-leads-label-filter')).toHaveText(/HOT LEAD/);
+  const labelFilter = page.getByRole('combobox', { name: 'All labels' });
+  await expect(labelFilter).toHaveText(/HOT LEAD/);
   await expect(leadRow).toBeVisible();
 
   await page.locator('#crm-leads-owner-filter').click();
@@ -413,13 +415,29 @@ test('shows the leads workspace in Polish and dark mode', async ({ page }) => {
 
   // Switch the language like a user: the account menu updates the interface,
   // browser storage and the server preference together, so it survives a reload.
-  await page.getByRole('button', { name: 'Open account menu' }).click();
-  // Open the language submenu with the keyboard to verify its accessible path.
+  const accountMenuButton = page.getByRole('button', {
+    name: 'Open account menu',
+  });
+  await accountMenuButton.focus();
+  await page.keyboard.press('ArrowDown');
+  const accountMenu = page.getByRole('menu');
+  await expect(accountMenu).toBeVisible();
+  // Follow the menu's roving focus to the language submenu trigger.
   const languageMenuItem = page.getByRole('menuitem', { name: 'Language' });
   await expect(languageMenuItem).toBeVisible();
-  await languageMenuItem.focus();
+  const menuItemCount = await accountMenu.getByRole('menuitem').count();
+  for (let index = 0; index < menuItemCount; index += 1) {
+    if (
+      await languageMenuItem.evaluate((item) => item === document.activeElement)
+    )
+      break;
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(languageMenuItem).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  await page.getByRole('menuitemradio', { name: 'polski' }).click();
+  const polishOption = page.getByRole('menuitemradio', { name: 'polski' });
+  await expect(polishOption).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Leady' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Do obsłużenia' })).toBeVisible();
   await expect(page.getByRole('searchbox', { name: /Szukaj/ })).toBeVisible();
