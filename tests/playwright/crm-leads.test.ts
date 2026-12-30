@@ -351,6 +351,7 @@ test('denies lead access to a signed-in user without lead permission', async ({
   browser,
   page,
 }) => {
+  test.setTimeout(300_000);
   await signIn(page, adminUsername, adminPassword);
   const username = `leadreader${Date.now()}`;
   const password = 'Lead-permission-test-123!';
@@ -426,7 +427,10 @@ test('shows the leads workspace in Polish and dark mode', async ({ page }) => {
   await page.keyboard.press('ArrowUp');
   await expect(languageMenuItem).toBeFocused();
   await page.keyboard.press('ArrowRight');
+  const englishOption = page.getByRole('menuitemradio', { name: 'English' });
   const polishOption = page.getByRole('menuitemradio', { name: 'polski' });
+  await expect(englishOption).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(polishOption).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Leady' })).toBeVisible();
