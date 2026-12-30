@@ -172,6 +172,11 @@ test('previews opportunity data from list and Kanban, persists activity and keep
   await page.goto(appPath('/crm/opportunities'));
   await expect(page.getByTestId('opportunities-kanban')).toBeVisible();
   await page.getByRole('tab', { name: 'List' }).click();
+  // Wait for the list's first data render: typing into the search box while the
+  // list is still mounting can lose the debounced value with the re-render.
+  await expect(
+    page.getByRole('link', { name: title, exact: true }),
+  ).toBeVisible();
   // A populated list pages, so narrow it to the deal this test created.
   const dealsSearch = page.getByRole('searchbox', {
     name: 'Search deals or companies',
@@ -293,7 +298,9 @@ test('previews opportunity data from list and Kanban, persists activity and keep
     /\S+/,
   );
 
-  await page.getByLabel('Activity').fill('Review the revised proposal');
+  await page
+    .getByRole('textbox', { name: 'Activity', exact: true })
+    .fill('Review the revised proposal');
   await page
     .getByLabel('Description')
     .fill('Confirm the updated commercial terms with Morgan.');
@@ -530,16 +537,26 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
   const taskDeal = await createOpportunity(page, taskTitle);
 
   // Drive the real lifecycle to Negotiation; the UI then performs the Win transition.
-  for (const [index, transition] of [
-    'qualify',
-    'propose',
-    'negotiate',
-  ].entries()) {
+  for (const transition of ['qualify', 'propose', 'negotiate']) {
+    const viewResponse = await page
+      .context()
+      .request.get(apiPath(`/crmOpportunities/${wonDeal.id}/view`));
+    expect(viewResponse.status()).toBe(200);
+    const viewBody = (await viewResponse.json()) as {
+      data?: { version?: unknown; record?: { version?: unknown } };
+    };
+    const currentVersion =
+      viewBody.data?.record?.version ?? viewBody.data?.version;
+    if (typeof currentVersion !== 'number') {
+      throw new Error(
+        'The opportunity lifecycle view did not return its current version.',
+      );
+    }
     const response = await page
       .context()
       .request.post(apiPath(`/crmOpportunities/${wonDeal.id}/fire`), {
         headers: writeHeaders(),
-        data: { transition, expectVersion: index },
+        data: { transition, expectVersion: currentVersion },
       });
     expect(response.status()).toBe(200);
   }
@@ -565,8 +582,22 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
   await expect(page.getByRole('region', { name: 'Lost' })).toHaveCount(0);
 
   const taskCard = page.locator(`[data-opportunity-id="${taskDeal.id}"]`);
-  await expect(taskCard.getByText('Send pricing follow-up')).toBeVisible();
-  await expect(taskCard).toContainText('Upcoming');
+  const activityIndicator = taskCard.locator(
+    '[data-activity-health="scheduled"]',
+  );
+  await expect(activityIndicator).toBeVisible();
+  await expect(activityIndicator).toHaveAccessibleName(
+    /Send pricing follow-up/,
+  );
+  await activityIndicator.click();
+  const activityPopover = page.locator('[data-slot="popover-content"]');
+  await expect(
+    activityPopover.getByText('Next activity scheduled', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    activityPopover.getByText('Send pricing follow-up', { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
 
   const wonCard = page.locator(`[data-opportunity-id="${wonDeal.id}"]`);
   await wonCard
@@ -574,24 +605,14 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
     .click();
   await page.getByRole('menuitem', { name: 'Mark as won' }).click();
   await expect(wonCard).toHaveCount(0);
-  await page.getByRole('button', { name: /Won/ }).click();
-  await expect(
-    page.getByRole('link', { name: wonTitle, exact: true }),
-  ).toBeVisible();
 
-  await page.getByRole('button', { name: /Open/ }).click();
   const lostCard = page.locator(`[data-opportunity-id="${lostDeal.id}"]`);
   await lostCard
     .getByRole('button', { name: `Actions for ${lostTitle}` })
     .click();
-  await page.getByRole('menuitem', { name: 'Mark as lost' }).click();
+  await page.getByRole('menuitem', { name: 'Lose', exact: true }).click();
   await expect(lostCard).toHaveCount(0);
-  await page.getByRole('button', { name: /Lost/ }).click();
-  await expect(
-    page.getByRole('link', { name: lostTitle, exact: true }),
-  ).toBeVisible();
 
-  await page.getByRole('button', { name: /Open/ }).click();
   const deleteCard = page.locator(`[data-opportunity-id="${deleteDeal.id}"]`);
   await deleteCard
     .getByRole('button', { name: `Actions for ${deleteTitle}` })
@@ -601,4 +622,18 @@ test('uses outcome filters instead of Won/Lost columns and exposes deal activity
   await expect(dialog.getByText(deleteTitle)).toBeVisible();
   await dialog.getByRole('button', { name: 'Delete opportunity' }).click();
   await expect(deleteCard).toHaveCount(0);
+
+  // Outcomes are filters, not board columns: each one switches to the list.
+  await page.getByRole('button', { name: /^Won \d+$/ }).click();
+  await expect(
+    page.getByRole('link', { name: wonTitle, exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /^Lost \d+$/ }).click();
+  await expect(
+    page.getByRole('link', { name: lostTitle, exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /^Open \d+$/ }).click();
+  await expect(
+    page.getByRole('link', { name: deleteTitle, exact: true }),
+  ).toHaveCount(0);
 });
