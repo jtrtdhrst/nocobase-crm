@@ -177,7 +177,7 @@ test('persists task status, manual and timer entries, user links and totals', as
   ).toBe(12_003);
 
   const connection = app.container.resolve(databaseManagerToken).connection();
-  const additionalTasks = Array.from({ length: 100 }, (_, index) => ({
+  const additionalTasks = Array.from({ length: 101 }, (_, index) => ({
     id: randomUUID(),
     subject: `Visible total task ${index}`,
     status: 'open',
