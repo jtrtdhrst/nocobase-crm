@@ -28,10 +28,12 @@ const demo: CrmOpportunity = {
   currency: 'PLN',
   stage: 'new',
   lifecycleVersion: 0,
+  ownerId: 'owner-1',
 };
 
 interface BoardOptions {
   readonly rows?: readonly CrmOpportunity[];
+  readonly contactNames?: ReadonlyMap<string, string>;
   readonly canMarkWon?: boolean;
   readonly canMarkLost?: boolean;
   readonly onMove?: (opportunity: CrmOpportunity, stage: string) => void;
@@ -43,6 +45,7 @@ interface BoardOptions {
 function renderBoard(
   {
     rows = [demo],
+    contactNames = new Map(),
     canMarkWon = false,
     canMarkLost = false,
     onMove = () => undefined,
@@ -57,6 +60,7 @@ function renderBoard(
       rows={rows}
       loading={false}
       companyNames={new Map([['company-1', 'Acme Kanban Ltd']])}
+      contactNames={contactNames}
       movingId={null}
       tasksByOpportunity={new Map()}
       activityAccess='view'
@@ -84,6 +88,21 @@ describe('opportunities kanban board', () => {
     expect(screen.queryByRole('region', { name: 'Lost' })).toBeNull();
     expect(screen.getByText('Kanban demo deal')).toBeTruthy();
     expect(screen.getByText('Acme Kanban Ltd')).toBeTruthy();
+  });
+
+  it('shows the contact as the client when an opportunity has no company', async () => {
+    const contactOnly: CrmOpportunity = {
+      ...demo,
+      companyId: null,
+      contactId: 'contact-1',
+    };
+    await renderBoard({
+      rows: [contactOnly],
+      contactNames: new Map([['contact-1', 'Ada Contact']]),
+    });
+    const card = document.querySelector('[data-opportunity-id="opp-demo"]');
+    expect(card).toBeTruthy();
+    expect(within(card as HTMLElement).getByText('Ada Contact')).toBeTruthy();
   });
 
   it('reports the target stage when a card is dropped on a later column', async () => {

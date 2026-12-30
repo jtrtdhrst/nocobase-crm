@@ -313,6 +313,15 @@ test('records Won and Lost as outcomes and keeps the outcome filter in the URL',
   const lostRow = page.getByRole('row').filter({ hasText: lostTitle });
   await expect(lostRow).toBeVisible();
   await expect(lostRow.getByText('Lost', { exact: true })).toBeVisible();
+  await page.reload();
+  const persistedLostRow = page.getByRole('row').filter({ hasText: lostTitle });
+  await expect(
+    page.getByRole('button', { name: /^Lost \d+$/ }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(persistedLostRow).toBeVisible();
+  await expect(
+    persistedLostRow.getByText('Lost', { exact: true }),
+  ).toBeVisible();
 
   // Open is the default outcome and lives without a `status` parameter; All deals lists
   // both outcomes together.
@@ -362,6 +371,11 @@ test('switches Won, Lost and All outcome lists to the open Kanban in one URL upd
     await expect(page.getByRole('tab', { name: 'Kanban' })).toHaveAttribute(
       'aria-selected',
       'true',
+    );
+    await expect(page.getByTestId('opportunities-kanban')).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(
+      (url) => !url.searchParams.has('status') && !url.searchParams.has('view'),
     );
     await expect(page.getByTestId('opportunities-kanban')).toBeVisible();
     if (outcome === 'all') {
@@ -624,7 +638,7 @@ test('creates and deletes an opportunity from the page', async ({ page }) => {
 
 test('phone layout keeps the page inside the viewport and the board its own scroller', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signIn(page);
   const company = await createCompany(page);
@@ -668,5 +682,8 @@ test('phone layout keeps the page inside the viewport and the board its own scro
     await page.reload();
     await expect(board).toBeVisible();
     await expect(page.locator('html')).toHaveClass(new RegExp(scheme));
+    await page.screenshot({
+      path: testInfo.outputPath(`opportunity-kanban-${scheme}-mobile.png`),
+    });
   }
 });

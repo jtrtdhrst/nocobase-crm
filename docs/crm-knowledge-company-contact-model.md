@@ -1,6 +1,6 @@
 # CRM Knowledge tab update — company and contact persons
 
-The system documentation and current PRD in the project Knowledge base have been updated for this change. This file keeps the matching application Knowledge entry content; the deployed CRM `/crm/knowledge` tab is not directly accessible from this run because no authorized CRM session or API key was provided.
+The system documentation and current PRD in the project Knowledge base are maintained through the authorized `nb-studio` Knowledge commands. This file keeps the matching repository-side entry content.
 
 ## System documentation entry (update)
 
@@ -12,6 +12,7 @@ The system documentation and current PRD in the project Knowledge base have been
 - **Utwórz lead** otwiera formularz z uzupełnioną firmą i listą jej osób; osobę można wybrać albo pozostawić puste pole.
 - **Utwórz projekt** działa zgodnie z zasadą PM-20: projekt powstaje wyłącznie z wygranej szansy (Won). Jeżeli firma nie ma widocznej wygranej szansy, akcja jest nieaktywna i wyjaśnia kolejność Lead → Opportunity → Won → Project. Lista wygranych szans i uprawnienia są pobierane z serwera w zakresie zalogowanej osoby. Wybór szansy tworzy projekt (albo otwiera istniejący; jedna szansa ma najwyżej jeden projekt, wymuszone unikalnym `sourceOpportunityId`).
 - Szansa może być przypisana do firmy, kontaktu albo obu. Jeśli nie ma firmy, nazwa kontaktu jest klientem widocznym na karcie Kanban, w tabeli i na karcie mobilnej; wyszukiwanie znajduje szanse również po nazwie kontaktu. Gdy przypisano firmę i kontakt, jako klient wyświetla się firma.
+- Formularz i API wymagają co najmniej jednej relacji firmy lub kontaktu przy tworzeniu szansy; można wskazać obie, ale nie można zapisać szansy bez żadnej.
 - Przełączenie listy Won, Lost lub Wszystkie na Kanban usuwa filtr wyniku i wraca do aktywnego lejka w jednej zmianie adresu. Won i Lost pozostają wynikami, a nie kolumnami Kanban.
 - **Migracja starych e-maili firm** (`202612190001_remove_crm_company_email`): jeżeli firma miała dokładnie jedną osobę bez e-maila, adres firmy trafił do niej; w pozostałych przypadkach (brak osób, wiele osób, osoba ma już inny e-mail) adres zachowano w technicznej kolekcji `crmCompanyEmailMigrationReview` do decyzji administratora. Kolejka nie jest częścią modelu firmy i nie jest dostępna przez zwykłe endpointy CRM. Administrator może przypisać adres do wybranej osoby (tylko gdy nie ma ona innego e-maila) albo oznaczyć go jako nieaktualny; decyzja, osoba i czas są zapisane. Rollback odtwarza kolumnę i wartości nierozstrzygnięte; jeżeli adres został już ręcznie rozstrzygnięty, rollback odmawia wprost zamiast nadpisywać dane kontaktów.
 - Uprawnienia: `crm.projects` (view/create) dla projektu oraz `crm.companyEmailMigration` (view/resolve) dla kolejki migracji. Oba są osobnymi zasobami przyznawanymi jawnie przez administratora; kolejka migracji nie jest widoczna w zwykłym modelu firmy.
