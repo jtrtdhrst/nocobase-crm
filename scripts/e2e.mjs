@@ -30,7 +30,10 @@ const root = path.resolve(import.meta.dirname, '..');
  */
 function pnpmCommand(args) {
   if (process.platform !== 'win32') return ['pnpm', args];
-  const quote = (arg) => (/^[\w@./:=+-]+$/.test(arg) ? arg : `"${arg.replace(/"/g, '""')}"`);
+  const quote = (arg) => {
+    if (/^[\w@./:=+-]+$/.test(arg)) return arg;
+    return `"${arg.replace(/"/g, '""')}"`;
+  };
   const line = ['pnpm', ...args].map(quote).join(' ');
   return [process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', line]];
 }
