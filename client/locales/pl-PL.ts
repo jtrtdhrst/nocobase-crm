@@ -143,6 +143,7 @@ const plPL = {
     hideColumn: 'Ukryj',
     lastPage: 'Przejdź do ostatniej strony',
     nextPage: 'Przejdź do następnej strony',
+    noResults: 'Brak wyników',
     pageOf: 'Strona {{page}} z {{pageCount}}',
     previousPage: 'Przejdź do poprzedniej strony',
     removeCondition: 'Usuń {{condition}}',
