@@ -18,6 +18,7 @@ import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import locales from '../../client/locales/index.js';
+import { AttachmentDialog } from '../../client/pages/crm/customer-forms.js';
 import Customer360Page from '../../client/pages/crm/customer-profile.js';
 import packageMetadata from '../../package.json' with { type: 'json' };
 
@@ -41,12 +42,16 @@ const permissions: AuthorizationSnapshot = {
     },
     {
       resource: { type: 'composite', id: 'crm.projects' },
-      actions: ['create'],
+      actions: ['view', 'create'],
     },
   ],
 };
 
 let wonOpportunities: Array<Record<string, unknown>> = [];
+let profileFailure: Response | null = null;
+let contactProfileFailure: Response | null = null;
+let projectsFailure: Response | null = null;
+let projects: Array<Record<string, unknown>> = [];
 
 const profile = {
   customer: {
@@ -203,15 +208,25 @@ const api = vi.fn((call: ApiCall) => {
     call.path.includes('crmCustomers') &&
     call.path.endsWith('/360')
   ) {
-    return { data: profile };
+    if (call.path.includes('/contact/')) {
+      return contactProfileFailure ?? { data: profile };
+    }
+    return profileFailure ?? { data: profile };
   }
   if (call.method === 'GET' && call.path.endsWith('/wonOpportunities')) {
     return { data: wonOpportunities };
   }
+  if (call.method === 'GET' && call.path.endsWith('crmProjects/list')) {
+    return (
+      projectsFailure ?? {
+        data: { projects, opportunities: [], companies: [] },
+      }
+    );
+  }
   return new Response(null, { status: 404 });
 });
 
-async function renderProfile(): Promise<void> {
+async function renderProfile(locale = 'en-US'): Promise<void> {
   await renderWithApp(
     <AuthenticationProvider>
       <Routes>
@@ -223,7 +238,37 @@ async function renderProfile(): Promise<void> {
     </AuthenticationProvider>,
     {
       route: '/crm/customers/company/company-1',
-      locale: 'en-US',
+      locale,
+      namespace,
+      namespaces,
+      fetch: answerApi(api),
+      services: (app) => {
+        app.container.instance(authenticationClientToken, {
+          getSession,
+        } as never);
+        app.container.singleton(
+          authorizationClientToken,
+          (resolver) =>
+            new AuthorizationClient(resolver.resolve(apiClientToken)),
+        );
+      },
+    },
+  );
+}
+
+async function renderAttachmentDialog(locale = 'en-US'): Promise<void> {
+  await renderWithApp(
+    <AuthenticationProvider>
+      <AttachmentDialog
+        open
+        onOpenChange={vi.fn()}
+        customerKind='company'
+        customerId='company-1'
+        onUploaded={vi.fn(async () => undefined)}
+      />
+    </AuthenticationProvider>,
+    {
+      locale,
       namespace,
       namespaces,
       fetch: answerApi(api),
@@ -245,6 +290,10 @@ describe('Customer 360 profile', () => {
   beforeEach(() => {
     api.mockClear();
     wonOpportunities = [];
+    profileFailure = null;
+    contactProfileFailure = null;
+    projectsFailure = null;
+    projects = [];
   });
 
   it('shows the identity, every relationship section and a linked timeline', async () => {
@@ -306,6 +355,18 @@ describe('Customer 360 profile', () => {
     ).toBeVisible();
   });
 
+  it.each([
+    ['pl-PL', 'Firma i osoba kontaktowa', 'Dodaj notatkę'],
+    ['zh-CN', '公司与联系人', '添加备注'],
+  ])(
+    'renders Customer 360 actions and form entry points in %s',
+    async (locale, identity, addNote) => {
+      await renderProfile(locale);
+      expect(await screen.findByText(identity, { exact: true })).toBeVisible();
+      expect(screen.getByRole('button', { name: addNote })).toBeVisible();
+    },
+  );
+
   it('offers a won opportunity when creating a project', async () => {
     wonOpportunities = [
       {
@@ -326,5 +387,131 @@ describe('Customer 360 profile', () => {
       await screen.findByRole('dialog', { name: 'Create project' }),
     ).toBeVisible();
     expect(await screen.findByText('Acme renewal')).toBeVisible();
+  });
+
+  it('lists this customer’s delivery projects in their own section', async () => {
+    projects = [
+      {
+        id: 'project-1',
+        title: 'Acme delivery',
+        companyId: 'company-1',
+        status: 'in_progress',
+        createdAt: '2026-12-18T09:00:00.000Z',
+      },
+      {
+        id: 'project-2',
+        title: 'Another company’s delivery',
+        companyId: 'company-2',
+        status: 'planned',
+        createdAt: '2026-12-18T10:00:00.000Z',
+      },
+      {
+        id: 'project-3',
+        title: 'Jan’s delivery through the company',
+        contactId: 'contact-1',
+        status: 'planned',
+        createdAt: '2026-12-18T11:00:00.000Z',
+      },
+    ];
+    await renderProfile();
+    const link = await screen.findByRole('link', { name: 'Acme delivery' });
+    expect(link).toHaveAttribute('href', '/crm/projects/project-1');
+    expect(
+      await screen.findByRole('link', {
+        name: 'Jan’s delivery through the company',
+      }),
+    ).toHaveAttribute('href', '/crm/projects/project-3');
+    expect(screen.getByText('In progress')).toBeVisible();
+    expect(
+      screen.queryByRole('link', { name: 'Another company’s delivery' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows a failed project read as an error, not as no projects', async () => {
+    projectsFailure = new Response(null, { status: 500 });
+    await renderProfile();
+    await screen.findByRole('heading', { name: /Acme Sp\. z o\.o\./ });
+    expect(
+      (await screen.findAllByText('This section could not be loaded.')).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryByText('No delivery projects for this customer.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('retries a failed project read and shows the returned project', async () => {
+    projectsFailure = new Response(null, { status: 500 });
+    await renderProfile();
+    await screen.findByText('This section could not be loaded.');
+    projectsFailure = null;
+    projects = [
+      {
+        id: 'project-retried',
+        title: 'Recovered delivery',
+        companyId: 'company-1',
+        status: 'planned',
+      },
+    ];
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(
+      await screen.findByRole('link', { name: 'Recovered delivery' }),
+    ).toHaveAttribute('href', '/crm/projects/project-retried');
+  });
+
+  it('does not show the previous customer after a route change fails to load', async () => {
+    await renderProfile();
+    expect(
+      await screen.findByRole('heading', { name: /Acme Sp\. z o\.o\./ }),
+    ).toBeVisible();
+    contactProfileFailure = new Response(null, { status: 503 });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Jan Kowalski' }));
+
+    expect(
+      (await screen.findAllByText('This section could not be loaded.')).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole('heading', { name: /Acme Sp\. z o\.o\./ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Jan Kowalski' })).toBeNull();
+    expect(
+      screen.queryByText('No delivery projects for this customer.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('preserves the file upload validation message', async () => {
+    await renderAttachmentDialog();
+    const file = new File(
+      [new Uint8Array(20 * 1024 * 1024 + 1)],
+      'oversized-contract.pdf',
+      { type: 'application/pdf' },
+    );
+
+    fireEvent.change(screen.getByLabelText('Choose file'), {
+      target: { files: [file] },
+    });
+
+    expect(
+      await screen.findByText('File exceeds the maximum size.', {
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(
+      screen.queryByText('The request failed. Please try again.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps a failed contacts read visible as an error instead of an empty company', async () => {
+    profileFailure = new Response(null, { status: 500 });
+    await renderProfile();
+    expect(
+      await screen.findByText('Contact persons could not be loaded.'),
+    ).toBeVisible();
+    expect(
+      screen.queryByText('No contact person is recorded yet.'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText('Unable to load this customer.').length,
+    ).toBeGreaterThan(0);
   });
 });

@@ -1,8 +1,8 @@
-# CRM Knowledge tab update — company and contact persons
+# CRM Knowledge tab update — company, contact persons and Customer 360
 
-This file is the documentation to add to the CRM Knowledge tab (`/crm/knowledge`) in the deployed CRM application. The runner could not write to that tab (no authorized session or API key for the deployed CRM app was offered to this run), so the entry is delivered as a file here. Add it to the existing system documentation entry and append the PRD delta below to the PRD file.
+This file updates the existing company and contact-person documentation in the CRM Knowledge tab (`/crm/knowledge`). Apply it to that entry rather than creating a duplicate, and keep the PRD in that tab aligned with the shipped requirements below.
 
-## System documentation entry (add)
+## System documentation entry (update)
 
 ### Firma i osoby kontaktowe
 
@@ -14,10 +14,21 @@ This file is the documentation to add to the CRM Knowledge tab (`/crm/knowledge`
 - **Migracja starych e-maili firm** (`202612190001_remove_crm_company_email`): jeżeli firma miała dokładnie jedną osobę bez e-maila, adres firmy trafił do niej; w pozostałych przypadkach (brak osób, wiele osób, osoba ma już inny e-mail) adres zachowano w technicznej kolekcji `crmCompanyEmailMigrationReview` do decyzji administratora. Kolejka nie jest częścią modelu firmy i nie jest dostępna przez zwykłe endpointy CRM. Administrator może przypisać adres do wybranej osoby (tylko gdy nie ma ona innego e-maila) albo oznaczyć go jako nieaktualny; decyzja, osoba i czas są zapisane. Rollback odtwarza kolumnę i wartości nierozstrzygnięte; jeżeli adres został już ręcznie rozstrzygnięty, rollback odmawia wprost zamiast nadpisywać dane kontaktów.
 - Uprawnienia: `crm.projects` (view/create) dla projektu oraz `crm.companyEmailMigration` (view/resolve) dla kolejki migracji. Oba są osobnymi zasobami przyznawanymi jawnie przez administratora; kolejka migracji nie jest widoczna w zwykłym modelu firmy.
 
-## PRD delta (append to the PRD file in the Knowledge tab)
+### Profil Customer 360 i relacje firmy
+
+- Profil `/crm/customers/:customerType/:customerId` używa istniejącej firmy lub osoby. W jednym miejscu pokazuje dane klienta, osoby firmy, szanse, projekty, historię leadów, zadania i spotkania, e-maile, załączniki, notatki/decyzje/ustalenia, sprawy prawne, ostatnie działania oraz chronologiczną oś relacji.
+- Sekcje pokazują wczytywanie, błąd albo brak danych osobno. Lista projektów jest odczytywana niezależnie od danych profilu. Błąd odczytu firmy albo jej osób jest widoczny jako błąd, nigdy jako brak osób.
+- **Utwórz lead** przechodzi do formularza z wybraną firmą. **Utwórz projekt** pozwala wybrać widoczną wygraną szansę i tworzy projekt albo otwiera już istniejący. Bez wygranej szansy akcja jest nieaktywna i wyjaśnia kolejność Lead → Opportunity → Won → Project.
+- Z profilu można dodać osobę kontaktową, notatkę, decyzję, ustalenie, spotkanie, e-mail lub załącznik do 20 MB. Kliknięcie powiązanego wpisu otwiera drawer rekordu; dozwolone usuwanie i pobieranie wykonuje się z tego drawera, a profil odświeża się po zmianie.
+- Widoczne teksty Customer 360 są dostępne po angielsku, chińsku i polsku. Widok mieści się na ekranie 1440 px i 390 px, działa w jasnym i ciemnym motywie oraz obsługuje klawiaturę i dotyk.
+
+## PRD delta (update the matching requirements in the PRD file in the Knowledge tab)
 
 - Firma = organizacja bez e-maila; e-mail wyłącznie na osobie kontaktowej; wiele osób na firmę; kontakt może nie mieć firmy.
 - Migracja legacy e-maili bez utraty danych: automatyczne przeniesienie tylko do jedynej osoby bez e-maila, kolejka przeglądu dla nierozstrzygniętych adresów, jawny konflikt rollbacku, ślad decyzji administratora.
 - Podgląd firmy (lista) i Customer 360 to spójne centra relacji: osoby kontaktowe z linkami, dodawanie osoby, tworzenie leada z uzupełnioną firmą.
 - Projekt wyłącznie z wygranej szansy; bez wygranej akcja wyjaśnia kolejność Lead → Opportunity → Won → Project; powtórzenie otwiera istniejący projekt.
+- Customer 360 ma niezależne stany wczytywania, błędu i pustki dla sekcji, a kontakty są pokazane jako błąd, gdy ich odczyt się nie powiedzie. Powiązane rekordy otwierają się w drawerze.
+- Formularze profilu obsługują notatki, decyzje, ustalenia, spotkania, e-maile i załączniki do 20 MB; usunięcie rekordu albo pobranie załącznika odbywa się w drawerze.
+- Teksty profilu, relacji firmy, formularzy i drawera są kompletne w en-US, zh-CN i pl-PL; interakcje działają klawiaturą i dotykiem na szerokim i wąskim ekranie oraz w obu motywach.
 - Poza zakresem: fikcyjna osoba dla ogólnego e-maila firmy, przenoszenie telefonu firmy, przebudowa istniejących leadów i szans, zmiany logiki NIP/REGON/KRS/VAT.

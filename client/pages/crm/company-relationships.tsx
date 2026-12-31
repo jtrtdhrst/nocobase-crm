@@ -49,6 +49,8 @@ export interface ContactPersonsSectionProps {
   readonly loading?: boolean;
   readonly error?: string | null;
   readonly onAddContact: () => void;
+  /** Reads the people again after a failed load; omitted when the caller has no retry. */
+  readonly onRetry?: () => void;
 }
 
 /**
@@ -62,6 +64,7 @@ export function ContactPersonsSection({
   loading,
   error,
   onAddContact,
+  onRetry,
 }: ContactPersonsSectionProps): ReactElement {
   const { t } = useTranslation();
   const { can: canCreate } = useCan({
@@ -90,9 +93,16 @@ export function ContactPersonsSection({
           {t('status.loading')}
         </p>
       ) : error ? (
-        <p className='text-sm text-destructive' role='alert'>
-          {t('crm.companies.contactsLoadFailed')}
-        </p>
+        <div className='flex flex-col items-start gap-1'>
+          <p className='text-sm text-destructive' role='alert'>
+            {t('crm.companies.contactsLoadFailed')}
+          </p>
+          {onRetry ? (
+            <Button type='button' size='sm' variant='outline' onClick={onRetry}>
+              {t('crm.customers.retry')}
+            </Button>
+          ) : null}
+        </div>
       ) : contacts.length === 0 ? (
         <p className='text-sm text-muted-foreground'>
           {t('crm.companies.noContacts')}
@@ -100,17 +110,37 @@ export function ContactPersonsSection({
       ) : (
         <ul className='divide-y divide-border'>
           {contacts.map((person) => (
-            <li key={person.id} className='py-2 first:pt-0 last:pb-0'>
+            <li
+              key={person.id}
+              className='grid gap-1 py-2 first:pt-0 last:pb-0'
+            >
               <RecordLink
                 to={`/crm/customers/contact/${encodeURIComponent(person.id)}`}
               >
                 {personName(person) || person.id}
               </RecordLink>
-              <p className='text-xs text-muted-foreground'>
-                {[person.title, person.email, person.phone]
-                  .filter(Boolean)
-                  .join(' · ') || '—'}
-              </p>
+              <div className='flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground'>
+                {person.title ? <span>{person.title}</span> : null}
+                {person.email ? (
+                  <a
+                    className='break-all hover:underline focus-visible:rounded-sm focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+                    href={`mailto:${person.email}`}
+                  >
+                    {person.email}
+                  </a>
+                ) : null}
+                {person.phone ? (
+                  <a
+                    className='hover:underline focus-visible:rounded-sm focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+                    href={`tel:${person.phone.replace(/[^\d+]/gu, '')}`}
+                  >
+                    {person.phone}
+                  </a>
+                ) : null}
+                {!person.title && !person.email && !person.phone ? (
+                  <span>—</span>
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
@@ -247,6 +277,7 @@ export function CompanyRelationshipActions({
   const [wonStatus, setWonStatus] = useState<'loading' | 'ready' | 'error'>(
     'loading',
   );
+  const [wonRevision, setWonRevision] = useState(0);
   const [projectOpen, setProjectOpen] = useState(false);
   const [selected, setSelected] = useState('');
   const [projectError, setProjectError] = useState<string | null>(null);
@@ -270,7 +301,7 @@ export function CompanyRelationshipActions({
     return () => {
       active = false;
     };
-  }, [api, canCreateProject, companyId]);
+  }, [api, canCreateProject, companyId, wonRevision]);
 
   const startLead = (): void => {
     void navigate(`/crm/leads/new?companyId=${encodeURIComponent(companyId)}`);
@@ -302,6 +333,8 @@ export function CompanyRelationshipActions({
     }
   };
 
+  const sequenceId = `project-sequence-${companyId}`;
+
   return (
     <div className='flex flex-wrap items-center gap-2'>
       {canCreateLead ? (
@@ -314,10 +347,15 @@ export function CompanyRelationshipActions({
           type='button'
           variant='outline'
           disabled={wonStatus !== 'ready' || won.length === 0}
+          aria-describedby={
+            wonStatus === 'ready' && won.length === 0 ? sequenceId : undefined
+          }
           title={
-            wonStatus === 'ready' && won.length === 0
-              ? t('crm.companies.projectNeedsWon')
-              : undefined
+            wonStatus === 'loading'
+              ? t('crm.companies.checkingWon')
+              : wonStatus === 'ready' && won.length === 0
+                ? t('crm.companies.projectNeedsWon')
+                : undefined
           }
           onClick={() => {
             setSelected(won[0]?.id ?? '');
@@ -328,15 +366,30 @@ export function CompanyRelationshipActions({
           {t('crm.companies.createProject')}
         </Button>
       ) : null}
+      {canCreateProject && wonStatus === 'loading' ? (
+        <p className='w-full text-sm text-muted-foreground' role='status'>
+          {t('crm.companies.checkingWon')}
+        </p>
+      ) : null}
       {canCreateProject && wonStatus === 'ready' && won.length === 0 ? (
-        <p className='w-full text-sm text-muted-foreground'>
+        <p id={sequenceId} className='w-full text-sm text-muted-foreground'>
           {t('crm.companies.projectNeedsWon')}
         </p>
       ) : null}
       {canCreateProject && wonStatus === 'error' ? (
-        <p className='w-full text-sm text-destructive' role='alert'>
-          {t('crm.companies.wonLoadFailed')}
-        </p>
+        <div className='flex w-full flex-wrap items-center gap-2'>
+          <p className='text-sm text-destructive' role='alert'>
+            {t('crm.companies.wonLoadFailed')}
+          </p>
+          <Button
+            type='button'
+            size='sm'
+            variant='outline'
+            onClick={() => setWonRevision((revision) => revision + 1)}
+          >
+            {t('crm.customers.retry')}
+          </Button>
+        </div>
       ) : null}
       <Dialog open={projectOpen} onOpenChange={setProjectOpen}>
         <DialogContent>
