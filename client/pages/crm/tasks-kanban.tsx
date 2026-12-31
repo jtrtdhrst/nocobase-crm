@@ -131,7 +131,7 @@ export function TasksKanban({
                         type='button'
                         variant='ghost'
                         size='sm'
-                        className='h-auto min-w-0 flex-1 justify-start px-0 text-left font-medium whitespace-normal text-foreground hover:bg-transparent'
+                        className='h-auto min-w-0 flex-1 justify-start px-0 text-left font-medium whitespace-normal text-foreground transition-none hover:bg-transparent'
                         onClick={() => onView(task)}
                       >
                         {task.subject}

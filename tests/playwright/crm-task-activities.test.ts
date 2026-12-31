@@ -315,9 +315,30 @@ test('manages sales tasks from the list and the kanban without time tracking', a
         .locator('[data-task-id]')
         .filter({ hasText: subject }),
     ).toBeVisible();
-    await touchPage.evaluate(() =>
-      document.documentElement.classList.add('dark'),
-    );
+    const touchTitleColors = await touchPage.evaluate((expectedSubject) => {
+      document.documentElement.classList.add('dark');
+      const title = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('button'),
+      ).find((button) => button.textContent?.trim() === expectedSubject);
+      const heading = document.querySelector('h1');
+      if (!title || !heading) {
+        throw new Error('The task title or page heading was not rendered.');
+      }
+      return {
+        title: getComputedStyle(title).color,
+        heading: getComputedStyle(heading).color,
+      };
+    }, subject);
+    expect(touchTitleColors.title).toBe(touchTitleColors.heading);
+    await touchPage.waitForFunction(() => {
+      const status = document.querySelector('[data-testid^="task-status-"]');
+      return (
+        status !== null &&
+        status
+          .getAnimations()
+          .every((animation) => animation.playState === 'finished')
+      );
+    });
     await capture(touchPage, 'tasks-kanban-390-dark-touch');
   } finally {
     await touchContext.close();
