@@ -164,6 +164,7 @@ function ProfileSection({
   children,
   className,
   state = 'ready',
+  onRetry,
 }: {
   readonly title: string;
   readonly count: number;
@@ -171,6 +172,7 @@ function ProfileSection({
   readonly children?: ReactNode;
   readonly className?: string;
   readonly state?: SectionState;
+  readonly onRetry?: () => void;
 }): ReactElement {
   const { t } = useTranslation();
   return (
@@ -189,9 +191,21 @@ function ProfileSection({
             {t('crm.customers.sectionLoading')}
           </p>
         ) : state === 'error' ? (
-          <p className='text-sm text-destructive' role='alert'>
-            {t('crm.customers.sectionLoadFailed')}
-          </p>
+          <div className='flex flex-col items-start gap-1'>
+            <p className='text-sm text-destructive' role='alert'>
+              {t('crm.customers.sectionLoadFailed')}
+            </p>
+            {onRetry ? (
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                onClick={onRetry}
+              >
+                {t('crm.customers.retry')}
+              </Button>
+            ) : null}
+          </div>
         ) : count === 0 ? (
           <p className='text-sm text-muted-foreground'>{empty}</p>
         ) : (
@@ -431,6 +445,7 @@ export default function CrmCustomer360Page(): ReactElement {
   const customerType: CustomerKind =
     params.customerType === 'contact' ? 'contact' : 'company';
   const customerId = params.customerId ?? '';
+  const customerKey = `${customerType}:${customerId}`;
   const { can: canCreate } = useCan({
     resource: { type: 'composite', id: 'crm.customers' },
     action: 'create',
@@ -440,6 +455,9 @@ export default function CrmCustomer360Page(): ReactElement {
     action: 'view',
   });
   const [data, setData] = useState<Customer360 | null>(null);
+  const [loadedCustomerKey, setLoadedCustomerKey] = useState<string | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<number | undefined>();
@@ -460,6 +478,7 @@ export default function CrmCustomer360Page(): ReactElement {
         );
         if (signal?.aborted) return;
         setData(next);
+        setLoadedCustomerKey(`${customerType}:${customerId}`);
         setError(null);
         setStatus(undefined);
       } catch (cause) {
@@ -484,6 +503,10 @@ export default function CrmCustomer360Page(): ReactElement {
     await load();
   }, [load]);
 
+  // Keep the last successful response during a retry of the same customer, but
+  // never render it under a different route's customer identity.
+  const currentData = loadedCustomerKey === customerKey ? data : null;
+
   // A note, matter or attachment written or deleted in the record drawer
   // changes what this profile shows; read it again without a page reload.
   useDataChange(['crmNotes', 'crmMatters', 'crmAttachments'], () => {
@@ -491,15 +514,15 @@ export default function CrmCustomer360Page(): ReactElement {
   });
 
   const timeline = useMemo(() => {
-    const entries = data?.timeline ?? [];
+    const entries = currentData?.timeline ?? [];
     return timelineFilter === 'all'
       ? entries
       : entries.filter((entry) => timelineGroup(entry) === timelineFilter);
-  }, [data, timelineFilter]);
+  }, [currentData, timelineFilter]);
 
   const emails = useMemo(() => {
-    if (!data) return [];
-    const noteEmails = data.notes
+    if (!currentData) return [];
+    const noteEmails = currentData.notes
       .filter((note) => note.kind === 'email')
       .map((note) => ({
         id: `note-${note.id}`,
@@ -508,7 +531,7 @@ export default function CrmCustomer360Page(): ReactElement {
         at: note.occurredAt,
         meta: note.address ? <span>{note.address}</span> : undefined,
       }));
-    const mailLeads = data.leads
+    const mailLeads = currentData.leads
       .filter((lead) => lead.sourceMailMessageId)
       .map((lead) => ({
         id: `lead-${lead.id}`,
@@ -522,11 +545,11 @@ export default function CrmCustomer360Page(): ReactElement {
     return [...noteEmails, ...mailLeads].sort((left, right) =>
       (right.at ?? '').localeCompare(left.at ?? ''),
     );
-  }, [customerId, customerType, data]);
+  }, [customerId, customerType, currentData]);
 
   const meetings = useMemo(
     () =>
-      (data?.notes ?? [])
+      (currentData?.notes ?? [])
         .filter((note) => note.kind === 'meeting')
         .map((note) => ({
           id: note.id,
@@ -534,25 +557,25 @@ export default function CrmCustomer360Page(): ReactElement {
           to: customerRecordPath(customerType, customerId, 'note', note.id),
           at: note.occurredAt,
         })),
-    [customerId, customerType, data],
+    [customerId, customerType, currentData],
   );
 
   const decisions = useMemo(
     () =>
-      (data?.notes ?? []).filter(
+      (currentData?.notes ?? []).filter(
         (note) => note.kind === 'decision' || note.kind === 'arrangement',
       ),
-    [data],
+    [currentData],
   );
 
   const plainNotes = useMemo(
-    () => (data?.notes ?? []).filter((note) => note.kind === 'note'),
-    [data],
+    () => (currentData?.notes ?? []).filter((note) => note.kind === 'note'),
+    [currentData],
   );
 
   const taskEntries = useMemo<ProfileEntry[]>(
     () =>
-      (data?.tasks ?? []).map((task) => ({
+      (currentData?.tasks ?? []).map((task) => ({
         id: task.id,
         title: task.subject ?? task.id,
         to: customerRecordPath(customerType, customerId, 'task', task.id),
@@ -563,7 +586,7 @@ export default function CrmCustomer360Page(): ReactElement {
           </StatusBadge>
         ) : undefined,
       })),
-    [customerId, customerType, data, t],
+    [customerId, customerType, currentData, t],
   );
 
   // Delivery projects are not part of the 360 payload, so this card reads the
@@ -573,7 +596,7 @@ export default function CrmCustomer360Page(): ReactElement {
     { scopes: ['crmProjects'], active: canViewProjects },
   );
 
-  const customer = data?.customer;
+  const customer = currentData?.customer;
   const company = customer?.company ?? null;
   const contact = customer?.contact ?? null;
   const companyHref = company
@@ -583,16 +606,16 @@ export default function CrmCustomer360Page(): ReactElement {
     ? `/crm/customers/contact/${encodeURIComponent(contact.id)}`
     : '';
   // One profile request feeds most cards; a card reports the request's state
-  // instead of pretending an unread area is empty. Kept data stays visible when
-  // a later reload fails, and the banner above the cards carries the failure.
-  const profileState: SectionState = data
+  // instead of pretending an unread area is empty. A retry of this same route
+  // keeps its last successful data visible, with the banner carrying failures.
+  const profileState: SectionState = currentData
     ? 'ready'
     : loading
       ? 'loading'
       : error
         ? 'error'
         : 'loading';
-  const reloadFailed = Boolean(error && data);
+  const reloadFailed = Boolean(error && currentData);
   const profileErrorMessage = t(
     status === 404
       ? 'crm.customers.notFound'
@@ -604,20 +627,34 @@ export default function CrmCustomer360Page(): ReactElement {
   );
   const customerProjects = useMemo(() => {
     const rows = projectsRequest.data?.data.projects ?? [];
-    if (company) return rows.filter((row) => row.companyId === company.id);
+    if (company) {
+      const companyContactIds = new Set(
+        (customer?.contacts ?? []).map((person) => person.id),
+      );
+      return rows.filter(
+        (row) =>
+          row.companyId === company.id ||
+          (row.contactId !== null &&
+            row.contactId !== undefined &&
+            companyContactIds.has(row.contactId)),
+      );
+    }
     if (contact) return rows.filter((row) => row.contactId === contact.id);
     return [];
-  }, [company, contact, projectsRequest.data]);
-  const projectsState: SectionState = projectsRequest.error
-    ? 'error'
-    : projectsRequest.loading && !projectsRequest.data
-      ? 'loading'
-      : 'ready';
-  const opportunities = data?.opportunities ?? [];
-  const leads = data?.leads ?? [];
-  const attachments = data?.attachments ?? [];
-  const matters = data?.matters ?? [];
-  const allTimeline = data?.timeline ?? [];
+  }, [company, contact, customer?.contacts, projectsRequest.data]);
+  const projectsState: SectionState =
+    profileState !== 'ready'
+      ? profileState
+      : projectsRequest.error
+        ? 'error'
+        : projectsRequest.loading && !projectsRequest.data
+          ? 'loading'
+          : 'ready';
+  const opportunities = currentData?.opportunities ?? [];
+  const leads = currentData?.leads ?? [];
+  const attachments = currentData?.attachments ?? [];
+  const matters = currentData?.matters ?? [];
+  const allTimeline = currentData?.timeline ?? [];
 
   return (
     <PageContainer>
@@ -640,7 +677,7 @@ export default function CrmCustomer360Page(): ReactElement {
             : undefined
         }
         actions={
-          canCreate && data ? (
+          canCreate && currentData ? (
             <>
               <Button onClick={() => setNoteOpen(true)}>
                 {t('crm.customers.addNote')}
@@ -866,6 +903,13 @@ export default function CrmCustomer360Page(): ReactElement {
             count={customerProjects.length}
             empty={t('crm.customers.noProjects')}
             state={projectsState}
+            onRetry={
+              projectsRequest.error
+                ? () => projectsRequest.reload()
+                : error
+                  ? () => void reload()
+                  : undefined
+            }
           >
             <EntryList
               entries={customerProjects.map((project) => ({

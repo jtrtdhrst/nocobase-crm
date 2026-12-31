@@ -227,6 +227,66 @@ test('Customer 360: people and their emails, every section, and the project sequ
     page.getByRole('button', { name: 'Create project' }),
   ).toBeEnabled();
 
+  // Projects created from an opportunity owned by one of the company's people
+  // still belong in the company's delivery list.
+  const contacts = await apiRows<{
+    id: string;
+    companyId: string | null;
+  }>(page, 'crmContacts');
+  const companyContact = contacts.find(
+    (contact) => contact.companyId === companyId,
+  );
+  expect(companyContact).toBeTruthy();
+  const contactOpportunityTitle = `PM40 contact won ${Date.now()}`;
+  const contactOpportunityResponse = await postApi(
+    page,
+    'crmOpportunities/create',
+    {
+      title: contactOpportunityTitle,
+      contactId: companyContact!.id,
+      amountCents: 320000,
+    },
+  );
+  expect(contactOpportunityResponse.ok()).toBe(true);
+  const contactOpportunityRows = await apiRows<{
+    id: string;
+    title: string;
+    lifecycleVersion: number;
+  }>(page, 'crmOpportunities');
+  const contactOpportunity = contactOpportunityRows.find(
+    (row) => row.title === contactOpportunityTitle,
+  );
+  expect(contactOpportunity).toBeTruthy();
+  let contactVersion = contactOpportunity!.lifecycleVersion;
+  for (const transition of ['qualify', 'propose', 'negotiate', 'win']) {
+    const fired = await postApi(
+      page,
+      `crmOpportunities/${encodeURIComponent(contactOpportunity!.id)}/fire`,
+      { transition, expectVersion: contactVersion },
+    );
+    const body = (await fired.json()) as {
+      data: { version?: number; record?: { lifecycleVersion?: number } };
+    };
+    expect(fired.ok(), JSON.stringify(body)).toBe(true);
+    contactVersion =
+      body.data.version ??
+      body.data.record?.lifecycleVersion ??
+      contactVersion + 1;
+  }
+  const linkedProjectResponse = await postApi(
+    page,
+    `crmOpportunities/${encodeURIComponent(contactOpportunity!.id)}/create-project`,
+    {},
+  );
+  expect(linkedProjectResponse.ok()).toBe(true);
+  await page.reload();
+  await expect(
+    page
+      .locator('[data-slot="card"]')
+      .filter({ hasText: 'Delivery projects' })
+      .getByRole('link', { name: contactOpportunityTitle }),
+  ).toBeVisible();
+
   // Both relationship actions keep the existing company and won-project
   // context when they open their destination.
   await page.getByRole('button', { name: 'Create lead' }).click();
@@ -280,8 +340,14 @@ test('Customer 360: contact errors stay errors, and project errors stay local', 
     page.getByRole('link', { name: /anna\.\d+@example\.test/u }),
   ).toBeVisible();
 
+  let projectsFailed = false;
   await page.route('**/api/crmProjects/list', async (route) => {
-    await route.fulfill({ status: 503, body: 'temporarily unavailable' });
+    if (!projectsFailed) {
+      projectsFailed = true;
+      await route.fulfill({ status: 503, body: 'temporarily unavailable' });
+      return;
+    }
+    await route.continue();
   });
   await page.reload();
   const projectCard = page
@@ -298,6 +364,28 @@ test('Customer 360: contact errors stay errors, and project errors stay local', 
   await expect(
     page.getByRole('link', { name: /anna\.\d+@example\.test/u }),
   ).toBeVisible();
+  await projectCard.getByRole('button', { name: 'Retry' }).click();
+  await expect(
+    projectCard.getByText('No delivery projects for this customer.'),
+  ).toBeVisible();
+
+  await page.route('**/api/crmCustomers/contact/*/360', async (route) => {
+    await route.fulfill({ status: 503, body: 'temporarily unavailable' });
+  });
+  await page.getByRole('link', { name: /Anna Nowak/u }).click();
+  await expect(page).toHaveURL(/\/crm\/customers\/contact\//u);
+  await expect(
+    page
+      .getByText('This section could not be loaded.', { exact: true })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: /PM40 company/u }),
+  ).toHaveCount(0);
+  await page.screenshot({
+    path: testInfo.outputPath('customer-360-contact-route-read-error.png'),
+    fullPage: true,
+  });
 });
 
 test('Customer 360: 1440 and 390, light and dark, keyboard, note and record drawer', async ({
@@ -403,5 +491,26 @@ test('Customer 360: 1440 and 390, light and dark, keyboard, note and record draw
   });
   await expect(
     page.getByRole('link', { name: 'customer-contract.txt', exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Upload attachment' }).click();
+  const validationDialog = page.getByRole('dialog', {
+    name: 'Upload attachment',
+  });
+  await expect(validationDialog).toBeVisible();
+  const oversizedFileChooserPromise = page.waitForEvent('filechooser');
+  await validationDialog
+    .locator('[data-slot="file-upload-field"] button')
+    .click();
+  const oversizedFileChooser = await oversizedFileChooserPromise;
+  await oversizedFileChooser.setFiles({
+    name: 'oversized-contract.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.alloc(20 * 1024 * 1024 + 1),
+  });
+  await expect(
+    validationDialog.getByText('File exceeds the maximum size.', {
+      exact: true,
+    }),
   ).toBeVisible();
 });

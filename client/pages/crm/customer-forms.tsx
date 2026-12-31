@@ -57,7 +57,9 @@ function writeError(t: (key: string) => string, cause: unknown): string {
   if (cause instanceof ApiClientError) {
     if (cause.status === 403) return t('crm.forbidden');
     if (cause.status === 401) return t('crm.customers.expired');
+    return t('crm.failed');
   }
+  if (cause instanceof Error && cause.message) return cause.message;
   return t('crm.failed');
 }
 
