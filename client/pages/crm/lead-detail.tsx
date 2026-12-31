@@ -1,4 +1,4 @@
-import { createUuid, useSubmission, useToaster } from '@nocobase/app-client';
+import { useSubmission, useToaster } from '@nocobase/app-client';
 import { useCan } from '@nocobase/app-plugin-authorization/client';
 import { useAuthentication } from '@nocobase/app-plugin-authentication/client';
 import { useTranslation } from '@nocobase/i18n/client';
@@ -15,6 +15,7 @@ import { useRouteOverlay } from '#components/use-route-overlay';
 import { PendingButton } from '#components/pending-button';
 import { Button } from '#components/ui/button';
 import { Link } from 'react-router';
+import { LongText } from '#components/long-text';
 import { StatusBadge } from '#components/status-badge';
 import { announceDataChange } from '#hooks/use-data-changes';
 import {
@@ -34,7 +35,12 @@ import type {
   LeadDetailOutletContext,
   LeadsInboxOutletContext,
 } from './leads-context.js';
-import { leadLabelTone, leadLabels } from './lead-utils.js';
+import {
+  leadHistory,
+  leadLabelTone,
+  leadLabels,
+  newIdempotencyKey,
+} from './lead-utils.js';
 
 export default function CrmLeadDetailPage(): ReactElement {
   const { t } = useTranslation();
@@ -196,7 +202,7 @@ export default function CrmLeadDetailPage(): ReactElement {
       await rejectCrmLead(
         context.api,
         lead.id,
-        `${Date.now()}.${createUuid()}`,
+        newIdempotencyKey(),
         new AbortController().signal,
       );
       announceDataChange({ scopes: ['crmLeads'] });
@@ -222,7 +228,7 @@ export default function CrmLeadDetailPage(): ReactElement {
           clientCompanyId: lead.companyId ?? undefined,
           clientContactId: lead.contactId ?? undefined,
         },
-        `${Date.now()}.${createUuid()}`,
+        newIdempotencyKey(),
         new AbortController().signal,
       );
       setMatterDialog(null);
@@ -241,7 +247,7 @@ export default function CrmLeadDetailPage(): ReactElement {
         context.api,
         lead.id,
         linkMatterId,
-        `${Date.now()}.${createUuid()}`,
+        newIdempotencyKey(),
         new AbortController().signal,
       );
       setMatterDialog(null);
@@ -288,6 +294,7 @@ export default function CrmLeadDetailPage(): ReactElement {
       value: matter.id,
       label: `${matter.matterNumber} · ${matter.title}`,
     }));
+  const history = lead ? leadHistory(lead) : [];
 
   return (
     <RouteDrawer
@@ -371,8 +378,8 @@ export default function CrmLeadDetailPage(): ReactElement {
                 <dt className='text-sm text-muted-foreground'>
                   {t('crm.leads.intakeSummary')}
                 </dt>
-                <dd className='min-w-0 break-words text-sm'>
-                  {lead.intakeSummary}
+                <dd className='min-w-0 text-sm'>
+                  <LongText lines={4}>{lead.intakeSummary}</LongText>
                 </dd>
               </div>
             ) : null}
@@ -381,8 +388,8 @@ export default function CrmLeadDetailPage(): ReactElement {
                 <dt className='text-sm text-muted-foreground'>
                   {t('crm.leads.requestedOutcome')}
                 </dt>
-                <dd className='min-w-0 break-words text-sm'>
-                  {lead.requestedOutcome}
+                <dd className='min-w-0 text-sm'>
+                  <LongText lines={4}>{lead.requestedOutcome}</LongText>
                 </dd>
               </div>
             ) : null}
@@ -627,6 +634,29 @@ export default function CrmLeadDetailPage(): ReactElement {
                   ))}
                 </ul>
               )}
+            </section>
+          ) : null}
+          {history.length > 0 ? (
+            <section
+              aria-labelledby='lead-history-heading'
+              className='grid gap-2 border-t pt-4'
+            >
+              <h3 id='lead-history-heading' className='font-medium'>
+                {t('crm.leads.history')}
+              </h3>
+              <ul className='grid gap-2'>
+                {history.map((entry) => (
+                  <li
+                    key={entry.kind}
+                    className='flex flex-wrap items-center justify-between gap-2 text-sm'
+                  >
+                    <span>{t(`crm.leads.historyEvents.${entry.kind}`)}</span>
+                    <time dateTime={entry.at} className='text-muted-foreground'>
+                      {new Date(entry.at).toLocaleString()}
+                    </time>
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
           {lead.convertedOpportunityId ? (
