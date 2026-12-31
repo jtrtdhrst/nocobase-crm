@@ -1,8 +1,7 @@
 # CRM — product requirements and system documentation
 
-> Deliverable copy for the CRM Knowledge tab (`/crm/knowledge`). This run had no
-> authorized session or API key for the CRM app, so the entry still needs to be
-> added to the Knowledge tab from this file.
+> Repository copy of the CRM PRD. The current version is also maintained in
+> the project Knowledge base through the authorized `nb-studio` commands.
 
 ## Goal
 
@@ -175,9 +174,17 @@ mirror and extend them.
 
 ### Opportunities, tasks, activities
 
-`crmOpportunities.companyId` is optional; an opportunity needs a company, a
-contact, or both — never neither. Tasks and activities carry the contact
-without a company for person-only clients.
+`crmOpportunities.companyId` is optional; creating an opportunity requires a
+company, a contact, or both — never neither. The form and API enforce that
+requirement. Tasks and activities carry the contact without a company for
+person-only clients.
+
+The Opportunities page shows the linked company as the client, falling back
+to the linked contact when the opportunity has no company. That name appears
+on Kanban cards, desktop List rows and mobile List cards, and is included in
+search. Moving from a Won, Lost or All outcome list to Kanban clears that
+outcome filter and returns to the active pipeline in one URL update; Won and
+Lost remain outcomes rather than Kanban stages.
 
 The Opportunities page shows a Pipedrive-style next-activity health dot on
 every Kanban card and List row, computed by one shared helper in
@@ -364,6 +371,10 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
   possible only from a won opportunity.
 - A qualified lead converts to an opportunity; an unqualified one is refused
   by the UI and the API.
+- An opportunity can be created with only a company, only a contact, or both;
+  without either relation, the form and API reject it. A contact-only
+  opportunity shows and searches by the contact as its client on Kanban, the
+  desktop List and the mobile card; when both are linked, the company is shown.
 - Winning an opportunity opens exactly one linked project with its delivery
   tasks; repeating the action returns the same project. Lost and active
   opportunities open none.

@@ -100,12 +100,21 @@ const SORT_COLUMNS = ['title', 'amountCents', 'expectedCloseDate'] as const;
 
 type OpportunitiesView = 'kanban' | 'list';
 type OwnerFilter = 'everyone' | 'mine';
+/** The outcome filter: Open is the pipeline, Won and Lost read the closed deals. */
+type OutcomeFilter = 'open' | 'won' | 'lost' | 'all';
+
+function readOutcomeFilter(value: string | null): OutcomeFilter {
+  return value === 'won' || value === 'lost' || value === 'all'
+    ? value
+    : 'open';
+}
 
 /**
- * The page's own list state in the URL: the view, the search and the two
- * filters. A reload, a shared link or the return from a record's drawer keeps
- * them, and the browser's back button steps through them. Pagination and
- * sorting live beside them through `useTableUrlState`.
+ * The page's own list state in the URL: the view, the search, the stage and
+ * owner filters and the outcome filter. A reload, a shared link or the return
+ * from a record's drawer keeps them, and the browser's back button steps
+ * through them. Pagination and sorting live beside them through
+ * `useTableUrlState`.
  */
 function useOpportunityListState() {
   const [params, setParams] = useSearchParams();
@@ -119,12 +128,14 @@ function useOpportunityListState() {
       : ALL_STAGES;
   const owner: OwnerFilter =
     params.get('owner') === 'mine' ? 'mine' : 'everyone';
+  const outcome = readOutcomeFilter(params.get('status'));
   const update = useCallback(
     (next: {
       view?: OpportunitiesView;
       query?: string;
       stage?: string;
       owner?: OwnerFilter;
+      outcome?: OutcomeFilter;
     }) => {
       setParams(
         (current) => {
@@ -145,6 +156,10 @@ function useOpportunityListState() {
             if (next.owner === 'everyone') result.delete('owner');
             else result.set('owner', next.owner);
           }
+          if (next.outcome !== undefined) {
+            if (next.outcome === 'open') result.delete('status');
+            else result.set('status', next.outcome);
+          }
           // A changed filter starts the list at its first page.
           result.delete('page');
           return result;
@@ -159,12 +174,29 @@ function useOpportunityListState() {
     query,
     stage,
     owner,
-    setView: (value: OpportunitiesView) => update({ view: value }),
+    outcome,
+    setView: (value: OpportunitiesView) =>
+      update(
+        value === 'kanban' ? { view: value, outcome: 'open' } : { view: value },
+      ),
     setQuery: (value: string) => update({ query: value }),
     setStage: (value: string) => update({ stage: value }),
     setOwner: (value: OwnerFilter) => update({ owner: value }),
+    // The board only shows open deals, so reading a closed outcome switches to
+    // the list; going back to Open leaves the list until the board is chosen.
+    setOutcome: (value: OutcomeFilter) =>
+      update(
+        value === 'open'
+          ? { outcome: value }
+          : { outcome: value, view: 'list' },
+      ),
     clearFilters: () =>
-      update({ query: '', stage: ALL_STAGES, owner: 'everyone' }),
+      update({
+        query: '',
+        stage: ALL_STAGES,
+        owner: 'everyone',
+        outcome: 'open',
+      }),
   };
 }
 
@@ -201,17 +233,16 @@ export default function CrmOpportunitiesPage(): ReactElement {
     query,
     stage,
     owner,
+    outcome,
     setView,
     setQuery,
     setStage,
     setOwner,
+    setOutcome,
     clearFilters,
   } = useOpportunityListState();
   const tableUrl = useTableUrlState({ sortColumns: SORT_COLUMNS });
   const isPhone = useIsMobile();
-  const [statusFilter, setStatusFilter] = useState<
-    'open' | 'won' | 'lost' | 'all'
-  >('open');
   const [movingId, setMovingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<CrmOpportunity | null>(null);
   const [taskResult, setTaskResult] = useState<{
@@ -238,12 +269,25 @@ export default function CrmOpportunitiesPage(): ReactElement {
     () => new Map(companies.rows.map((company) => [company.id, company.name])),
     [companies.rows],
   );
+  const contactNames = useMemo(
+    () =>
+      new Map(
+        contacts.rows.map((contact) => [
+          contact.id,
+          `${contact.firstName} ${contact.lastName}`.trim(),
+        ]),
+      ),
+    [contacts.rows],
+  );
   const userId = session?.user.id ? String(session.user.id) : '';
   // "My deals" needs someone to mean; a shared link's `owner=mine` falls back to everyone until a user is signed in.
   const canFilterMine = Boolean(userId);
   const ownerFilter: OwnerFilter = canFilterMine ? owner : 'everyone';
   const filtered =
-    Boolean(query.trim()) || stage !== ALL_STAGES || ownerFilter === 'mine';
+    Boolean(query.trim()) ||
+    stage !== ALL_STAGES ||
+    ownerFilter === 'mine' ||
+    outcome !== 'open';
   const errorCopy =
     errorStatus === 403
       ? t('crm.opportunities.loadDenied')
@@ -262,11 +306,14 @@ export default function CrmOpportunitiesPage(): ReactElement {
         opportunity.companyId
           ? (companyNames.get(opportunity.companyId) ?? '')
           : '',
+        opportunity.contactId
+          ? (contactNames.get(opportunity.contactId) ?? '')
+          : '',
         opportunity.currency ?? '',
         t(`crm.stage.${opportunity.stage}`),
       ].some((value) => value.toLocaleLowerCase().includes(needle));
     });
-  }, [companyNames, ownerFilter, query, rows, stage, t, userId]);
+  }, [companyNames, contactNames, ownerFilter, query, rows, stage, t, userId]);
   const summary = useMemo(
     () => opportunitySummary(filteredRows, i18n.language),
     [filteredRows, i18n.language],
@@ -291,12 +338,11 @@ export default function CrmOpportunitiesPage(): ReactElement {
   const visibleRows = useMemo(
     () =>
       filteredRows.filter((opportunity) => {
-        if (statusFilter === 'all') return true;
-        if (statusFilter === 'open')
-          return !FINAL_STAGES.has(opportunity.stage);
-        return opportunity.stage === statusFilter;
+        if (outcome === 'all') return true;
+        if (outcome === 'open') return !FINAL_STAGES.has(opportunity.stage);
+        return opportunity.stage === outcome;
       }),
-    [filteredRows, statusFilter],
+    [filteredRows, outcome],
   );
   const opportunityIdsKey = useMemo(
     () =>
@@ -496,20 +542,18 @@ export default function CrmOpportunitiesPage(): ReactElement {
       accessorKey: 'companyId',
       enableSorting: false,
       header: t('crm.opportunities.company'),
-      cell: ({ row }) => (
-        <span
-          className='block max-w-52 truncate'
-          title={
-            row.original.companyId
-              ? (companyNames.get(row.original.companyId) ?? '')
-              : ''
-          }
-        >
-          {row.original.companyId
-            ? (companyNames.get(row.original.companyId) ?? '—')
-            : '—'}
-        </span>
-      ),
+      cell: ({ row }) => {
+        const clientName = row.original.companyId
+          ? companyNames.get(row.original.companyId)
+          : row.original.contactId
+            ? contactNames.get(row.original.contactId)
+            : undefined;
+        return (
+          <span className='block max-w-52 truncate' title={clientName ?? ''}>
+            {clientName ?? '—'}
+          </span>
+        );
+      },
     },
     {
       accessorKey: 'expectedCloseDate',
@@ -607,21 +651,28 @@ export default function CrmOpportunitiesPage(): ReactElement {
     },
   ];
 
+  const [createError, setCreateError] = useState<string | null>(null);
   const submit = async (): Promise<void> => {
     const amount = Number.parseFloat(form.amount);
-    await createCrmRecord(api, 'crmOpportunities', {
-      title: form.title,
-      companyId: form.companyId || undefined,
-      contactId: form.contactId || undefined,
-      currency: form.currency || undefined,
-      amountCents: Number.isFinite(amount)
-        ? Math.round(amount * 100)
-        : undefined,
-      expectedCloseDate: form.expectedCloseDate || undefined,
-    });
-    setOpen(false);
-    setForm(EMPTY);
-    await reload();
+    try {
+      setCreateError(null);
+      await createCrmRecord(api, 'crmOpportunities', {
+        title: form.title,
+        companyId: form.companyId || undefined,
+        contactId: form.contactId || undefined,
+        currency: form.currency || undefined,
+        amountCents: Number.isFinite(amount)
+          ? Math.round(amount * 100)
+          : undefined,
+        expectedCloseDate: form.expectedCloseDate || undefined,
+      });
+      setOpen(false);
+      setForm(EMPTY);
+      await reload();
+    } catch (cause) {
+      // The dialog stays open with the typed values so the create can be retried.
+      setCreateError(cause instanceof Error ? cause.message : t('crm.failed'));
+    }
   };
 
   const stageLabel = (value: string): string =>
@@ -700,7 +751,8 @@ export default function CrmOpportunitiesPage(): ReactElement {
     (stage === ALL_STAGES ? 0 : 1) + (ownerFilter === 'mine' ? 1 : 0);
   const viewSwitch = (
     <Tabs
-      value={view}
+      // The board shows open deals only, so a closed outcome reads as the list.
+      value={outcome === 'open' ? view : 'list'}
       onValueChange={(next: string) => {
         if (next === 'list' || next === 'kanban') setView(next);
       }}
@@ -807,12 +859,9 @@ export default function CrmOpportunitiesPage(): ReactElement {
               key={filter}
               type='button'
               size='sm'
-              variant={statusFilter === filter ? 'secondary' : 'ghost'}
-              aria-pressed={statusFilter === filter}
-              onClick={() => {
-                setStatusFilter(filter);
-                if (filter !== 'open') setView('list');
-              }}
+              variant={outcome === filter ? 'secondary' : 'ghost'}
+              aria-pressed={outcome === filter}
+              onClick={() => setOutcome(filter)}
             >
               {label}
               <span className='ml-1 tabular-nums text-muted-foreground'>
@@ -825,7 +874,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
           {t('crm.opportunities.outcomesNotStages')}
         </span>
       </div>
-      {view === 'kanban' && statusFilter === 'open' ? (
+      {view === 'kanban' && outcome === 'open' ? (
         <div className='flex min-w-0 flex-col gap-4'>
           <div className='flex flex-wrap items-center gap-2'>
             <div className='flex min-w-0 flex-1 basis-40 md:max-w-sm'>
@@ -865,6 +914,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
               rows={visibleRows}
               loading={loading}
               companyNames={companyNames}
+              contactNames={contactNames}
               movingId={movingId}
               tasksByOpportunity={tasksByOpportunity}
               activityAccess={activityAccess}
@@ -930,9 +980,11 @@ export default function CrmOpportunitiesPage(): ReactElement {
               i18n.language,
             );
             const dateState = closeDateState(row.original);
-            const companyName = row.original.companyId
+            const clientName = row.original.companyId
               ? companyNames.get(row.original.companyId)
-              : undefined;
+              : row.original.contactId
+                ? contactNames.get(row.original.contactId)
+                : undefined;
             return (
               <div className='flex min-w-0 items-start gap-3'>
                 <div className='min-w-0 flex-1 space-y-2'>
@@ -983,9 +1035,9 @@ export default function CrmOpportunitiesPage(): ReactElement {
                   </div>
                   <p
                     className='truncate text-sm text-muted-foreground'
-                    title={companyName ?? undefined}
+                    title={clientName ?? undefined}
                   >
-                    {companyName ?? '—'}
+                    {clientName ?? '—'}
                   </p>
                 </div>
                 {card.actions}
@@ -996,10 +1048,18 @@ export default function CrmOpportunitiesPage(): ReactElement {
       )}
       <CrmFormDialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setCreateError(null);
+        }}
         title={t('crm.opportunities.new')}
         onSubmit={submit}
       >
+        {createError ? (
+          <Alert variant='destructive'>
+            <AlertDescription>{createError}</AlertDescription>
+          </Alert>
+        ) : null}
         <CrmTextField
           label={t('crm.opportunities.dealTitle')}
           name='title'
@@ -1036,6 +1096,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
         <CrmSelectField
           label={t('crm.opportunities.company')}
           name='companyId'
+          required={!form.contactId}
           value={form.companyId}
           onChange={set('companyId')}
           options={companyOptions}
@@ -1043,6 +1104,7 @@ export default function CrmOpportunitiesPage(): ReactElement {
         <CrmSelectField
           label={t('crm.opportunities.contact')}
           name='contactId'
+          required={!form.companyId}
           value={form.contactId}
           onChange={set('contactId')}
           options={contactOptions}

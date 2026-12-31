@@ -851,6 +851,8 @@ const plPL = {
       noStageValue: 'Brak wartości transakcji',
       closeOverdue: 'Planowana data zamknięcia minęła',
       kanbanEmpty: 'Brak szans na tym etapie',
+      kanbanHint:
+        'Przeciągnij kartę na inny etap albo użyj przycisku przejścia na karcie.',
       nextActivity: 'Następna aktywność',
       activityNone: 'Brak otwartej aktywności',
       activityNotScheduled: 'Niezaplanowana: {{subject}}',
