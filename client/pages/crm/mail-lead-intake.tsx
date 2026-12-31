@@ -49,11 +49,13 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
   const [messages, setMessages] = useState<readonly MailMessageSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [captured, setCaptured] = useState<ReadonlySet<string>>(new Set());
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setLoadMoreError(null);
     try {
       const [connected, page] = await Promise.all([
         mail.listAccounts(),
@@ -123,14 +125,10 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         ];
       });
       setNextCursor(page.nextCursor);
+      setLoadMoreError(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : t('crm.mailIntake.loadMoreFailed', {
-              defaultValue: 'Unable to load additional messages.',
-            }),
-      );
+      // Keep the messages already shown when another page cannot be loaded.
+      setLoadMoreError(cause instanceof Error ? cause.message : '');
     } finally {
       setLoadingMore(false);
     }
@@ -198,7 +196,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
 
   const autoCapturedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!canCreate || loading || error || pending.length === 0) return;
+    if (!canCreate || loading || error !== null || pending.length === 0) return;
     const candidates = pending.filter((message) => {
       const key = `${message.accountId}:${message.id}`;
       return !autoCapturedRef.current.has(key);
@@ -263,12 +261,18 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
           {t('crm.mailIntake.loading', { defaultValue: 'Loading Mail inbox…' })}
         </p>
       ) : null}
-      {error ? (
-        <p role='alert' className='text-sm text-destructive'>
-          {error}
+      {error !== null ? (
+        <p
+          role='alert'
+          title={error || undefined}
+          className='text-sm text-destructive'
+        >
+          {t('crm.mailIntake.loadFailed', {
+            defaultValue: 'Unable to load synchronized inbox mail.',
+          })}
         </p>
       ) : null}
-      {!loading && !error && accounts === 0 ? (
+      {!loading && error === null && accounts === 0 ? (
         <p className='text-sm'>
           {t('crm.mailIntake.noAccount', {
             defaultValue: 'No Mail account connected.',
@@ -284,7 +288,7 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
           })}
         </p>
       ) : null}
-      {!loading && !error && accounts > 0 && pending.length === 0 ? (
+      {!loading && error === null && accounts > 0 && pending.length === 0 ? (
         <p className='text-sm text-muted-foreground'>
           {t('crm.mailIntake.noPending', {
             defaultValue: 'No new incoming emails to qualify.',
@@ -344,19 +348,29 @@ export function MailLeadIntake({ leads, onCaptured }: Props): ReactElement {
         </ul>
       ) : null}
       {nextCursor ? (
-        <Button
-          type='button'
-          variant='outline'
-          size='sm'
-          disabled={loadingMore}
-          onClick={() => void loadMore()}
-        >
-          {loadingMore
-            ? t('crm.mailIntake.loadingMore', { defaultValue: 'Loading…' })
-            : t('crm.mailIntake.loadMore', {
-                defaultValue: 'Load more emails',
+        <div className='space-y-2'>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+          >
+            {loadingMore
+              ? t('crm.mailIntake.loadingMore', { defaultValue: 'Loading…' })
+              : t('crm.mailIntake.loadMore', {
+                  defaultValue: 'Load more emails',
+                })}
+          </Button>
+          {loadMoreError !== null ? (
+            <p role='alert' className='break-words text-sm text-destructive'>
+              {t('crm.mailIntake.loadMoreFailed', {
+                defaultValue: 'Unable to load additional messages.',
               })}
-        </Button>
+              {loadMoreError ? ` ${loadMoreError}` : ''}
+            </p>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );
