@@ -23,6 +23,21 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
 
+/**
+ * The command that runs pnpm with these arguments. On Windows pnpm is a .cmd
+ * shim that child_process cannot start without a shell, so cmd.exe runs it
+ * explicitly, with each argument quoted rather than just concatenated.
+ */
+function pnpmCommand(args) {
+  if (process.platform !== 'win32') return ['pnpm', args];
+  const quote = (arg) => {
+    if (/^[\w@./:=+-]+$/.test(arg)) return arg;
+    return `"${arg.replace(/"/g, '""')}"`;
+  };
+  const line = ['pnpm', ...args].map(quote).join(' ');
+  return [process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', line]];
+}
+
 /** A free TCP port, so parallel runs on one machine do not collide. */
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -130,7 +145,7 @@ const appEnv = {
 // Migrations and seeds on a brand-new database take longer than the dev
 // server waits for HTTP readiness, so they run first, without that limit.
 console.log('Preparing the disposable database...');
-const prepared = spawnSync('pnpm', ['nocobase', 'db', 'apply'], {
+const prepared = spawnSync(...pnpmCommand(['nocobase', 'db', 'apply']), {
   cwd: root,
   env: appEnv,
   stdio: 'inherit',
@@ -141,7 +156,7 @@ if (prepared.status !== 0) {
 }
 
 const log = [];
-const app = spawn('pnpm', ['dev'], {
+const app = spawn(...pnpmCommand(['dev']), {
   cwd: root,
   env: appEnv,
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -154,7 +169,13 @@ let exitCode = 1;
 try {
   await waitForApp(`${baseUrl}/api/healthz`, app, readLog);
   console.log(`Application ready at ${baseUrl}`);
-  const tests = spawn('pnpm', ['exec', 'playwright', 'test', ...forwarded], {
+  const [testCommand, testArgs] = pnpmCommand([
+    'exec',
+    'playwright',
+    'test',
+    ...forwarded,
+  ]);
+  const tests = spawn(testCommand, testArgs, {
     cwd: root,
     env: {
       ...process.env,
