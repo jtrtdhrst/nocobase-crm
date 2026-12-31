@@ -8,7 +8,9 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { DatePicker } from '#components/date-picker';
 import { Button } from '#components/ui/button';
+import { Alert, AlertDescription } from '#components/ui/alert';
 import {
   Dialog,
   DialogContent,
@@ -133,6 +135,39 @@ export function CrmTextAreaField({
   );
 }
 
+export interface CrmDateFieldProps {
+  readonly label: string;
+  readonly name: string;
+  readonly value: Date | undefined;
+  readonly onChange: (date: Date | undefined) => void;
+  readonly placeholder?: string;
+  readonly clearLabel?: string;
+}
+
+/** A labelled date field on the shared DatePicker; never a native date input. */
+export function CrmDateField({
+  label,
+  name,
+  value,
+  onChange,
+  placeholder,
+  clearLabel,
+}: CrmDateFieldProps): ReactElement {
+  return (
+    <div className='space-y-2'>
+      <Label htmlFor={name}>{label}</Label>
+      <DatePicker
+        id={name}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        clearable
+        clearLabel={clearLabel}
+      />
+    </div>
+  );
+}
+
 export interface CrmOption {
   readonly value: string;
   readonly label: string;
@@ -204,11 +239,13 @@ export function CrmSelectField({
 export interface CrmRowActionButtonsProps {
   readonly onView: () => void;
   readonly onEdit: () => void;
+  readonly canEdit?: boolean;
 }
 
 export function CrmRowActionButtons({
   onView,
   onEdit,
+  canEdit = true,
 }: CrmRowActionButtonsProps): ReactElement {
   const { t } = useTranslation();
   return (
@@ -223,16 +260,18 @@ export function CrmRowActionButtons({
       >
         <Eye className='size-4' />
       </Button>
-      <Button
-        type='button'
-        size='sm'
-        variant='ghost'
-        onClick={onEdit}
-        aria-label={t('crm.edit')}
-        title={t('crm.edit')}
-      >
-        <Pencil className='size-4' />
-      </Button>
+      {canEdit ? (
+        <Button
+          type='button'
+          size='sm'
+          variant='ghost'
+          onClick={onEdit}
+          aria-label={t('crm.edit')}
+          title={t('crm.edit')}
+        >
+          <Pencil className='size-4' />
+        </Button>
+      ) : null}
     </span>
   );
 }
@@ -267,7 +306,10 @@ export function CrmDetailDialog({
         </DialogHeader>
         <dl className='grid gap-3'>
           {fields.map((field) => (
-            <div key={field.label} className='grid grid-cols-[8rem_1fr] gap-2'>
+            <div
+              key={field.label}
+              className='grid gap-1 sm:grid-cols-[8rem_1fr] sm:gap-2'
+            >
               <dt className='text-sm text-muted-foreground'>{field.label}</dt>
               <dd className='text-sm whitespace-pre-line'>
                 {field.value || '—'}
@@ -297,6 +339,7 @@ export interface CrmFormDialogProps {
   readonly submitLabel?: string;
   readonly children: ReactNode;
   readonly onSubmit: () => void | Promise<void>;
+  readonly error?: string | null;
 }
 
 export function CrmFormDialog({
@@ -306,6 +349,7 @@ export function CrmFormDialog({
   submitLabel,
   children,
   onSubmit,
+  error,
 }: CrmFormDialogProps): ReactElement {
   const { t } = useTranslation();
   const [validationAttempted, setValidationAttempted] = useState(false);
@@ -338,6 +382,11 @@ export function CrmFormDialog({
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
+          {error ? (
+            <Alert variant='destructive'>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
           <CrmFormValidationContext.Provider value={validationAttempted}>
             <div className='grid gap-4'>{children}</div>
           </CrmFormValidationContext.Provider>

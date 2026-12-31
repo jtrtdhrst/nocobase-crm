@@ -203,6 +203,33 @@ state, never "no activity". Activity type comes from `crmTasks.activityType`
 separate field. Activity changes refresh the indicator through the
 data-change bus, without a full page reload.
 
+The Tasks page (`/crm/tasks`) shows sales activities and delivery work in one
+place, as a List or a Kanban board. Both views share the status and activity
+type filters, which live in the URL (`view`, `status`, `type`) so a reload or a
+shared link keeps them; the List also offers sorting, per-column filtering and
+a card layout on phones.
+
+- Neither the List nor the Kanban shows measured time or time entries. Time
+  tracking stays on the task time-entry API (`/crmTasks/:id/timeEntries`) and
+  is not part of this list.
+- Status is always readable as text ("Open", "In progress", "Done",
+  "Cancelled"), not only as a colour. An overdue due date keeps its text and
+  is highlighted in the table and Kanban; the phone card also shows an
+  "Overdue" label.
+- The create and edit forms use the shared CRM field primitives and the shared
+  `DatePicker`, never a native `type="date"` input.
+- A delivery task can be linked to its project (`projectId`) in the create
+  form; the list, board and detail dialog show the project title next to the
+  company.
+- A task moves between statuses through its status selector, which works with
+  a keyboard and with touch; drag and drop on the board is an additional
+  shortcut, not a requirement.
+- Failed create and edit requests keep their translated error visible inside
+  the open form; closing the form clears the error.
+- All visible copy is translated in en-US, zh-CN and pl-PL, including the
+  shared table and DatePicker controls. Polish task counts use the correct
+  singular and plural forms.
+
 The current stage is shown once per view: the Kanban column header, the
 drawer header next to the title, and the single Stage column in the List.
 Cards keep only the "Advance to ..." next-step action (and drag-and-drop when
