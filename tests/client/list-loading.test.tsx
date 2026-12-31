@@ -88,7 +88,7 @@ describe('standard list loading feedback', () => {
   it('keeps the delayed pending feedback translated in Polish', () => {
     expect(plPL.pendingFeedback).toMatchObject({
       working: 'Pracuję…',
-      longWait: 'To trwa dłużej niż zwykle. Możesz poczekać.',
+      longWait: 'Trwa to dłużej niż zwykle. Możesz czekać dalej.',
     });
   });
 
