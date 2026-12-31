@@ -13,6 +13,7 @@ interface LeadLabelEditorProps {
   readonly draftValue: string;
   readonly onDraftValueChange: (value: string) => void;
   readonly disabled?: boolean;
+  readonly hideLabel?: boolean;
 }
 
 export function LeadLabelEditor({
@@ -21,6 +22,7 @@ export function LeadLabelEditor({
   draftValue,
   onDraftValueChange,
   disabled = false,
+  hideLabel = false,
 }: LeadLabelEditorProps): ReactElement {
   const { t } = useTranslation();
   const inputId = useId();
@@ -58,7 +60,12 @@ export function LeadLabelEditor({
 
   return (
     <Field>
-      <FieldLabel htmlFor={inputId}>{t('crm.leads.labels')}</FieldLabel>
+      <FieldLabel
+        className={hideLabel ? 'sr-only' : undefined}
+        htmlFor={inputId}
+      >
+        {t('crm.leads.labels')}
+      </FieldLabel>
       <div className='flex min-w-0 gap-2'>
         <Input
           id={inputId}

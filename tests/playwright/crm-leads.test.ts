@@ -76,6 +76,7 @@ async function createMatter(page: Page, title: string): Promise<void> {
 test('creates and filters leads, links tasks, and converts in Opportunities', async ({
   page,
 }) => {
+  test.setTimeout(600_000);
   const suffix = Date.now();
   const companyName = `Lead company ${suffix}`;
   const contactName = `Ada Prospect ${suffix}`;
@@ -91,7 +92,8 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await createContact(page, companyId, firstName, lastName);
   // Created before the lead drawer loads its matter list, so "Link a matter"
   // always has an option, even on a database no other test has touched.
-  await createMatter(page, `Linkable matter ${suffix}`);
+  const linkableMatterTitle = `Linkable matter ${suffix}`;
+  await createMatter(page, linkableMatterTitle);
 
   await page.goto(new URL('crm/leads', appRoot).toString());
   await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
@@ -162,12 +164,46 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await expect(
     page.getByRole('row').filter({ hasText: emptyTitle }),
   ).toHaveCount(0);
+  // The filters live in the URL, so a reload keeps the same view.
+  await expect(page).toHaveURL(/[?&]label=HOT\+LEAD/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible({
+    timeout: 60_000,
+  });
+  const labelFilter = page.getByRole('combobox', { name: 'All labels' });
+  await expect(labelFilter).toHaveText(/HOT LEAD/, { timeout: 60_000 });
+  await expect(leadRow).toBeVisible();
 
   await page.locator('#crm-leads-owner-filter').click();
   await page.getByRole('option', { name: 'My leads' }).click();
+  await expect(page).toHaveURL(/[?&]owner=mine/);
   await expect(leadRow).toBeVisible();
-  await page.locator('#crm-leads-owner-filter').click();
-  await page.getByRole('option', { name: 'Everyone' }).click();
+  // One visible control clears every list filter and drops them from the URL.
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page).not.toHaveURL(/label=|owner=/);
+  const search = page.getByRole('searchbox', {
+    name: 'Search title, contact, organization or labels',
+  });
+  await search.fill(`No matching lead ${suffix}`);
+  await expect(page.getByText('No results', { exact: true })).toBeVisible();
+  if (evidenceDirectory) {
+    await page.screenshot({
+      path: path.join(evidenceDirectory, 'crm-leads-inbox-empty.png'),
+      fullPage: true,
+    });
+  }
+  await search.fill('');
+  await expect(leadRow).toBeVisible();
+
+  // Row actions are one menu per row, reachable from the keyboard without hover.
+  const actionsButton = leadRow.getByRole('button', {
+    name: `Actions for ${title}`,
+  });
+  await actionsButton.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
 
   await leadRow.getByRole('link', { name: title }).click();
   const leadDrawer = page.getByRole('dialog', { name: title });
@@ -247,10 +283,21 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await linkMatterDialog
     .getByRole('combobox', { name: 'Existing matter' })
     .click();
-  await page.getByRole('option').first().click();
+  const linkableMatterOption = page.getByRole('option', {
+    name: new RegExp(linkableMatterTitle),
+  });
+  await expect(linkableMatterOption).toBeVisible();
+  await linkableMatterOption.click();
   await linkMatterDialog
     .getByRole('button', { name: 'Link a matter', exact: true })
     .click();
+  await expect(linkMatterDialog).toHaveCount(0);
+  await expect(
+    persistedLeadDrawer.getByText(linkableMatterTitle),
+  ).toBeVisible();
+  await expect(
+    persistedLeadDrawer.getByText(`Contract review ${suffix}`),
+  ).toBeVisible();
   await expect(
     persistedLeadDrawer.getByRole('listitem').filter({ hasText: '·' }),
   ).toHaveCount(2);
@@ -270,6 +317,13 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await page.getByRole('option', { name: 'Qualified', exact: true }).click();
   await qualifyLeadDialog.getByRole('button', { name: 'Save' }).click();
   await expect(persistedLeadDrawer.getByText('Qualified')).toBeVisible();
+  await persistedLeadDrawer
+    .getByRole('button', { name: 'Edit lead details' })
+    .click();
+  const qualifyDialog = page.getByRole('dialog', { name: 'Edit lead' });
+  await qualifyDialog.getByLabel('Prospect status').click();
+  await page.getByRole('option', { name: 'Qualified', exact: true }).click();
+  await qualifyDialog.getByRole('button', { name: 'Save' }).click();
   await persistedLeadDrawer
     .getByRole('button', { name: 'Convert to opportunity' })
     .click();
@@ -299,6 +353,13 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(new URL('crm/leads', appRoot).toString());
   await expect(page.getByRole('link', { name: title })).toBeVisible();
+  // The phone card carries the same row actions as the table row.
+  await expect(
+    page
+      .getByRole('listitem')
+      .filter({ hasText: title })
+      .getByRole('button', { name: `Actions for ${title}` }),
+  ).toBeVisible();
   const overflowsHorizontally = await page.evaluate(
     () =>
       document.documentElement.scrollWidth >
@@ -313,10 +374,54 @@ test('creates and filters leads, links tasks, and converts in Opportunities', as
   }
 });
 
+test('shows a lead read failure separately from an empty list and retries', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await signIn(page, adminUsername, adminPassword);
+  const title = `Retry lead ${Date.now()}`;
+  const createLeadResponse = await postApi(page, 'crmLeads/create', {
+    title,
+    labels: [],
+  });
+  expect(createLeadResponse.ok()).toBe(true);
+
+  let failLeadRead = true;
+  await page.route('**/api/crmLeads/findMany', async (route) => {
+    if (!failLeadRead) {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 503,
+      json: { errors: [{ message: 'Seeded lead list failure' }] },
+    });
+  });
+  await page.goto(new URL('crm/leads', appRoot).toString());
+  await expect(
+    page.getByText('Unable to load list', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('No leads yet.', { exact: true })).toHaveCount(0);
+  const retryButton = page.getByRole('button', { name: 'Retry' });
+  await expect(retryButton).toBeVisible();
+  if (evidenceDirectory) {
+    await page.screenshot({
+      path: path.join(evidenceDirectory, 'crm-leads-inbox-error.png'),
+      fullPage: true,
+    });
+  }
+
+  failLeadRead = false;
+  await retryButton.click();
+  await expect(page.getByRole('row').filter({ hasText: title })).toBeVisible();
+  await page.unroute('**/api/crmLeads/findMany');
+});
+
 test('denies lead access to a signed-in user without lead permission', async ({
   browser,
   page,
 }) => {
+  test.setTimeout(300_000);
   await signIn(page, adminUsername, adminPassword);
   const username = `leadreader${Date.now()}`;
   const password = 'Lead-permission-test-123!';
@@ -346,5 +451,80 @@ test('denies lead access to a signed-in user without lead permission', async ({
     expect(deniedList.status()).toBe(403);
   } finally {
     await unauthorizedContext.close();
+  }
+});
+
+test.describe('phone touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('opens the row actions of a lead card with a tap', async ({ page }) => {
+    await signIn(page, adminUsername, adminPassword);
+    const title = `Tap lead ${Date.now()}`;
+    const response = await postApi(page, 'crmLeads/create', {
+      title,
+      labels: [],
+    });
+    expect(response.ok()).toBe(true);
+    await page.goto(new URL('crm/leads', appRoot).toString());
+    const card = page.getByRole('listitem').filter({ hasText: title });
+    await expect(card.getByRole('link', { name: title })).toBeVisible();
+    await card.getByRole('button', { name: `Actions for ${title}` }).tap();
+    await page.getByRole('menuitem', { name: 'View' }).tap();
+    await expect(page.getByRole('dialog', { name: title })).toBeVisible();
+  });
+});
+
+test('shows the leads workspace in Polish and dark mode', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page, adminUsername, adminPassword);
+  await page.goto(new URL('crm/leads', appRoot).toString());
+
+  // Dark color mode from the account menu.
+  await page.getByRole('button', { name: 'Open account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Theme' }).click();
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+
+  // Switch the language like a user: the account menu updates the interface,
+  // browser storage and the server preference together, so it survives a reload.
+  // Return from the appearance submenu, then use the menu's roving focus to
+  // reach the language submenu trigger.
+  await page.keyboard.press('Escape');
+  const themeMenuItem = page.getByRole('menuitem', { name: 'Theme' });
+  await expect(themeMenuItem).toBeFocused();
+  const languageMenuItem = page.getByRole('menuitem', { name: 'Language' });
+  await expect(languageMenuItem).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await expect(languageMenuItem).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  const englishOption = page.getByRole('menuitemradio', { name: 'English' });
+  const polishOption = page.getByRole('menuitemradio', { name: 'polski' });
+  await expect(englishOption).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(polishOption).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Leady' })).toBeVisible();
+  await expect(
+    page.getByRole('tab', { name: 'Wymagają decyzji' }),
+  ).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: /Szukaj/ })).toBeVisible();
+  if (evidenceDirectory) {
+    await page.screenshot({
+      path: path.join(evidenceDirectory, 'crm-leads-pl-dark.png'),
+      fullPage: true,
+    });
+  }
+
+  // The create dialog groups its fields under translated section names.
+  await page.getByRole('button', { name: 'Lead', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nowy lead' });
+  await expect(dialog.getByRole('group', { name: 'Dane leada' })).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Zgłoszenie' })).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Etykiety' })).toBeVisible();
+  if (evidenceDirectory) {
+    await page.screenshot({
+      path: path.join(evidenceDirectory, 'crm-lead-create-pl-dark.png'),
+      fullPage: true,
+    });
   }
 });

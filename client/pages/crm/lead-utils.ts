@@ -1,4 +1,10 @@
+import { createUuid } from '@nocobase/app-client';
 import type { CrmLead } from './model.js';
+
+/** An idempotency key for one write: a timestamp and a UUID. */
+export function newIdempotencyKey(): string {
+  return `${Date.now()}.${createUuid()}`;
+}
 
 export function leadLabels(lead: CrmLead): string[] {
   const value: unknown = lead.labels;
@@ -19,4 +25,29 @@ export function leadLabelTone(
   if (normalized.includes('warm') || normalized.includes('website'))
     return 'info';
   return 'success';
+}
+
+export type LeadHistoryKind = 'received' | 'converted' | 'rejected';
+
+export interface LeadHistoryEntry {
+  readonly kind: LeadHistoryKind;
+  /** ISO timestamp as the API returned it. */
+  readonly at: string;
+}
+
+/**
+ * The milestones the lead record itself keeps, newest first. There is no
+ * separate history table for leads: these are its stored timestamps, so the
+ * list never invents an event the record does not have.
+ */
+export function leadHistory(lead: CrmLead): LeadHistoryEntry[] {
+  const entries: LeadHistoryEntry[] = [];
+  if (lead.sourceMailReceivedAt)
+    entries.push({ kind: 'received', at: lead.sourceMailReceivedAt });
+  if (lead.convertedAt)
+    entries.push({ kind: 'converted', at: lead.convertedAt });
+  if (lead.rejectedAt) entries.push({ kind: 'rejected', at: lead.rejectedAt });
+  return entries
+    .filter((entry) => !Number.isNaN(Date.parse(entry.at)))
+    .sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
 }
