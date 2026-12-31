@@ -6,6 +6,7 @@ import {
   type AppConfigFactory,
 } from '@nocobase/app-server/config';
 import auth from './auth.js';
+import authentik from './authentik.js';
 import authorization from './authorization.js';
 import notification from './notification.js';
 import mail from './mail.js';
@@ -36,6 +37,7 @@ const defaultConfigs: AppConfigFactory<{
   agents: ReturnType<typeof agents>;
   mailers: ReturnType<typeof mailers>;
   auth: ReturnType<typeof auth>;
+  authentik: ReturnType<typeof authentik>;
   authorization: ReturnType<typeof authorization>;
   notification: ReturnType<typeof notification>;
   mail: ReturnType<typeof mail>;
@@ -64,6 +66,7 @@ const defaultConfigs: AppConfigFactory<{
   agents,
   mailers,
   auth,
+  authentik,
   authorization,
   notification,
   mail,

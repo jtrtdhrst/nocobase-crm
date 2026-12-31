@@ -37,7 +37,8 @@ const auditLabels = defineClientPlugin({
 // Array order is contribution order. A plugin is enabled by appearing in this
 // list; removing its entry and its import disables it.
 const clientPlugins: AppClientPlugins = defineClientPlugins([
-  authentication(),
+  // The application's sign-in page renders the Authentik button when the server configures the provider.
+  authentication({ signInButtons: ['authentik'] }),
   // The Roles and permissions pages list this application's pages and business objects.
   authorization({
     pageCatalog: permissionPageCatalog,

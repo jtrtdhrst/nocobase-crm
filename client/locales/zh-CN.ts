@@ -6,6 +6,7 @@ const zhCN: AppResource = {
   // The template's own copy; see `./en-US.ts`.
   ...systemZhCN,
   ...fileUi,
+  'auth.authentikSignInFailed': '无法启动 Authentik 登录，请重试。',
   navigation: {
     ...systemZhCN.navigation,
     crmLeads: '线索',

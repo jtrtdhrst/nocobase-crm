@@ -6,6 +6,8 @@ import enUS from './en-US.js';
  */
 const plPL = {
   ...enUS,
+  'auth.authentikSignInFailed':
+    'Nie udało się rozpocząć logowania przez Authentik. Spróbuj ponownie.',
   // Shared shell, sign-in and settings copy. The English structure mixes nested
   // groups with flat dotted keys, and both are mirrored here.
   account: {

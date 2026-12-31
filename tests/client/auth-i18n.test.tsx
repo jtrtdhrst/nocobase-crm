@@ -19,7 +19,20 @@ const resetState = vi.hoisted(() => ({
   retry: vi.fn(),
 }));
 
+vi.mock('@nocobase/app-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@nocobase/app-client')>();
+  return {
+    ...actual,
+    useClientApplication: () => ({
+      config: {
+        public: { get: () => undefined, has: () => false },
+      },
+    }),
+  };
+});
+
 vi.mock('@nocobase/app-plugin-authentication/client', () => ({
+  useAuthentication: () => ({ client: { signIn: { social: vi.fn() } } }),
   useSignUpAvailable: () => true,
   usePasswordResetCapability: () => ({
     data: { passwordResetAvailable: resetState.available },

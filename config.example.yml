@@ -165,6 +165,12 @@ auth:
   session:
     storeSessionInDatabase: true
 
+# Optional OIDC sign-in through Authentik. These environment variables enable it;
+# keep the client secret in Coolify runtime env, never in this file.
+# AUTH_AUTHENTIK_ISSUER defaults to the example issuer below.
+# authentik:
+#   issuer: https://authentik.kompaszbiorek.pl/application/o/nocobase-crm/
+
 notification:
   # provider remains a compatibility alias for type; both must match when supplied.
   channels:
