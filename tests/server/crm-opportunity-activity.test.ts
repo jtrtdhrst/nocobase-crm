@@ -114,6 +114,13 @@ test('creates opportunity activities idempotently and checks both CRM grants', a
               scopes: { tasks: 'allRecords', companies: 'allRecords' },
             },
           },
+          {
+            action: 'edit',
+            policy: {
+              type: 'composite',
+              scopes: { tasks: 'allRecords' },
+            },
+          },
         ],
       },
     ],
@@ -152,6 +159,7 @@ test('creates opportunity activities idempotently and checks both CRM grants', a
   const path = `/crmOpportunities/${opportunityId}/activities`;
   const input = {
     subject: 'Prepare a revised proposal',
+    activityType: 'meeting',
     description: 'Review pricing with the account team.',
     dueAt: '2030-01-02T03:04:05.000Z',
   };
@@ -171,6 +179,12 @@ test('creates opportunity activities idempotently and checks both CRM grants', a
   };
   expect(replayBody.data.record?.id ?? replayBody.data.id).toBe(activityId);
 
+  const conflictingReplay = await writer.fetch(
+    path,
+    json({ ...input, subject: 'A different activity' }, key),
+  );
+  expect(conflictingReplay.status).toBe(409);
+
   const taskList = await admin.fetch(
     '/crmTasks/findMany',
     json({ filter: { opportunityId } }),
@@ -183,9 +197,29 @@ test('creates opportunity activities idempotently and checks both CRM grants', a
     expect.objectContaining({
       id: activityId,
       subject: input.subject,
+      activityType: input.activityType,
       opportunityId,
       dueAt: input.dueAt,
     }),
+  ]);
+
+  const taskTypeUpdate = await writer.fetch(
+    '/crmTasks/updateOne',
+    json({
+      filter: { id: activityId },
+      values: { activityType: 'call' },
+    }),
+  );
+  expect(taskTypeUpdate.status).toBe(200);
+  const updatedTaskList = await admin.fetch(
+    '/crmTasks/findMany',
+    json({ filter: { opportunityId } }),
+  );
+  const updatedTaskListBody = (await updatedTaskList.json()) as {
+    data: { id: string; activityType: string }[];
+  };
+  expect(updatedTaskListBody.data).toEqual([
+    expect.objectContaining({ id: activityId, activityType: 'call' }),
   ]);
 
   const writerCannotReadActivities = await writer.fetch(

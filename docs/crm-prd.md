@@ -214,6 +214,24 @@ negotiation → won`, with `lost` reachable from the active stages). The stage
 moves only through `POST /crmOpportunities/:id/fire`; forms and CRUD never
 write it.
 
+The opportunity preview drawer (`/crm/opportunities/:id/drawer`) opens over
+the Opportunities list and keeps the list's view, search and filters in the
+URL, so closing it returns to the same narrowed view. Its header shows the
+deal name and stage. Details (amount, expected close date, owner) are editable
+in place. The person and organization sections load independently, link to the
+Customer 360 profile, and each show its own loading, refusal, failure (with
+retry) and empty state rather than one global spinner. Activities have their
+own loading, refusal, failure and empty states. Creating an activity uses the
+existing `POST /crmOpportunities/:id/activities` route, carries the task type,
+and replays a retry with the same idempotency key instead of creating a
+duplicate; editing continues through the standard idempotent task update. The
+focus list holds open activities, past ones keep their status, and both show
+subject, type, description, due time, status and owner when available. Stage
+history is the lifecycle audit, kept apart from activities. Escape closes a
+clean drawer directly and asks before discarding unsaved form input. The drawer
+copy and its date picker are localized in en-US, zh-CN and pl-PL. Notes and
+attachments are not shown because no opportunity-scoped endpoint exposes them.
+
 ### Projects (`crmProjects`)
 
 A project is the delivery unit opened by a won opportunity. It is a separate

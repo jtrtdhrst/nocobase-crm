@@ -597,6 +597,9 @@ const fireSchema = z.strictObject({
 });
 const opportunityActivitySchema = z.strictObject({
   subject: z.string().trim().min(1).max(255),
+  activityType: z
+    .enum(['call', 'meeting', 'email', 'follow_up', 'task'])
+    .default('task'),
   description: z.string().max(5000).optional(),
   dueAt: z.string().datetime().optional(),
 });
@@ -4075,6 +4078,7 @@ export default defineApiRoutes(async (app: Application) => {
               values: {
                 id: randomUUID(),
                 subject: input.subject,
+                activityType: input.activityType,
                 ...(input.description === undefined
                   ? {}
                   : { description: input.description }),
