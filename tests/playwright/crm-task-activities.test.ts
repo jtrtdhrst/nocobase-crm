@@ -216,6 +216,7 @@ test('manages sales tasks from the list and the kanban without time tracking', a
   ).toBeLessThanOrEqual(0);
   await capture(page, 'tasks-create-390-light');
   await phoneCreateDialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
 
   // Kanban moves a task by keyboard, without drag and drop.
   await page.getByRole('tab', { name: 'Kanban' }).click();
@@ -248,6 +249,7 @@ test('manages sales tasks from the list and the kanban without time tracking', a
   ).toBeVisible();
 
   // The phone keeps the board readable and never scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(taskCard).toBeVisible();
   const sideways = () =>
     page.evaluate(
@@ -272,6 +274,14 @@ test('manages sales tasks from the list and the kanban without time tracking', a
   await capture(page, 'tasks-list-390-dark');
   await page.getByRole('tab', { name: 'Kanban' }).click();
   await expect(taskCard).toBeVisible();
+  const taskTitle = taskCard.getByRole('button', {
+    name: subject,
+    exact: true,
+  });
+  const expectedTitleColor = await page
+    .getByRole('heading', { name: 'Tasks', exact: true })
+    .evaluate((heading) => getComputedStyle(heading).color);
+  await expect(taskTitle).toHaveCSS('color', expectedTitleColor);
   await capture(page, 'tasks-kanban-390-dark');
 
   // A real touch-enabled context moves the same saved task without dragging.
