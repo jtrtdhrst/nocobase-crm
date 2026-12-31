@@ -267,6 +267,9 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
   await page.getByRole('button', { name: 'Go to next page' }).click();
   await expect(page).toHaveURL(/[?&]page=2(?:&|$)/u);
   await page.getByRole('button', { name: 'Go to first page' }).click();
+  // Keep the intended contact visible when the mobile card view loads.
+  await search.fill(personA.email);
+  await expect(rowA).toBeVisible();
 
   // Phone: cards, touch actions, sort and the filter sheet, in dark mode.
   await page.setViewportSize({ width: 390, height: 844 });
