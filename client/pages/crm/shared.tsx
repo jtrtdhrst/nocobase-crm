@@ -297,6 +297,13 @@ export interface CrmFormDialogProps {
   readonly submitLabel?: string;
   readonly children: ReactNode;
   readonly onSubmit: () => void | Promise<void>;
+  /** The request is in flight: the submit button stays disabled so a form is sent once. */
+  readonly submitting?: boolean;
+  /**
+   * Let the form's own translated validation run instead of the browser's
+   * native bubbles, which follow the browser language rather than the app's.
+   */
+  readonly noValidate?: boolean;
 }
 
 export function CrmFormDialog({
@@ -306,11 +313,14 @@ export function CrmFormDialog({
   submitLabel,
   children,
   onSubmit,
+  submitting,
+  noValidate,
 }: CrmFormDialogProps): ReactElement {
   const { t } = useTranslation();
   const [validationAttempted, setValidationAttempted] = useState(false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (submitting) return;
     setValidationAttempted(true);
     const form = event.currentTarget;
     const invalid = Array.from(
@@ -334,7 +344,7 @@ export function CrmFormDialog({
       }}
     >
       <DialogContent>
-        <form onSubmit={submit} className='space-y-4'>
+        <form onSubmit={submit} noValidate={noValidate} className='space-y-4'>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
@@ -349,7 +359,9 @@ export function CrmFormDialog({
             >
               {t('crm.cancel')}
             </Button>
-            <Button type='submit'>{submitLabel ?? t('crm.create')}</Button>
+            <Button type='submit' disabled={submitting} aria-busy={submitting}>
+              {submitLabel ?? t('crm.create')}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

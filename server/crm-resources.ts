@@ -237,7 +237,8 @@ const contactData = defineDatabasePermission((p) =>
       'ownerId',
     ])
     .create(['companyId', 'firstName', 'lastName', 'email', 'phone', 'title'])
-    .update(['firstName', 'lastName', 'email', 'phone', 'title'])
+    // A person moves between companies without their own email being rewritten.
+    .update(['companyId', 'firstName', 'lastName', 'email', 'phone', 'title'])
     .delete(),
 );
 
