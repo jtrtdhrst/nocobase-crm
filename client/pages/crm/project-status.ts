@@ -17,3 +17,20 @@ export const PROJECT_STATUS_TONES: Readonly<Record<string, StatusTone>> = {
 export function projectStatusTone(status: string): StatusTone {
   return PROJECT_STATUS_TONES[status] ?? 'neutral';
 }
+
+/**
+ * How a delivery task's status looks wherever a project shows its tasks. The
+ * badge still writes the status out, so colour is never the only signal.
+ */
+const TASK_STATUS_TONES: Readonly<Record<string, StatusTone>> = {
+  open: 'info',
+  in_progress: 'warning',
+  done: 'success',
+  completed: 'success',
+  cancelled: 'neutral',
+};
+
+/** The tone of a delivery task status; an unknown one stays neutral. */
+export function taskStatusTone(status: string): StatusTone {
+  return TASK_STATUS_TONES[status] ?? 'neutral';
+}

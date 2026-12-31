@@ -206,17 +206,19 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
         path: ':id/drawer',
         presentation: { kind: 'drawer', title: 'crm.projects.preview' },
       },
+      {
+        // The full project page over the list: the destination a won
+        // opportunity's project opens to. Its page declares the trail with the
+        // project's own title, so the list stays one breadcrumb away.
+        auth: 'required',
+        authz: 'skip',
+        breadcrumb: { title: 'crm.projects.details' },
+        componentLoader: () => import('./pages/crm/project-detail.js'),
+        name: 'crmProjectDetail',
+        path: ':projectId',
+        presentation: { kind: 'child-page' },
+      },
     ],
-  },
-  {
-    // One delivery project, opened from a won opportunity in the company
-    // preview. Kept alongside the Projects module: this is the full-page
-    // destination the company relationship action navigates to.
-    auth: 'required',
-    authz: 'skip',
-    componentLoader: () => import('./pages/crm/project-detail.js'),
-    name: 'crmProjectDetail',
-    path: '/crm/projects/:projectId',
   },
   {
     // The Customer 360 profile of a company or a person. It is a detail page of
@@ -244,7 +246,6 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     name: 'crmTasks',
     navigation: { title: 'navigation.crmTasks', icon: ListTodo },
     path: '/crm/tasks',
-
   },
   {
     // The legal deadline register. Its endpoints enforce the deadline
