@@ -351,6 +351,7 @@ export function useCrmRows<T>(
   const [rows, setRows] = useState<readonly T[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorCause, setErrorCause] = useState<unknown>();
   const [errorStatus, setErrorStatus] = useState<number | undefined>();
   const limit = options?.limit;
 
@@ -365,9 +366,13 @@ export function useCrmRows<T>(
       });
       setRows(unwrapRows<T>(body));
       setError(null);
+      setErrorCause(undefined);
       setErrorStatus(undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Request failed');
+      // The original error keeps its status class, so a list can hand it to
+      // `resolveListState` and show the shared forbidden/failed feedback.
+      setErrorCause(cause);
       setErrorStatus(
         cause instanceof ApiClientError ? cause.status : undefined,
       );
@@ -381,7 +386,7 @@ export function useCrmRows<T>(
     void reload();
   }, [reload]);
 
-  return { api, rows, loading, error, errorStatus, reload };
+  return { api, rows, loading, error, errorCause, errorStatus, reload };
 }
 
 export async function createCrmLead(
