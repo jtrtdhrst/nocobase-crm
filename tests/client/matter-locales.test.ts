@@ -24,6 +24,7 @@ function at(resource: unknown, key: string): unknown {
 
 describe('legal matters copy', () => {
   const keys = flatten(enUS.crm.matters);
+  const sameInPolish = new Set(['lead', 'status']);
   // Keys the page shares with the rest of the CRM workspace.
   const shared = [
     'crm.actions',
@@ -60,5 +61,20 @@ describe('legal matters copy', () => {
     expect(plPL.crm.matters.duplicateNumber).not.toBe(
       enUS.crm.matters.duplicateNumber,
     );
+    expect(plPL.crm.matters.titleTooLong).not.toBe(
+      enUS.crm.matters.titleTooLong,
+    );
+    expect(plPL.crm.matters.clearSelection).not.toBe(
+      enUS.crm.matters.clearSelection,
+    );
+  });
+
+  it('does not silently use English for Polish matter labels or messages', () => {
+    for (const key of keys) {
+      if (sameInPolish.has(key)) continue;
+      expect(at(plPL.crm.matters, key), `pl-PL crm.matters.${key}`).not.toBe(
+        at(enUS.crm.matters, key),
+      );
+    }
   });
 });

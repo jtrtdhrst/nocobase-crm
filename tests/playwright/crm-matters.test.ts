@@ -113,6 +113,105 @@ test('a duplicate matter number shows a readable error and saves nothing', async
   expect(await findMatters(page, { matterNumber: number })).toHaveLength(1);
 });
 
+test('editing a matter to an existing number shows the duplicate error', async ({
+  page,
+}) => {
+  await signIn(page);
+  const suffix = Date.now();
+  const existingNumber = `EDIT-DUP-${suffix}`;
+  const changingNumber = `EDIT-OLD-${suffix}`;
+  await createRecord(page, 'crmMatters/create', {
+    title: `Existing ${suffix}`,
+    matterNumber: existingNumber,
+  });
+  await createRecord(page, 'crmMatters/create', {
+    title: `Changing ${suffix}`,
+    matterNumber: changingNumber,
+  });
+
+  await openMatters(page);
+  await searchMatters(page, 'EDIT-');
+  const row = page.getByRole('row').filter({ hasText: `Changing ${suffix}` });
+  await row
+    .getByRole('button', { name: `Actions for Changing ${suffix}` })
+    .click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit matter' });
+  await dialog.getByLabel('Matter number').fill(existingNumber);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+
+  await expect(
+    dialog.getByText(
+      'A matter with this number already exists. Choose another number.',
+    ),
+  ).toBeVisible();
+  expect(
+    await findMatters(page, { matterNumber: changingNumber }),
+  ).toHaveLength(1);
+  expect(
+    await findMatters(page, { matterNumber: existingNumber }),
+  ).toHaveLength(1);
+});
+
+test('the title limit is visible and optional matter links can be cleared', async ({
+  page,
+}) => {
+  await signIn(page);
+  const suffix = Date.now();
+  const companyId = await createRecord(page, 'crmCompanies/create', {
+    name: `Clearable ${suffix}`,
+  });
+  const leadId = await createRecord(page, 'crmLeads/create', {
+    title: `Clearable lead ${suffix}`,
+    companyId,
+    labels: [],
+  });
+  const opportunityId = await createRecord(page, 'crmOpportunities/create', {
+    title: `Clearable opportunity ${suffix}`,
+    companyId,
+  });
+  const number = `CLEAR-${suffix}`;
+  await createRecord(page, 'crmMatters/create', {
+    title: `Clearable matter ${suffix}`,
+    matterNumber: number,
+    clientCompanyId: companyId,
+    leadId,
+    opportunityId,
+  });
+
+  await openMatters(page);
+  await searchMatters(page, number);
+  const row = page.getByRole('row').filter({ hasText: number });
+  await row
+    .getByRole('button', { name: `Actions for Clearable matter ${suffix}` })
+    .click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit matter' });
+  const longTitle = 'x'.repeat(256);
+  await dialog.getByLabel('Title').fill(longTitle);
+  await expect(
+    dialog.getByText('The title must be 255 characters or fewer.'),
+  ).toBeVisible();
+  await expect(dialog.getByLabel('Title')).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+
+  await dialog.getByLabel('Title').fill(`Clearable matter ${suffix}`);
+  for (const label of ['Client organization', 'Lead', 'Opportunity']) {
+    await dialog.getByLabel(label).click();
+    await page.getByRole('option', { name: 'Clear selection' }).click();
+  }
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  const [saved] = await findMatters(page, { matterNumber: number });
+  expect(saved).toMatchObject({
+    clientCompanyId: null,
+    leadId: null,
+    opportunityId: null,
+  });
+});
+
 test('linking a matter to a lead or an opportunity keeps the client it has and fills an empty one', async ({
   page,
 }) => {
@@ -403,6 +502,57 @@ test('the list shows loading, a failed read with retry, and recovers', async ({
   await expect(page.getByRole('row').filter({ hasText: token })).toBeVisible();
   await searchMatters(page, token);
   await expect(page.getByRole('row').filter({ hasText: token })).toBeVisible();
+});
+
+test('the preview shows related-data loading, error and retry states', async ({
+  page,
+}) => {
+  await signIn(page);
+  const token = `PREVIEW-STATE-${Date.now()}`;
+  await createRecord(page, 'crmMatters/create', {
+    title: `Preview state ${token}`,
+    matterNumber: token,
+  });
+
+  let releaseLoad!: () => void;
+  const loadGate = new Promise<void>((resolve) => {
+    releaseLoad = resolve;
+  });
+  let failRead = true;
+  await page.route('**/crmCompanies/findMany', async (route) => {
+    if (failRead) {
+      await loadGate;
+      failRead = false;
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ errors: [{ message: 'Injected failure' }] }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await openMatters(page);
+  const row = page.getByRole('row').filter({ hasText: token });
+  await row
+    .getByRole('button', { name: `Actions for Preview state ${token}` })
+    .click();
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  const dialog = page.getByRole('dialog', { name: `Preview state ${token}` });
+  await expect(dialog.getByRole('status')).toContainText(
+    'Loading client and link options…',
+  );
+  releaseLoad();
+  await expect(
+    dialog.getByText('Some client or link options could not be loaded.'),
+  ).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    dialog.getByText('Some client or link options could not be loaded.'),
+  ).toBeHidden();
+  await page.unroute('**/crmCompanies/findMany');
 });
 
 test('a phone gets cards and every row action works by touch', async ({

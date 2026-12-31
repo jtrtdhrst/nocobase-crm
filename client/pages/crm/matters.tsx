@@ -408,6 +408,16 @@ export default function CrmMattersPage(): ReactElement {
       setEditError(t('crm.matters.descriptionTooLong'));
       return;
     }
+    const matterNumber = editForm.matterNumber.trim();
+    if (
+      matters.rows.some(
+        (matter) =>
+          matter.id !== editing.id && matter.matterNumber === matterNumber,
+      )
+    ) {
+      setEditNumberError(t('crm.matters.duplicateNumber'));
+      return;
+    }
     const client = resolveMatterClient(
       editForm,
       editForm.leadId ? leadById.get(editForm.leadId) : undefined,
@@ -418,7 +428,7 @@ export default function CrmMattersPage(): ReactElement {
     setSavingEdit(true);
     try {
       await updateCrmRecord(matters.api, 'crmMatters', editing.id, {
-        matterNumber: editForm.matterNumber.trim(),
+        matterNumber,
         title,
         description: editForm.description.trim() || null,
         status: editForm.status,
@@ -603,6 +613,11 @@ export default function CrmMattersPage(): ReactElement {
         required
         value={values.title}
         onChange={setValue('title')}
+        error={
+          values.title.trim().length > MAX_TITLE
+            ? t('crm.matters.titleTooLong')
+            : undefined
+        }
       />
       <CrmTextAreaField
         label={t('crm.matters.description')}
@@ -627,6 +642,8 @@ export default function CrmMattersPage(): ReactElement {
         onChange={setValue('clientCompanyId')}
         disabled={relatedLoading}
         options={companyOptions}
+        allowClear
+        clearLabel={t('crm.matters.clearSelection')}
         hint={
           companyOptions.length === 0
             ? t('crm.matters.noCompanies')
@@ -640,6 +657,8 @@ export default function CrmMattersPage(): ReactElement {
         onChange={setValue('clientContactId')}
         disabled={relatedLoading}
         options={contactOptions}
+        allowClear
+        clearLabel={t('crm.matters.clearSelection')}
         hint={
           contactOptions.length === 0
             ? t('crm.matters.noContacts')
@@ -653,6 +672,8 @@ export default function CrmMattersPage(): ReactElement {
         onChange={(value) => chooseLink('leadId', value, values, setValue)}
         disabled={relatedLoading}
         options={leadOptions}
+        allowClear
+        clearLabel={t('crm.matters.clearSelection')}
         hint={leadOptions.length === 0 ? t('crm.matters.noLeads') : undefined}
       />
       <CrmSelectField
@@ -664,6 +685,8 @@ export default function CrmMattersPage(): ReactElement {
         }
         disabled={relatedLoading}
         options={opportunityOptions}
+        allowClear
+        clearLabel={t('crm.matters.clearSelection')}
         hint={
           opportunityOptions.length === 0
             ? t('crm.matters.noOpportunities')
@@ -993,7 +1016,28 @@ export default function CrmMattersPage(): ReactElement {
               ]
             : []
         }
-      />
+      >
+        {viewing && relatedLoading ? (
+          <p className='text-sm text-muted-foreground' role='status'>
+            {t('crm.matters.loadingOptions')}
+          </p>
+        ) : null}
+        {viewing && relatedError ? (
+          <Alert variant='destructive'>
+            <AlertDescription className='flex flex-wrap items-center justify-between gap-2'>
+              <span>{t('crm.matters.optionsFailed')}</span>
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                onClick={relatedRetry}
+              >
+                {t('crm.matters.retry')}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+      </CrmDetailDialog>
     </PageContainer>
   );
 }

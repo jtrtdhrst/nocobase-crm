@@ -27,6 +27,11 @@ scope: raw email storage (mail intake keeps its source identity in the
 mail-source columns; the CRM stores only a minimal intake summary), and any
 second data layer or orchestrator for client handling.
 
+Localization: the application interface is fully translated into Polish for
+every app-owned screen. `client/locales/pl-PL.ts` is an overlay on the English
+copy (`en-US`), so an untranslated term falls back instead of showing a raw key.
+Plugin- and extension-owned pages keep the copy of their own package.
+
 ## Functional requirements by module
 
 ### Companies (`crmCompanies`)
@@ -381,6 +386,9 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
 - A refused win (stale version) leaves the opportunity unchanged and writes
   no project.
 - A member without project grants cannot view, list or create projects.
+- The Polish locale translates every key an app-owned screen uses, with Polish
+  plural forms, interpolation placeholders preserved and English only as the
+  documented fallback for untranslated terms.
 - The legal deadline risk level and each risk condition read as text or icon, never by colour alone; the register, at-risk table and calendar share loading, error with retry, empty and no-results states.
 - A critical deadline cannot be verified by its responsible person or without a second-person confirmation; the confirmation and the status history are visible in the detail dialog.
 - The calendar navigates months and days by keyboard, works on touch at 390 px without horizontal scrolling, and every legal deadline string is complete in en-US, zh-CN and pl-PL.

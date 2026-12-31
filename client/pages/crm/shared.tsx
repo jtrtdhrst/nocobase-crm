@@ -149,7 +149,12 @@ export interface CrmSelectFieldProps {
   /** A translated note under the control: why it is disabled, or that there is nothing to choose. */
   readonly hint?: string;
   readonly disabled?: boolean;
+  /** Offer a translated choice that clears this optional field. */
+  readonly allowClear?: boolean;
+  readonly clearLabel?: string;
 }
+
+const EMPTY_SELECT_VALUE = '__crm_empty_selection__';
 
 export function CrmSelectField({
   label,
@@ -160,6 +165,8 @@ export function CrmSelectField({
   required,
   hint,
   disabled,
+  allowClear,
+  clearLabel,
 }: CrmSelectFieldProps): ReactElement {
   const { t } = useTranslation();
   const validationAttempted = useContext(CrmFormValidationContext);
@@ -175,8 +182,16 @@ export function CrmSelectField({
         ) : null}
       </Label>
       <Select
-        value={value}
-        onValueChange={(next) => onChange(typeof next === 'string' ? next : '')}
+        value={allowClear && !value ? EMPTY_SELECT_VALUE : value}
+        onValueChange={(next) =>
+          onChange(
+            next === EMPTY_SELECT_VALUE
+              ? ''
+              : typeof next === 'string'
+                ? next
+                : '',
+          )
+        }
         disabled={disabled}
       >
         <SelectTrigger
@@ -188,11 +203,15 @@ export function CrmSelectField({
         >
           <SelectValue>
             {(selected: unknown) =>
-              options.find((option) => option.value === selected)?.label ?? ''
+              options.find((option) => option.value === selected)?.label ??
+              (selected === EMPTY_SELECT_VALUE ? (clearLabel ?? '') : '')
             }
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
+          {allowClear ? (
+            <SelectItem value={EMPTY_SELECT_VALUE}>{clearLabel}</SelectItem>
+          ) : null}
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}
