@@ -54,7 +54,8 @@ authoritative.
 
 Changing a valid NIP in the create/edit form automatically invokes the existing
 company registry/VAT lookup and fills only fields actually returned by an
-available provider. A lookup failure is non-blocking for a checksum-valid NIP.
+available provider, leaving fields the user has already edited unchanged. A
+lookup failure is non-blocking for a checksum-valid NIP.
 Responses for an older NIP must never overwrite the current form state.
 
 Values populated by a NIP lookup carry durable field-level provenance. Removing
@@ -110,6 +111,8 @@ losing a value:
 - An administrator can assign the address to a chosen person (refused when
   that person already has a different email) or mark it outdated; the decision
   trail stays on the row.
+- The review endpoint exposes stable pages of up to 100 rows; the queue loads
+  every page before calculating the waiting count or applying the status filter.
 - `down` restores the column and the values that were not resolved by a
   person. A manual resolution makes the rollback refuse explicitly instead of
   overwriting contact data.

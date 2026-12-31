@@ -4,6 +4,10 @@ import enUS from './en-US.js';
  * The Polish copy, grouped like `en-US.ts`. It is an overlay: anything this file does not
  * translate falls back to the English wording through the spread below.
  */
+// Polish copy for the CRM screens this application ships in Polish. The file
+// spreads English first: a key that is not translated here falls back to
+// English instead of showing a raw key, and a group written here replaces the
+// whole English group, so every group below spreads its English source first.
 const plPL = {
   ...enUS,
   // Shared shell, sign-in and settings copy. The English structure mixes nested
@@ -139,6 +143,7 @@ const plPL = {
     hideColumn: 'Ukryj',
     lastPage: 'Przejdź do ostatniej strony',
     nextPage: 'Przejdź do następnej strony',
+    noResults: 'Brak wyników',
     pageOf: 'Strona {{page}} z {{pageCount}}',
     previousPage: 'Przejdź do poprzedniej strony',
     removeCondition: 'Usuń {{condition}}',
@@ -669,8 +674,9 @@ const plPL = {
     save: 'Zapisz',
     dismiss: 'Zamknij',
     failed: 'Nie udało się wykonać żądania. Spróbuj ponownie.',
-    forbidden: 'Nie masz uprawnień do tej operacji.',
+    forbidden: 'Nie masz uprawnień do wykonania tej operacji.',
     validation: {
+      ...enUS.crm.validation,
       required: 'To pole jest wymagane.',
     },
     companies: {
@@ -723,6 +729,20 @@ const plPL = {
       vatFetching: 'Pobieranie danych firmy…',
       vatEnriched: 'Dane firmy zostały uzupełnione',
       vatFailed: 'Nie udało się pobrać danych VAT',
+      vatRefreshFailed: 'Nie udało się odświeżyć danych VAT.',
+      search: 'Szukaj firm',
+      industryFilter: 'Branża',
+      allIndustries: 'Wszystkie branże',
+      registryFilter: 'Dane rejestrowe',
+      registryAll: 'Wszystkie firmy',
+      registryWithNip: 'Z NIP-em',
+      registryWithoutNip: 'Bez NIP-u',
+      noResults: 'Żadna firma nie pasuje do filtrów.',
+      empty: 'Nie zapisano jeszcze żadnej firmy.',
+      count_one: '{{count}} firma',
+      count_few: '{{count}} firmy',
+      count_many: '{{count}} firm',
+      count_other: '{{count}} firmy',
     },
     contacts: {
       ...enUS.crm.contacts,
@@ -736,13 +756,6 @@ const plPL = {
       jobTitle: 'Stanowisko',
       company: 'Firma',
       noCompany: 'Bez firmy (osoba prywatna)',
-    },
-    clientRelationships: {
-      ...enUS.crm.clientRelationships,
-      title: 'Relacje klientów',
-      client: 'Klient',
-      otherParty: 'Druga strona',
-      representative: 'Przedstawiciel',
     },
     matters: {
       ...enUS.crm.matters,
@@ -1204,22 +1217,6 @@ const plPL = {
       timeEntries: 'Historyczne wpisy czasu',
       statusUpdateFailed: 'Nie udało się zmienić statusu zadania.',
     },
-    companyEmailMigration: {
-      ...enUS.crm.companyEmailMigration,
-      title: 'Stare e-maile firmowe',
-      contact: 'Osoba kontaktowa',
-      assign: 'Przypisz do osoby',
-      outdated: 'Oznacz jako nieaktualny',
-      contactHasEmail: 'Ta osoba ma już inny e-mail.',
-      loadFailed: 'Nie udało się załadować kolejki przeglądu.',
-      empty: 'Żaden stary e-mail firmowy nie czeka na decyzję.',
-      statuses: {
-        pending: 'Oczekuje',
-        transferred: 'Przeniesiony automatycznie',
-        assigned: 'Przypisany',
-        outdated: 'Nieaktualny',
-      },
-    },
     customers: {
       ...enUS.crm.customers,
       title: 'Customer 360',
@@ -1358,6 +1355,57 @@ const plPL = {
       done: 'Zrobione',
       completed: 'Ukończone',
       cancelled: 'Anulowane',
+    },
+    clientRelationships: {
+      ...enUS.crm.clientRelationships,
+      title: 'Relacje klienta',
+      client: 'Klient',
+      otherParty: 'Druga strona',
+      representative: 'Pełnomocnik',
+      roles: {
+        client: 'Klient',
+        other_party: 'Druga strona',
+        representative: 'Pełnomocnik',
+      },
+      lead: 'Potencjalny klient',
+      opportunity: 'Szansa',
+      empty: 'Dla tej firmy nie zapisano relacji klienta.',
+      loadFailed: 'Nie udało się wczytać relacji klienta.',
+    },
+    companyEmailMigration: {
+      ...enUS.crm.companyEmailMigration,
+      title: 'Historyczne e-maile firm',
+      contact: 'Osoba kontaktowa',
+      assign: 'Przypisz osobie',
+      outdated: 'Oznacz jako nieaktualny',
+      note: 'Notatka decyzji',
+      notePlaceholder:
+        'Dlaczego ta decyzja? Notatka zostaje w śladzie decyzji.',
+      contactHasEmail: 'Ta osoba ma już inny e-mail.',
+      loadFailed: 'Nie udało się wczytać kolejki do przeglądu.',
+      empty: 'Żaden historyczny e-mail firmy nie czeka na decyzję.',
+      emptyFiltered: 'Żaden wpis nie pasuje do tego filtra.',
+      statusFilter: 'Status przeglądu',
+      filters: {
+        all: 'Wszystkie wpisy',
+        pending: 'Oczekujące',
+        resolved: 'Rozstrzygnięte',
+      },
+      waitingCount_one: '{{count}} oczekuje',
+      waitingCount_few: '{{count}} oczekują',
+      waitingCount_many: '{{count}} oczekuje',
+      waitingCount_other: '{{count}} oczekuje',
+      assignedTo: 'Przypisano do',
+      decidedAt: 'Data decyzji',
+      decisionNote: 'Notatka',
+      noContacts:
+        'Ta firma nie ma osoby kontaktowej, której można przypisać adres.',
+      statuses: {
+        pending: 'Oczekuje',
+        transferred: 'Przeniesiony automatycznie',
+        assigned: 'Przypisany',
+        outdated: 'Nieaktualny',
+      },
     },
     legalDeadlines: {
       ...enUS.crm.legalDeadlines,

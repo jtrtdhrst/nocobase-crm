@@ -15,14 +15,15 @@ export type NipLookupStatus =
 
 /**
  * The fields a registry answer may fill: only values the source actually
- * returned (a missing field never blanks the form) and only fields the user
- * has not changed since the request started (a late answer cannot overwrite
- * newer input).
+ * returned (a missing field never blanks the form), only fields the user never
+ * edited (typed before or during the request) and only fields unchanged since
+ * the request started (a late answer cannot overwrite newer input).
  */
 export function registryPatch(
   subject: unknown,
   current: Readonly<Record<string, string>>,
   started: Readonly<Record<string, string>>,
+  edited: ReadonlySet<string> = new Set(),
 ): RegistryPatch {
   if (!subject || typeof subject !== 'object') return {};
   const answer = subject as Record<string, unknown>;
@@ -30,6 +31,7 @@ export function registryPatch(
   for (const field of REGISTRY_FORM_FIELDS) {
     const value = answer[field];
     if (typeof value !== 'string' || !value) continue;
+    if (edited.has(field)) continue;
     if (current[field] !== started[field]) continue;
     patch[field] = value;
   }
@@ -41,6 +43,8 @@ export interface NipLookupOptions {
   readonly companyId?: string;
   /** Reads the form values as they are now, after any later user input. */
   readonly readValues: () => Readonly<Record<string, string>>;
+  /** The fields the user edited, which a registry answer never replaces. */
+  readonly editedFields?: () => ReadonlySet<string>;
   readonly onPatch: (patch: RegistryPatch) => void;
 }
 
@@ -60,6 +64,7 @@ export interface NipLookup {
 export function useNipLookup({
   companyId,
   readValues,
+  editedFields,
   onPatch,
 }: NipLookupOptions): NipLookup {
   const api = useApiClient();
@@ -118,7 +123,14 @@ export function useNipLookup({
           setStatus('notFound');
           return;
         }
-        onPatch(registryPatch(subject, readValues(), started));
+        onPatch(
+          registryPatch(
+            subject,
+            readValues(),
+            started,
+            editedFields?.() ?? new Set(),
+          ),
+        );
         setStatus('enriched');
       } catch {
         if (seq !== sequence.current || request.signal.aborted) return;
@@ -127,7 +139,7 @@ export function useNipLookup({
         if (seq === sequence.current) controller.current = null;
       }
     },
-    [api, companyId, onPatch, readValues, reset],
+    [api, companyId, editedFields, onPatch, readValues, reset],
   );
 
   return { status, lookup, reset };
