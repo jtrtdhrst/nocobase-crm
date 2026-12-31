@@ -1,8 +1,6 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import { useState, type ReactElement } from 'react';
-import { useNavigate } from 'react-router';
 import { WorkflowExecutionList } from '#extensions/nocobase-workflow-management/execution-list';
-import { WorkflowManagementLayout } from '#extensions/nocobase-workflow-management/layout';
 import { SettingsModulePage } from '../settings-module-page.js';
 import { useWorkflowList } from './use-workflow-list.js';
 
@@ -21,7 +19,6 @@ interface WorkflowExecutionRow {
 
 export default function WorkflowExecutionsPage(): ReactElement {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [order, setOrder] = useState<'newest' | 'oldest'>('newest');
   const { rows, meta, state, loading, loaded, reload } =
@@ -40,55 +37,38 @@ export default function WorkflowExecutionsPage(): ReactElement {
   }));
 
   return (
-    <SettingsModulePage>
-      <WorkflowManagementLayout
-        title={t('settings.workflows.title')}
-        description={t('settings.workflows.description')}
+    <SettingsModulePage description={t('settings.workflows.description')}>
+      <WorkflowExecutionList
+        rows={listRows}
+        listState={state}
+        loaded={loaded}
+        loading={loading}
+        filters={
+          <p className='text-sm text-muted-foreground'>
+            {t('workflowManagement.executionsTotal', { count: total })}
+          </p>
+        }
+        empty={t('settings.workflows.emptyExecutions')}
         labels={{
-          definitions: t('settings.workflows.definitions'),
-          executions: t('settings.workflows.executions'),
+          record: t('workflowManagement.record'),
+          workflow: t('workflowManagement.workflow'),
+          state: t('workflowManagement.state'),
+          createdAt: t('workflowManagement.createdAt'),
+          previous: t('workflowManagement.previous'),
+          next: t('workflowManagement.next'),
         }}
-        tab='executions'
-        onTabChange={(tab) => {
-          void navigate(
-            tab === 'definitions'
-              ? '/settings/workflows/definitions'
-              : '/settings/workflows/executions',
-          );
+        order={order}
+        onSort={() => {
+          setPage(1);
+          setOrder(order === 'newest' ? 'oldest' : 'newest');
         }}
-      >
-        <WorkflowExecutionList
-          rows={listRows}
-          listState={state}
-          loaded={loaded}
-          loading={loading}
-          filters={
-            <p className='text-sm text-muted-foreground'>
-              {t('workflowManagement.executionsTotal', { count: total })}
-            </p>
-          }
-          empty={t('settings.workflows.emptyExecutions')}
-          labels={{
-            record: t('workflowManagement.record'),
-            workflow: t('workflowManagement.workflow'),
-            state: t('workflowManagement.state'),
-            createdAt: t('workflowManagement.createdAt'),
-            previous: t('workflowManagement.previous'),
-            next: t('workflowManagement.next'),
-          }}
-          order={order}
-          onSort={() => {
-            setPage(1);
-            setOrder(order === 'newest' ? 'oldest' : 'newest');
-          }}
-          onRefresh={() => void reload()}
-          pagination={t('workflowManagement.pageOf', { page, pages })}
-          previousDisabled={page <= 1 || loading}
-          nextDisabled={page >= pages || loading}
-          onPrevious={() => setPage((current) => Math.max(1, current - 1))}
-          onNext={() => setPage((current) => Math.min(pages, current + 1))}
-        />
-      </WorkflowManagementLayout>
+        onRefresh={() => void reload()}
+        pagination={t('workflowManagement.pageOf', { page, pages })}
+        previousDisabled={page <= 1 || loading}
+        nextDisabled={page >= pages || loading}
+        onPrevious={() => setPage((current) => Math.max(1, current - 1))}
+        onNext={() => setPage((current) => Math.min(pages, current + 1))}
+      />
     </SettingsModulePage>
   );
 }

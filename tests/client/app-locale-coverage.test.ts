@@ -5,6 +5,7 @@ import { resolveLocalesContribution } from '@nocobase/i18n';
 import { describe, expect, it } from 'vitest';
 
 import enUS from '../../client/locales/en-US.ts';
+import plPL from '../../client/locales/pl-PL.ts';
 import zhCN from '../../client/locales/zh-CN.ts';
 import clientPlugins from '../../client/plugins.ts';
 
@@ -35,7 +36,15 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
+function valueAtPath(resource: Record<string, unknown>, key: string): unknown {
+  return key.split('.').reduce<unknown>((value, segment) => {
+    if (!value || typeof value !== 'object') return undefined;
+    return (value as Record<string, unknown>)[segment];
+  }, resource);
+}
+
 const english = new Set(translationKeys(enUS as Record<string, unknown>));
+const polish = new Set(translationKeys(plPL as Record<string, unknown>));
 const chinese = new Set(translationKeys(zhCN as Record<string, unknown>));
 /** The literal first argument of `t()`: `t('projects.title')`, but not the prefix of `t('appearance.' + mode)`. */
 const calledKey = /\bt\(\s*'([^'$]+)'(?!\s*\+)/gu;
@@ -202,8 +211,41 @@ describe('application translations', () => {
     expect(missing(chinese)).toEqual([]);
   });
 
+  it('translates every key the application uses into Polish', () => {
+    expect(missing(polish)).toEqual([]);
+  });
+
+  it('uses Polish wording for settings and shell navigation copy', () => {
+    const polishCopy = [
+      'settings.loading',
+      'settings.retry',
+      'settings.cancel',
+      'settings.confirm',
+      'settings.saving',
+      'settings.signInAgain',
+      'settings.discardTitle',
+      'settings.discardHint',
+      'navigation.open',
+      'navigation.close',
+      'navigation.toggle',
+      'navigation.collapse',
+      'navigation.back',
+    ];
+
+    for (const key of polishCopy) {
+      const value = valueAtPath(plPL as Record<string, unknown>, key);
+      expect(value, `${key} should have a Polish value`).toEqual(
+        expect.any(String),
+      );
+      expect(value, `${key} should not inherit the English value`).not.toBe(
+        valueAtPath(enUS as Record<string, unknown>, key),
+      );
+    }
+  });
+
   it('translates the key families the application completes at runtime', () => {
     expect(missingFamilies(english)).toEqual([]);
+    expect(missingFamilies(polish)).toEqual([]);
     expect(missingFamilies(chinese)).toEqual([]);
   });
 });

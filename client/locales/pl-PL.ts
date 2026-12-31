@@ -29,6 +29,13 @@ const plPL = {
     light: 'Jasny',
     dark: 'Ciemny',
     system: 'Systemowy',
+    preview: 'Podgląd',
+    previewTitle: 'Strona w tym motywie',
+    previewHint: 'Tekst, powierzchnie i kontrolki w tej gęstości.',
+    previewBadge: 'W toku',
+    previewPrimary: 'Zapisz',
+    previewSecondary: 'Anuluj',
+    previewCard: 'Rekord',
     themes: {
       ...enUS.appearance.themes,
       compact: 'Kompaktowy',
@@ -561,6 +568,7 @@ const plPL = {
   workflowManagement: {
     ...enUS.workflowManagement,
     createdAt: 'Utworzono',
+    emptyDefinitions: 'Nie ma jeszcze żadnych definicji procesów.',
     executionCount: 'Liczba wykonań',
     executions: 'Wykonania',
     executionsTotal_one: '{{count}} wykonanie',

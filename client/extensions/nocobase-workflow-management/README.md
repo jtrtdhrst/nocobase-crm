@@ -2,17 +2,17 @@
 
 Install with `yes n | pnpm exec shadcn add @nocobase/workflow-management`. This block provides the workflow example's administration layout and interactions as presentational parts in `client/extensions/nocobase-workflow-management/`. Read `@nocobase/workflow-management-demo` for a standalone composition. Business labels and formatted values are supplied by the caller; the block imports no example plugin, API client, authorization provider or router.
 
-| File                   | Exports and responsibility                                                                                                                                                         |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layout.tsx`           | `WorkflowManagementLayout`: page container, shared header and line-style tabs, hidden in detail mode. `WorkflowDefinitionDetail`: diagram and parameter form cards in two columns. |
-| `definition-list.tsx`  | `WorkflowDefinitionList`: optional category rail, search slot and execution-activity sort controls, adapted definition rows and empty/status content.                              |
-| `execution-list.tsx`   | `WorkflowExecutionList`: filters slot, controlled ordering, adapted execution rows, empty/status content and controlled pagination.                                                |
-| `execution-detail.tsx` | `WorkflowExecutionDetail`: ordered history, step selection, diagram rendering callback, effects and optional recorded-parameter content.                                           |
-| `version-select.tsx`   | `WorkflowVersionSelect`: controlled version viewing with translated labels, a category-style tag or filter field, and an optional all-versions choice.                             |
+| File                   | Exports and responsibility                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `layout.tsx`           | `WorkflowDefinitionDetail`: diagram and parameter form cards in two columns.                                                                           |
+| `definition-list.tsx`  | `WorkflowDefinitionList`: optional category rail, search slot and execution-activity sort controls, adapted definition rows and empty/status content.  |
+| `execution-list.tsx`   | `WorkflowExecutionList`: filters slot, controlled ordering, adapted execution rows, empty/status content and controlled pagination.                    |
+| `execution-detail.tsx` | `WorkflowExecutionDetail`: ordered history, step selection, diagram rendering callback, effects and optional recorded-parameter content.               |
+| `version-select.tsx`   | `WorkflowVersionSelect`: controlled version viewing with translated labels, a category-style tag or filter field, and an optional all-versions choice. |
 
 ## Routes and ownership
 
-Register one clickable Workflow management entry directly under the application's System management or Settings group. Declare `navigation` only on that parent within the workflow route subtree. Use `definitions` and `executions` child routes without `navigation`, with deeper definition/execution detail routes. Set `tab` from the URL and navigate in `onTabChange`; redirect the parent to its default accessible child. Render the application's `Outlet` inside `WorkflowManagementLayout` and set `detail` while a detail route is active, so details replace the list header and tabs while the same sidebar entry stays active. Retain breadcrumb links with the list's query parameters for returning to the list.
+Register one clickable Workflow management entry directly under the application's System management or Settings group. Declare `navigation` only on that parent within the workflow route subtree. Use `definitions` and `executions` child routes without `navigation`, with deeper definition/execution detail routes. The settings shell's module tabs already switch between the child routes, so render each view through `SettingsModulePage` rather than adding a second tab bar or page header. Redirect the parent to its default accessible child. Retain breadcrumb links with the list's query parameters for returning to the list.
 
 For example, keep the tab routes out of sidebar navigation while retaining direct URLs (the application supplies these page modules and registers the matching settings permission on the server):
 

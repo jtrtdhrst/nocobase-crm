@@ -9,6 +9,67 @@
     <meta name="description" content="NocoBase administration console" />
     <meta data-rh="true" property="og:image" content="/assets/logo-mark.png" />
     <meta data-rh="true" name="twitter:image" content="/assets/logo-mark.png" />
+    <script type="module" src="/client/index.tsx"></script>
+    <script>
+      // The server injects runtime config before the first module script. Modules are deferred, so this classic script
+      // runs synchronously with that config available and applies the same preference defaults as client startup.
+      (function () {
+        try {
+          var element = document.getElementById('nocobase-runtime-config');
+          if (!element) return;
+          var payload = JSON.parse(element.textContent || '{}');
+          var config = payload.config || {};
+          var app = config.app || {};
+          var basePath = app.basePath;
+          if (typeof basePath !== 'string') return;
+          var normalizedBase = basePath.replace(/^\/+|\/+$/g, '');
+          var scope = normalizedBase
+            ? encodeURIComponent(normalizedBase)
+            : '%2F';
+          var modeKey = 'nocobase:' + scope + ':theme:color-scheme';
+          var presetKey = 'nocobase:' + scope + ':theme:preset';
+          var configuredMode = app.defaultColorScheme;
+          var modeDefault =
+            configuredMode === 'light' ||
+            configuredMode === 'dark' ||
+            configuredMode === 'system'
+              ? configuredMode
+              : 'system';
+          var presets = ['compact', 'default'];
+          var configuredPreset = app.defaultTheme;
+          var presetDefault = presets.includes(configuredPreset)
+            ? configuredPreset
+            : presets[0];
+          var savedMode = null;
+          var savedPreset = null;
+          try {
+            savedMode = localStorage.getItem(modeKey);
+            savedPreset = localStorage.getItem(presetKey);
+          } catch (error) {
+            // Storage can be unavailable; configured defaults still apply.
+          }
+          var mode = savedMode;
+          if (mode !== 'light' && mode !== 'dark' && mode !== 'system')
+            mode = modeDefault;
+          var preset = savedPreset;
+          if (!presets.includes(preset)) preset = presetDefault;
+          var resolved =
+            mode === 'system'
+              ? window.matchMedia &&
+                window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+              : mode;
+          var root = document.documentElement;
+          root.classList.remove('light', 'dark');
+          root.classList.add(resolved);
+          root.setAttribute('data-theme', preset);
+          root.style.colorScheme = resolved;
+        } catch (error) {
+          // Preferences are optional: unavailable storage keeps the default appearance.
+        }
+      })();
+    </script>
     <style>
       .app-bootstrap-loading {
         display: flex;
@@ -51,8 +112,15 @@
         }
       }
 
+      /* The restore script above sets light or dark before this style applies. The media query stays as the fallback
+         for when storage or the script is unavailable. */
+      :root.dark .app-bootstrap-loading {
+        background: oklch(0.145 0 0);
+        color: #8ca9ff;
+      }
+
       @media (prefers-color-scheme: dark) {
-        .app-bootstrap-loading {
+        :root:not(.light) .app-bootstrap-loading {
           background: oklch(0.145 0 0);
           color: #8ca9ff;
         }
@@ -115,7 +183,6 @@
         </svg>
       </div>
     </div>
-    <script type="module" src="/client/index.tsx"></script>
     <!--
       This HTML file is a template.
       If you open it directly in the browser, you will see an empty page.

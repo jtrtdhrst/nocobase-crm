@@ -9,9 +9,25 @@ const html = readFileSync(
 
 /** The markup the browser paints before the client script has started and the visitor's language is known. */
 function bootstrapRoot(): string {
-  const match = /<div id="root">([\s\S]*?)<\/div>\s*<script/u.exec(html);
-  if (!match) throw new Error('index.html has no #root placeholder.');
-  return match[1].replace(/<!--[\s\S]*?-->/gu, '');
+  const root = /<div id="root">/u.exec(html);
+  if (!root) throw new Error('index.html has no #root placeholder.');
+
+  const contentStart = root.index + root[0].length;
+  const divTags = /<!--[\s\S]*?-->|<\/?div\b[^>]*>/giu;
+  divTags.lastIndex = contentStart;
+
+  let depth = 1;
+  let tag: RegExpExecArray | null;
+  while ((tag = divTags.exec(html)) !== null) {
+    if (tag[0].startsWith('<!--')) continue;
+    depth += tag[0].startsWith('</') ? -1 : 1;
+    if (depth === 0)
+      return html
+        .slice(contentStart, tag.index)
+        .replace(/<!--[\s\S]*?-->/gu, '');
+  }
+
+  throw new Error('index.html has no closing #root placeholder.');
 }
 
 /** The opening tag of the placeholder element, which carries its accessible semantics. */

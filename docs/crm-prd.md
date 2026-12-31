@@ -34,6 +34,23 @@ Plugin- and extension-owned pages keep the copy of their own package.
 
 ## Functional requirements by module
 
+### Application settings and personal preferences
+
+- System settings use one application-owned shell and one permission-filtered
+  settings menu. The settings home opens the first page the signed-in person
+  may access; unavailable pages and categories are hidden, and no-access users
+  see an empty state.
+- Workflow definitions and executions are tabs in one settings module. The
+  database explorer and the CRM permission workspace remain reachable from the
+  same settings navigation.
+- Personal Appearance supports light, dark and system color modes, plus the
+  spacious and compact presets. Preferences are stored per application base
+  path. Before first paint, the page applies the exact application's saved
+  preferences or its configured defaults, matching client startup.
+- Settings and shell navigation copy is complete in English, Chinese and
+  Polish. The `/mail` page remains plugin-owned; only the CRM lead mail-intake
+  section is application-owned.
+
 ### Companies (`crmCompanies`)
 
 A company is an organization and has no email field: an email address belongs
