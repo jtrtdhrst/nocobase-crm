@@ -285,6 +285,7 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
     name: 'Actions for Anna Kowalska',
   });
   await expect(cardAction).toBeVisible();
+  await cardAction.scrollIntoViewIfNeeded();
   const cardActionBounds = await cardAction.boundingBox();
   expect(cardActionBounds).not.toBeNull();
   await page.touchscreen.tap(
