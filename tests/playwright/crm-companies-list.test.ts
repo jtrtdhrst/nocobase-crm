@@ -29,6 +29,7 @@ async function captureAcceptanceScreenshot(
   await page.screenshot({
     path: join(screenshotDirectory, filename),
     fullPage: true,
+    animations: 'disabled',
   });
 }
 
