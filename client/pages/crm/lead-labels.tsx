@@ -275,7 +275,17 @@ function LeadLabelForm({
                 }}
               >
                 <SelectTrigger id={`${formId}-company`}>
-                  <SelectValue />
+                  <SelectValue>
+                    {(value: unknown) =>
+                      value === NONE
+                        ? t('crm.leads.noOrganization')
+                        : typeof value === 'string'
+                          ? (relatedOptions.companies.find(
+                              (company) => company.id === value,
+                            )?.name ?? '')
+                          : ''
+                    }
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>
@@ -309,7 +319,18 @@ function LeadLabelForm({
                 }}
               >
                 <SelectTrigger id={`${formId}-contact`}>
-                  <SelectValue />
+                  <SelectValue>
+                    {(value: unknown) => {
+                      if (value === NONE) return t('crm.leads.noContact');
+                      if (typeof value !== 'string') return '';
+                      const contact = relatedOptions.contacts.find(
+                        (item) => item.id === value,
+                      );
+                      return contact
+                        ? `${contact.firstName} ${contact.lastName}`.trim()
+                        : '';
+                    }}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>
@@ -338,7 +359,13 @@ function LeadLabelForm({
                 }
               >
                 <SelectTrigger id={`${formId}-intake-source`}>
-                  <SelectValue />
+                  <SelectValue>
+                    {(value: unknown) =>
+                      typeof value === 'string'
+                        ? t(`crm.leads.intakeSources.${value}`)
+                        : ''
+                    }
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {LEAD_INTAKE_SOURCES.map((source) => (
