@@ -211,6 +211,8 @@ describe('application translations', () => {
   it('translates the shell copy into Polish instead of falling back to English', () => {
     // Polish is written over the English resource, so a missing key still resolves: only a
     // value that differs from the English one proves the key was actually translated.
+    // Customer 360 is intentionally kept in English as a product name; its fallback has
+    // a separate exact assertion in polish-locale.test.ts.
     const value = (resource: unknown, key: string): unknown =>
       key
         .split('.')
@@ -229,7 +231,6 @@ describe('application translations', () => {
       'navigation.shortcutsHintMain',
       'crm.projects.title',
       'crm.projects.projectTitle',
-      'crm.customers.title',
       'crm.customers.untitled',
     ];
     expect(

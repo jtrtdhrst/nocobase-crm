@@ -1079,7 +1079,7 @@ const plPL = {
     },
     customers: {
       ...enUS.crm.customers,
-      title: 'Klient 360',
+      title: 'Customer 360',
       open: 'Otwórz Customer 360',
       loading: 'Ładowanie klienta…',
       notFound: 'Nie znaleziono tego klienta.',
