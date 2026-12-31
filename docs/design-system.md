@@ -18,11 +18,12 @@ The pilot is the Opportunities page (`/crm/opportunities`).
 | shadcn/ui primitives                                | `client/components/ui/` (CLI-generated, never hand-written)                                                          |
 | NocoBase UI Library items                           | `client/components/` (`PageContainer`, `PageHeader`, `RouteDialog`, `RouteDrawer`, `RouteChildPage`, `DataTable`, …) |
 | Shell (sidebar, header, breadcrumbs, content width) | `client/layouts/`, `client/routing/`                                                                                 |
-| Page copy                                           | `client/locales/en-US.ts`, `client/locales/zh-CN.ts`                                                                 |
+| Page copy                                           | `client/locales/en-US.ts`, `client/locales/zh-CN.ts`, and the `pl-PL.ts` override layer                              |
 
 The engineering rules behind the table are in `.agents/rules/components.md` and
 `.agents/rules/shell.md`; this document is the design summary a page author
-reads first.
+reads first. The per-screen inventory and its follow-up backlog are in
+[`crm-ui-screen-map.md`](./crm-ui-screen-map.md).
 
 ## Audit: what the application is built from
 
@@ -77,26 +78,43 @@ of it, in the same visual language.
   `comfortable`); a page does not override cell padding.
 - Overlays: 4 units of padding inside dialogs and drawers; footer buttons share
   the semantic-slot sizing rule in `client/styles.css`.
+- Touch targets: on a coarse pointer (a phone or tablet) every button, input,
+  select, menu item and tab stays at least 32px high, in both presets
+  (`client/styles.css`). The compact preset may tighten density, never below
+  that floor; a checkbox, radio or switch keeps its own box inside a label.
 
 ### Colour
 
 Only semantic Tailwind tokens. Never a palette class (`bg-blue-100`), a hex
 value, `rgb()` or `hsl()` in a page.
 
-| Role          | Token(s)                                                       | Used for                                |
-| ------------- | -------------------------------------------------------------- | --------------------------------------- |
-| Ground        | `background`, `foreground`                                     | Page and text                           |
-| Surface       | `card`, `popover`, `sidebar`                                   | Panels, overlays, navigation            |
-| Quiet surface | `muted`, `muted-foreground`, `hover`                           | Table headers, hints, hover             |
-| Action        | `primary`, `primary-foreground`, `accent`, `accent-foreground` | The one primary button, selected states |
-| Line          | `border`, `input`, `ring`                                      | Dividers, field outlines, focus         |
-| Danger        | `destructive`                                                  | Destructive actions and their menus     |
-| Status        | `--status-success`, `--status-warning` (+ their backgrounds)   | Meaning, never decoration               |
-| Data series   | `chart-1` … `chart-5`                                          | Stage markers and charts                |
+| Role          | Token(s)                                                                  | Used for                                |
+| ------------- | ------------------------------------------------------------------------- | --------------------------------------- |
+| Ground        | `background`, `foreground`                                                | Page and text                           |
+| Surface       | `card`, `popover`, `sidebar`                                              | Panels, overlays, navigation            |
+| Quiet surface | `muted`, `muted-foreground`, `hover`                                      | Table headers, hints, hover             |
+| Action        | `primary`, `primary-foreground`, `accent`, `accent-foreground`            | The one primary button, selected states |
+| Line          | `border`, `input`, `ring`                                                 | Dividers, field outlines, focus         |
+| Danger        | `destructive`                                                             | Destructive actions and their menus     |
+| Status        | `--status-success`, `--status-warning` (+ their backgrounds)              | Meaning, never decoration               |
+| Brand panel   | `--auth-brand-background`, `--auth-brand-highlight`, `--auth-brand-muted` | The always-dark sign-in panel           |
+| Data series   | `chart-1` … `chart-5`                                                     | Stage markers and charts                |
 
-Both light and dark mode define every token in the table. A new colour role is
-added to both blocks of `client/theme/themes/default.css` (and `compact.css`)
-first, then used as a token utility.
+Both light and dark mode define every token in the table, except the
+`--auth-brand-*` palette: the brand panel is always dark, so that palette is
+declared once on `:root` and intentionally shared by both modes. A new colour
+role is added to both blocks of `client/theme/themes/default.css` (and
+`compact.css`) first, then used as a token utility.
+
+The pre-JavaScript boot screen in `index.html` is the one exception, because it
+paints before any stylesheet of the application may be loaded: it reads
+`--background` and `--primary` when they exist and otherwise falls back to the
+matching light or dark palette entry of the default preset. A small inline
+script restores the saved colour mode and preset (per application base path)
+before the first paint, so a dark-mode or compact user does not see a light,
+roomy flash; with nothing saved the system colour scheme decides. The sign-in pages follow the
+same tokens as every other page; only their brand panel keeps the dedicated
+always-dark `--auth-brand-*` palette.
 
 ### Radii, borders and shadows
 
@@ -277,14 +295,16 @@ semantics; do not replace them with clickable divs.
 ## Known gaps (follow-ups, deliberately not in this pilot)
 
 - The two theme presets repeat most declarations; a base file with preset
-  overrides would remove the drift, and the compact preset currently shifts
-  spacing after first paint.
-- `index.html`'s pre-JavaScript loading screen hard-codes colours that should
-  come from the theme, and no pre-paint script restores the saved colour mode.
-- The authentication pages keep their own dark palette in
-  `client/pages/auth/auth-page.css` instead of the theme tokens.
-- Some shared CRM helpers (`CrmFormDialog`, `CrmRowActionButtons`,
-  `CrmDetailDialog` in `client/pages/crm/shared.tsx`) predate the current
-  primitives and should be migrated page by page.
-- The compact preset shrinks touch targets on phones; a floor on control sizes
-  is worth considering.
+  overrides would remove the drift. The preset files are pinned by
+  `tests/client/theme-tokens.test.ts`, so that refactor changes the test
+  contract and belongs to its own change.
+- The compact preset still shifts spacing on the first paint when no preset is
+  saved yet (the boot script restores a saved one only).
+- `CrmFormDialog`, `CrmRowActionButtons` and `CrmDetailDialog` in
+  `client/pages/crm/shared.tsx` now use the shared field, pending and alert
+  pieces, but they are still local dialogs; each CRM page should move its
+  create/edit/detail overlays to the route overlays one by one.
+- The Polish locale is a partial override: most CRM screens fall back to
+  English. Full Polish coverage is planned per module.
+- The compact preset's 32px touch floor is the mobile minimum; a 44px target
+  for primary actions on phones is still worth measuring.

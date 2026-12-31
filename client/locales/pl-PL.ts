@@ -76,6 +76,9 @@ const plPL = {
     retrying: 'Ponawianie…',
     signIn: 'Zaloguj się',
     unauthenticated: 'Sesja wygasła',
+    failedDescription: 'Sprawdź połączenie i spróbuj ponownie.',
+    forbiddenDescription: 'Twoja rola nie ma dostępu do tej listy.',
+    unauthenticatedDescription: 'Zaloguj się ponownie, aby kontynuować.',
   },
   startup: {
     ...enUS.startup,
@@ -278,215 +281,77 @@ const plPL = {
   'deviceApproval.title': 'Autoryzuj urządzenie',
   home: {
     ...enUS.home,
-    capabilitiesDescription:
-      'Twój agent używa ich bezpośrednio zamiast budować je od zera. Otwórz jedną, aby otrzymać podpowiedź do edycji i skopiowania.',
-    capabilitiesTitle: 'Wbudowane możliwości',
+    eyebrow: 'NocoBase · CRM',
+    title: 'Przestrzeń CRM',
     description:
-      'Ta aplikacja powstaje w rozmowie z agentem kodującym. Powiedz mu zwykłymi słowami, czego potrzebuje biznes, a on napisze strony, modele danych, API i procesy biznesowe w tym projekcie.',
-    example: {
-      ...enUS.home.example,
-      hint: 'Wklej to do Claude Code, Codex, Cursor lub dowolnego agenta kodującego otwartego w tym projekcie.',
-      text: 'Zbuduj aplikację do zamówień zakupowych.\n\nZamówienie ma numer, pozycję, wnioskodawcę, kwotę i status zatwierdzenia. Wnioskodawcy tworzą zamówienia i widzą tylko swoje; zatwierdzający widzą wszystkie oczekujące zamówienia i zatwierdzają je lub odrzucają.\nPo decyzji powiadom wnioskodawcę w skrzynce odbiorczej z linkiem do zamówienia.',
-      title: 'Spróbuj takiego zgłoszenia',
+      'Leady, klienci, szanse, projekty i sprawy prawne w jednym miejscu.',
+    actions: {
+      newLead: 'Nowy lead',
     },
-    platform: 'NocoBase · platforma aplikacji natywna dla AI',
-    prompt: {
-      ...enUS.home.prompt,
-      copied: 'Skopiowano podpowiedź',
-      copiedShort: 'Skopiowano',
-      copy: 'Kopiuj',
-      copyFailed:
-        'Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.',
-      hint: 'Dostosuj podpowiedź do swojego biznesu przed skopiowaniem. Zmiany nie są zapisywane po zamknięciu okna.',
-      label: 'Podpowiedź',
-      reset: 'Przywróć domyślną',
-    },
-    title: 'Opisz to, a Twój agent to zbuduje',
-    viewPrompts: 'Pokaż podpowiedzi ({{count}})',
-    steps: {
-      ...enUS.home.steps,
-      describe: {
-        title: 'Opisz potrzebę',
+    pipeline: {
+      ...enUS.home.pipeline,
+      title: 'Od leadu do projektu',
+      description:
+        'Każdy klient zaczyna się jako lead. Kwalifikowany lead staje się szansą, a wygrana szansa otwiera projekt realizacji.',
+      step: 'Krok {{number}}',
+      lead: {
+        title: 'Potencjalny klient',
         description:
-          'Powiedz, kto z tego korzysta, jakie dane przechowuje i co ma się dziać.',
+          'Zgłoszenie przychodzi e-mailem, telefonem lub formularzem i trafia do rejestru ze źródłem oraz oczekiwanym przez klienta rezultatem.',
+        action: 'Otwórz leady',
       },
-      build: {
-        title: 'Pozwól agentowi zbudować',
+      opportunity: {
+        title: 'Szansa',
         description:
-          'Czyta ten projekt i jego wbudowane możliwości, a następnie pisze kod.',
+          'Kwalifikowany lead jest konwertowany, a szansa przechodzi przez etapy sprzedaży aż do wygranej lub przegranej.',
+        action: 'Otwórz szanse',
       },
-      review: {
-        title: 'Sprawdź i dopracuj',
+      project: {
+        title: 'Projekt',
         description:
-          'Odśwież stronę, aby przetestować, a potem poproś o zmiany w ten sam sposób.',
+          'Wygrana szansa otwiera projekt realizacji z własnymi zadaniami dla zespołu.',
+        action: 'Otwórz projekty',
       },
     },
-    capabilities: {
-      auth: {
-        title: 'Uwierzytelnianie',
-        description:
-          'Logowanie, rejestracja, reset hasła i firmowe logowanie jednokrotne.',
-        prompts: {
-          disableSignUp: {
-            label: 'Zamknij rejestrację',
-            text: 'Ta aplikacja jest tylko dla pracowników firmy. Konta tworzą administratorzy.\nWyłącz samodzielną rejestrację i usuń link rejestracji ze strony logowania.\nDotychczasowi pracownicy nadal muszą móc logować się swoimi kontami i hasłami.\nZachowaj link „Nie pamiętasz hasła?”.',
-          },
-          companySso: {
-            label: 'Firmowe SSO',
-            text: 'Pozwól pracownikom logować się przez firmową platformę tożsamości z użyciem OIDC.\n\nZachowaj logowanie nazwą użytkownika i hasłem oraz dodaj przycisk „Konto firmowe”.\nPrzycisk otwiera firmową platformę tożsamości. Po udanym logowaniu wróć na stronę główną aplikacji.\n\nPozwól pierwszemu logowaniu utworzyć konto w aplikacji, identyfikowane stabilnym identyfikatorem użytkownika z platformy.\nNie łącz kont automatycznie przez dopasowanie imion ani e-maili. Nowe konta otrzymują domyślne uprawnienia aplikacji.\n\nWypisz informacje, które musi podać administrator platformy tożsamości, oraz adres URL callback, który musi zarejestrować.',
-          },
-          apiKeys: {
-            label: 'Klucze API',
-            text: 'Dodaj pozycję „Klucze integracji” do menu użytkownika, korzystając z wbudowanej obsługi kluczy API w aplikacji.\nPracownicy zarządzają tylko utworzonymi przez siebie kluczami, podając cel i okres ważności w dniach.\nPełny klucz pokaż tylko raz po utworzeniu, z prośbą o natychmiastowe skopiowanie i zapisanie.\nNa liście pokazuj nazwę klucza, rozpoznawalny fragment, status, wygaśnięcie i ostatnie użycie oraz pozwól go unieważnić po potwierdzeniu.\nNigdy nie pokazuj pełnego klucza na liście, w logach ani w szczegółach.',
-          },
-        },
+    modules: {
+      ...enUS.home.modules,
+      title: 'Moduły',
+      description: 'Wszystkie obszary CRM, każdy na własnej stronie.',
+      leads: {
+        title: 'Leady',
+        description: 'Rejestruj zgłoszenia i decyduj, które warto prowadzić.',
       },
-      dataSources: {
-        title: 'Źródła danych',
+      companies: {
+        title: 'Firmy',
         description:
-          'Wybierz bazę danych aplikacji i korzystaj z danych biznesowych z istniejących zewnętrznych baz.',
-        prompts: {
-          postgres: {
-            label: 'Zmień bazę danych',
-            text: 'Przełącz bazę danych aplikacji z SQLite na PostgreSQL.\nOdczytaj dane połączenia z konfiguracji uruchomieniowej serwera, a nie z kodu źródłowego.\nWyjaśnij, który sterownik bazy zainstalować i które ustawienia uzupełnić, i przypomnij, że istniejące dane nie są przenoszone automatycznie.',
-          },
-          externalDatabase: {
-            label: 'Zewnętrzna baza danych',
-            text: 'Podłącz istniejącą bazę finansową firmy jako zewnętrzne źródło danych tylko do odczytu; nie modyfikuj jej tabel.\nDopasowuj rekordy po numerze dostawcy i dodaj sekcję „Rozliczenia” do szczegółów dostawcy, pokazującą cykl rozliczeń, limit kredytowy i status rozliczeń z etykietą źródła.\nDane kontaktowe dostawcy czytaj nadal z bazy aplikacji, a dane rozliczeń bezpośrednio z bazy zewnętrznej, bez ich importowania.\nDane połączenia czytaj z konfiguracji uruchomieniowej serwera.',
-          },
-        },
+          'Organizacje, z którymi pracujesz, wraz z danymi rejestrowymi.',
       },
-      authorization: {
-        title: 'Uprawnienia',
-        description:
-          'Kontroluj, kto może otwierać jakie strony, wykonywać jakie działania i widzieć jakie rekordy.',
-        prompts: {
-          jobs: {
-            label: 'Stanowiska',
-            text: 'Utwórz w aplikacji stanowiska „Wnioskujący o zakup” i „Zatwierdzający zamówienia”.\nWnioskujący mogą wejść na stronę zamówień i przeglądać zamówienia, o które wnioskowali.\nZatwierdzający mogą wejść na stronę zamówień, przeglądać zamówienia i zatwierdzać lub odrzucać oczekujące zamówienia.\nTylko administratorzy aplikacji mogą zmieniać uprawnienia i przypisania.\nUżyj istniejącej obsługi uprawnień w aplikacji, aby administratorzy mogli później dostosować uprawnienia i przypisać osoby.',
-          },
-          dataScopes: {
-            label: 'Zakresy danych',
-            text: 'Pozwól wnioskującym o zakup widzieć tylko własne zamówienia, ustalając własność na podstawie pola wnioskującego w zamówieniu.\nZatwierdzający mogą widzieć wszystkie zamówienia i obsługiwać oczekujące zatwierdzenia.\nAdministratorzy mogą dostosować zakres widoczności zamówień każdego stanowiska w jego zestawie uprawnień.',
-          },
-          restrictions: {
-            label: 'Ograniczenia',
-            text: 'Bob tymczasowo pomaga przy przeglądzie zamówień zakupowych i może widzieć tylko zamówienia o wartości do 2000.\nDodaj limit kwoty do jego działania „Przeglądanie zamówień”, zachowując jego dotychczasowe stanowisko i zakresy danych.\nZastosuj limit do jego własnych zamówień i zamówień udostępnionych mu.\nAdministratorzy mogą zmienić kwotę lub usunąć regułę; przed usunięciem wyjaśnij, że jego widoczny zakres może się powiększyć.',
-          },
-        },
+      contacts: {
+        title: 'Kontakty',
+        description: 'Osoby w firmach klientów i klienci indywidualni.',
       },
-      workflow: {
-        title: 'Procesy',
+      opportunities: {
+        title: 'Szanse',
         description:
-          'Prowadź rekordy biznesowe przez etapy, z oczekiwaniem, limitami czasu, ponowieniami i historią, kto co zrobił.',
-        prompts: {
-          stages: {
-            label: 'Etapy',
-            text: 'Dodaj proces do zamówień zakupowych: Oczekuje zatwierdzenia → Oczekuje zakupu → Odebrane → Zakończone.\nZatwierdzający zatwierdzają lub odrzucają; odrzucenie wymaga powodu i zwraca zamówienie wnioskującemu do poprawy i ponownego wysłania.\nGdy kupujący złoży zamówienie, ma ono status „oczekuje zakupu”; potwierdzenie dostawy podpisanym dokumentem przenosi je do „Odebrane”, a potwierdzenie wnioskującego je kończy.\nSzczegóły zamówienia oferują tylko działania bieżącego etapu, a zwykła edycja nie może zmienić etapu.\nSprawdzaj etapy i wymagane informacje na serwerze i nigdy nie nadpisuj wyniku, który ktoś już zgłosił.',
-          },
-          backgroundExport: {
-            label: 'Eksport w tle',
-            text: 'Dodaj stronę raportu zamówień, która eksportuje istniejące zamówienia do CSV.\nPo wysłaniu eksport czeka na przetworzenie, powstaje w tle i kończy się linkiem do pobrania.\nPokazuj bieżący etap, nazwę pliku, liczbę wyeksportowanych zamówień oraz zapisy wysłania i przetwarzania przez system.\nPonawiaj nieudane generowanie według zasad, a ostateczną porażkę pozostaw właścicielowi do obsługi; ponowne uruchomienie nie może tworzyć duplikatów plików raportu.\nZachowaj widoczność postępu i wyniku po odświeżeniu strony i pozwól eksportować zamówienia tylko uprawnionym osobom.',
-          },
-          history: {
-            label: 'Historia',
-            text: 'Pokazuj bieżący etap i historię przetwarzania w szczegółach zamówienia.\nKażdy wpis pokazuje kto działał, kiedy, jakie działanie, etap przed i po oraz ewentualny powód odrzucenia lub podpisany dokument.\nOznacz działania wykonane automatycznie jako wykonane przez system.\nZachowaj postęp i historię po odświeżeniu strony, aby cały proces można było przejrzeć po zakończeniu.',
-          },
-        },
+          'Transakcje w procesie sprzedaży, od kwalifikacji do wygranej.',
       },
-      file: {
-        title: 'Pliki',
-        description:
-          'Wgrywaj pliki, dołączaj je do rekordów oraz podglądaj i pobieraj.',
-        prompts: {
-          attachments: {
-            label: 'Załączniki',
-            text: 'Dodaj załączniki zakupowe do istniejącej aplikacji do zarządzania zamówieniami.\n\nDodaj obszar załączników do szczegółów zamówienia. Każde zamówienie może mieć wiele plików, w tym PDF, obrazy i DOCX.\nPokazuj nazwy plików i rozmiary, z działaniami podglądu, pobrania i usunięcia załącznika.\nPo wgraniu pozwól zapisać załączniki w bieżącym zamówieniu. Pozostają dostępne po ponownym otwarciu zamówienia.\nKażdy z dostępem do zamówienia może przeglądać i pobierać jego załączniki. Wnioskujący i zatwierdzający mogą dodawać i usuwać załączniki.\nUsunięcie załącznika tylko odpina go od bieżącego zamówienia; plik pozostaje.',
-          },
-          avatar: {
-            label: 'Awatar',
-            text: 'Dodaj awatar każdemu pracownikowi, po jednym obrazie na pracownika.\nObsłuż wgrywanie i zastępowanie awatara oraz pokazuj go na listach i w szczegółach pracowników.\nPo zastąpieniu używaj nowego awatara i zachowaj go widocznym po odświeżeniu strony.',
-          },
-        },
+      projects: {
+        title: 'Projekty',
+        description: 'Praca realizacyjna otwierana z wygranej szansy.',
       },
-      i18n: {
-        title: 'Języki',
+      tasks: {
+        title: 'Zadania',
         description:
-          'Przełącz język interfejsu, dodawaj języki i ustaw domyślny.',
-        prompts: {
-          addLanguage: {
-            label: 'Dodaj język',
-            text: 'Dodaj hiszpański do mojej aplikacji. Przetłumacz interfejs i komunikaty serwera oraz dodaj hiszpański do menu języków.',
-          },
-          defaultLanguage: {
-            label: 'Język domyślny',
-            text: 'Ustaw chiński uproszczony jako domyślny język aplikacji dla osób, które nie wybrały języka. Zachowaj angielski w menu języków.',
-          },
-        },
+          'Telefony, spotkania i follow-upy powiązane z klientami i szansami.',
       },
-      theme: {
-        title: 'Motywy',
+      matters: {
+        title: 'Sprawy prawne',
         description:
-          'Dostosuj kolory, czcionki i gęstość oraz przełączaj między jasnym i ciemnym.',
-        prompts: {
-          changeTheme: {
-            label: 'Zmień motyw',
-            text: 'Zaktualizuj motyw Kompaktowy: użyj niebieskiego jako koloru głównego i lekko zwiększ promień zaokrąglenia. Zachowaj obecne czcionki, rozmiary tekstu i kompaktowe odstępy.',
-          },
-          newTheme: {
-            label: 'Nowy motyw',
-            text: 'Utwórz motyw Leśny z zielonym kolorem głównym, miękkim tłem, umiarkowanym zaokrągleniem narożników i subtelnymi cieniami.',
-          },
-        },
+          'Praca prawna dla klienta, powiązana z jego leadem lub szansą.',
       },
-      notification: {
-        title: 'Powiadomienia',
-        description:
-          'Wysyłaj wiadomości w aplikacji, e-maile lub wiadomości botów grupowych, gdy coś się stanie.',
-        prompts: {
-          inApp: {
-            label: 'Wiadomość w aplikacji',
-            text: 'Dodaj zatwierdzanie zamówień do bieżącej aplikacji i powiadamiaj wnioskujących o wynikach wiadomościami w aplikacji.\n\nZamówienia mają numer, nazwę, wnioskującego, kwotę i status zatwierdzenia.\nWnioskujący widzą własne zamówienia. Zatwierdzający widzą oczekujące zamówienia i zatwierdzają je lub odrzucają. Użyj ponownie istniejących funkcji zamówień i zatwierdzania, jeśli są dostępne.\n\nPo zatwierdzeniu lub odrzuceniu wyślij jedną wiadomość w aplikacji tylko do wnioskującego. Tytuł wskazuje, czy zamówienie zatwierdzono czy odrzucono. Treść zawiera numer, nazwę i wynik zatwierdzenia.\nKliknięcie wiadomości otwiera szczegóły odpowiedniego zamówienia.\nNie wysyłaj, gdy zatwierdzenie jest w toku. Powiadamiaj tylko raz o tym samym wyniku.\nNiepowodzenie powiadomienia nie wpływa na zapisany wynik zatwierdzenia.',
-          },
-          email: {
-            label: 'E-mail',
-            text: 'Dodaj e-mail do istniejących powiadomień o zatwierdzeniu zamówień, korzystając ze skonfigurowanego kanału e-mail aplikacji.\n\nPo zatwierdzeniu lub odrzuceniu zamówienia wyślij wynik na adres e-mail konta wnioskującego.\nNumer zamówienia umieść w temacie, a nazwę zamówienia i wynik w treści.\nZachowaj istniejące wiadomości w aplikacji. Jeśli wnioskujący nie ma adresu e-mail, wyślij tylko wiadomość w aplikacji.\nNiepowodzenie e-maila nie może wpływać na wynik zatwierdzenia ani wiadomość w aplikacji.',
-          },
-        },
-      },
-      scheduler: {
-        title: 'Zadania zaplanowane',
-        description:
-          'Uruchamiaj pracę biznesową o wyznaczonych porach i widz następne uruchomienie oraz jego wyniki.',
-        prompts: {
-          reminder: {
-            label: 'Codzienne przypomnienie',
-            text: 'Dodaj przypomnienie o oczekujących zamówieniach do istniejącej aplikacji zamówień.\n\nW dni robocze o 09:00 czasu pekińskiego znajdź zamówienia oczekujące na zatwierdzenie, pogrupuj je według zatwierdzającego i wyślij każdemu zatwierdzającemu jedno powiadomienie w aplikacji.\nPodaj liczbę oczekujących zamówień i link do listy oczekujących. Nie wysyłaj nic, gdy nie ma oczekujących zamówień.\nAdministratorzy mogą przeglądać harmonogram i zapisy wykonań oraz wstrzymywać i wznawiać przypomnienia.',
-          },
-          weeklyReport: {
-            label: 'Raport tygodniowy',
-            text: 'W każdy poniedziałek o 08:00 czasu pekińskiego wygeneruj podsumowanie sprzedaży z poprzedniego tygodnia i powiadom kierownika sprzedaży.\nUwzględnij przychód ze sprzedaży, liczbę zamówień i sumy regionalne. Administratorzy mogą przeglądać zadanie i zapisy wykonań.',
-          },
-        },
-      },
-      mail: {
-        title: 'Poczta',
-        description:
-          'Połącz osobiste skrzynki, a potem czytaj, odpowiadaj i wysyłaj firmowe e-maile.',
-        prompts: {
-          providers: {
-            label: 'Dostawca poczty',
-            text: 'Skonfiguruj mailbox.org dla aplikacji w mail.providers konfiguracji serwera:\n- Serwer przychodzący IMAP: imap.mailbox.org, port 993, SSL/TLS.\n- Serwer wychodzący SMTP: smtp.mailbox.org, port 465, SSL/TLS.\nUżytkownicy podają własny adres e-mail, nazwę użytkownika i hasło na stronie kont skrzynek i wybierają datę początku pierwszej synchronizacji; nigdy nie zapisuj haseł skrzynek w konfiguracji ani kodzie źródłowym.',
-          },
-          mailCenter: {
-            label: 'Centrum poczty',
-            text: 'Poczta jest wbudowana w tę aplikację; użyj jej ponownie zamiast budować ją od nowa lub instalować inny plugin.\nDodaj strony „Centrum poczty” i „Konta skrzynek” do nawigacji, korzystając z obszaru poczty i stron kont skrzynek udostępnianych przez obsługę poczty.\nUżytkownicy mogą łączyć własne skrzynki, synchronizować przychodzące wiadomości, czytać wiadomości i załączniki oraz odpowiadać, zachowując oryginalny temat i kontekst wątku i adresując odpowiedź do pierwotnego nadawcy.\nKażdy użytkownik pracuje na własnych połączonych skrzynkach.',
-          },
-          correspondence: {
-            label: 'E-maile klientów',
-            text: 'Dodaj sekcję korespondencji do szczegółów klienta, używając wbudowanych komponentów odczytu i tworzenia e-maili.\nPokazuj wiadomości, których nadawca lub odbiorca pasuje do adresów e-mail kontaktów bieżącego klienta. Przedstawiciele handlowi mogą czytać wiadomości, przeglądać załączniki i odpowiadać ze swoich połączonych skrzynek.',
-          },
-        },
+      legalDeadlines: {
+        title: 'Terminy prawne',
+        description: 'Terminy sądowe i ustawowe wraz z ich stanem ryzyka.',
       },
     },
   },
@@ -659,6 +524,7 @@ const plPL = {
   'auth.welcome': 'Witaj ponownie',
   crm: {
     ...enUS.crm,
+    actionFailedTitle: 'Nie udało się wykonać operacji',
     actions: 'Działania',
     actionsFor: 'Działania dla {{subject}}',
     required: 'To pole jest wymagane.',

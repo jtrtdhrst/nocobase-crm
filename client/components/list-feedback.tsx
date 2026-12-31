@@ -31,6 +31,26 @@ const feedback = {
   failed: ['listFeedback.failed', 'Unable to load list', CircleAlert],
 } as const;
 
+/**
+ * One sentence under an error state saying what the person can do. A permission
+ * problem offers no retry (the toolbar's Retry appears only for a failed read),
+ * and the empty and no-results states have their own business content.
+ */
+const errorDescriptions = {
+  failed: [
+    'listFeedback.failedDescription',
+    'Check your connection and try again.',
+  ],
+  forbidden: [
+    'listFeedback.forbiddenDescription',
+    'Your role cannot view this list.',
+  ],
+  unauthenticated: [
+    'listFeedback.unauthenticatedDescription',
+    'Sign in again to continue.',
+  ],
+} as const;
+
 export interface ListFeedbackProps {
   readonly state: ListState;
   readonly children?: ReactNode;
@@ -163,6 +183,7 @@ export function ListFeedback({
   const [key, fallback, Icon] = feedback[state];
   const isError =
     state === 'failed' || state === 'forbidden' || state === 'unauthenticated';
+  const errorDescription = isError ? errorDescriptions[state] : undefined;
   const showCustomEmpty =
     state === 'empty' && (empty !== undefined || emptyAction !== undefined);
 
@@ -170,14 +191,32 @@ export function ListFeedback({
     <>
       <Empty
         role={isError ? 'alert' : 'status'}
-        className='min-h-24 flex-row flex-none gap-2 rounded-none border-0 px-4 py-6 text-pretty text-card-foreground'
+        className={[
+          'min-h-24 flex-none gap-2 rounded-none border-0 px-4 py-6 text-pretty text-card-foreground',
+          isError ? 'flex-col' : 'flex-row',
+        ].join(' ')}
       >
-        <EmptyMedia className='mb-0 size-4 text-muted-foreground'>
+        <EmptyMedia
+          className={[
+            'mb-0 size-4',
+            state === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+          ].join(' ')}
+        >
           <Icon aria-hidden='true' className='size-4' />
         </EmptyMedia>
-        <EmptyTitle className='text-sm font-medium text-muted-foreground'>
+        <EmptyTitle
+          className={[
+            'text-sm font-medium',
+            state === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+          ].join(' ')}
+        >
           {t(key, { defaultValue: fallback })}
         </EmptyTitle>
+        {errorDescription ? (
+          <EmptyDescription className='max-w-md text-center'>
+            {t(errorDescription[0], { defaultValue: errorDescription[1] })}
+          </EmptyDescription>
+        ) : null}
       </Empty>
       {showCustomEmpty ? (
         <EmptyContent className='max-w-full px-4 pb-4 text-center'>

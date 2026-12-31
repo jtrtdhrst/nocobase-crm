@@ -20,6 +20,7 @@ export default createAppViteConfig(async (environment) => {
   const env = process.env;
   // `pnpm dev` passes the mount path it resolved; the preset serves from it, and a build does not depend on one.
   const appBase = env.APP_BASE_PATH ?? '';
+  const viteCacheDir = env.APP_VITE_CACHE_DIR;
   const devClientConfig =
     command === 'serve'
       ? createDevClientConfigPlugin(appBase, env.PROXY_TARGET_URL)
@@ -29,6 +30,7 @@ export default createAppViteConfig(async (environment) => {
 
   return {
     root: __dirname,
+    ...(viteCacheDir ? { cacheDir: viteCacheDir } : {}),
     ...(command === 'build' ? { base: env.CDN_BASE_URL?.trim() || './' } : {}),
     plugins: [
       ...(await loadAppVitePlugins({ appRoot: __dirname, environment })),

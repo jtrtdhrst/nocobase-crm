@@ -10,14 +10,36 @@
     <meta data-rh="true" property="og:image" content="/assets/logo-mark.png" />
     <meta data-rh="true" name="twitter:image" content="/assets/logo-mark.png" />
     <style>
+      /* The boot screen paints before any JavaScript or stylesheet of the application. It reads
+         the theme tokens when they are already there (a production build links the stylesheet
+         in <head>) and otherwise falls back to the same two palette entries as
+         `client/theme/themes/default.css`; the fallbacks below are the only copy, and the
+         `.dark` class the pre-paint script sets selects the dark ones. */
+      html {
+        --app-bootstrap-background: var(--background, oklch(0.985 0 0));
+        --app-bootstrap-foreground: var(--primary, #002ad1);
+      }
+
+      html.dark {
+        --app-bootstrap-background: var(--background, oklch(0.13 0 0));
+        --app-bootstrap-foreground: var(--primary, #8ca9ff);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        html:not(.light):not(.dark) {
+          --app-bootstrap-background: var(--background, oklch(0.13 0 0));
+          --app-bootstrap-foreground: var(--primary, #8ca9ff);
+        }
+      }
+
       .app-bootstrap-loading {
         display: flex;
         min-height: 100svh;
         width: 100%;
         align-items: center;
         justify-content: center;
-        background: oklch(0.985 0 0);
-        color: #002ad1;
+        background: var(--app-bootstrap-background);
+        color: var(--app-bootstrap-foreground);
         flex-direction: column;
         gap: 0.75rem;
         font:
@@ -51,19 +73,99 @@
         }
       }
 
-      @media (prefers-color-scheme: dark) {
-        .app-bootstrap-loading {
-          background: oklch(0.145 0 0);
-          color: #8ca9ff;
-        }
-      }
-
       @media (prefers-reduced-motion: reduce) {
         .app-bootstrap-loading .nocobase-loading-orbit {
           animation: none;
         }
       }
     </style>
+    <!--
+      Paint the first frame in the theme the person chose. The application's own theme code runs
+      only after the client bundle loads, so without this the boot screen is light for a dark-mode
+      user, and a compact user sees the roomy preset for a paint. The stored keys are
+      `client/theme/theme-preferences.ts`'s `themeStorageKeys`; with nothing stored the same
+      defaults apply as in `readThemeDefaults`: the server's `app.defaultColorScheme` (system
+      when unset) and `app.defaultTheme`, falling back to the first preset in
+      `client/theme/theme-presets.ts` (compact). The server publishes that config as JSON at the
+      top of <head>, before this script; when it is absent the application base path is the
+      longest prefix of the current path that has a stored entry.
+    -->
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          var config = {};
+          var element = document.getElementById('nocobase-runtime-config');
+          if (element) {
+            try {
+              config =
+                (JSON.parse(element.textContent || '{}').config || {}).app ||
+                {};
+            } catch (error) {
+              config = {};
+            }
+          }
+          // The preset ids of client/theme/theme-presets.ts, first entry as the default.
+          var presets = ['compact', 'default'];
+          var base =
+            typeof config.basePath === 'string' ? config.basePath : null;
+          var mode = null;
+          var preset = null;
+          if (base !== null) {
+            var scope =
+              encodeURIComponent(base.replace(/^\/+|\/+$/g, '')) || '%2F';
+            mode = localStorage.getItem(
+              'nocobase:' + scope + ':theme:color-scheme',
+            );
+            preset = localStorage.getItem(
+              'nocobase:' + scope + ':theme:preset',
+            );
+          } else {
+            var parts = location.pathname
+              .replace(/\/+$/, '')
+              .split('/')
+              .filter(Boolean);
+            for (var i = parts.length; i >= 0; i--) {
+              var prefix = i
+                ? encodeURIComponent(parts.slice(0, i).join('/'))
+                : '%2F';
+              var storedMode = localStorage.getItem(
+                'nocobase:' + prefix + ':theme:color-scheme',
+              );
+              var storedPreset = localStorage.getItem(
+                'nocobase:' + prefix + ':theme:preset',
+              );
+              if (storedMode || storedPreset) {
+                mode = storedMode;
+                preset = storedPreset;
+                break;
+              }
+            }
+          }
+          var defaultMode = ['light', 'dark', 'system'].includes(
+            config.defaultColorScheme,
+          )
+            ? config.defaultColorScheme
+            : 'system';
+          var defaultPreset = presets.includes(config.defaultTheme)
+            ? config.defaultTheme
+            : presets[0];
+          if (mode !== 'light' && mode !== 'dark' && mode !== 'system') {
+            mode = defaultMode;
+          }
+          if (!presets.includes(preset)) preset = defaultPreset;
+          var dark =
+            mode === 'dark' ||
+            (mode === 'system' &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          root.classList.add(dark ? 'dark' : 'light');
+          root.style.colorScheme = dark ? 'dark' : 'light';
+          root.setAttribute('data-theme', preset);
+        } catch (error) {
+          /* Storage can be unavailable; the client applies the theme after startup. */
+        }
+      })();
+    </script>
     <title>NocoBase</title>
   </head>
   <body>

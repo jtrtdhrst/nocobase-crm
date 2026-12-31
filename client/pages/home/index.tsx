@@ -1,14 +1,23 @@
 import { useTranslation } from '@nocobase/i18n/client';
 import {
   ArrowRightIcon,
-  CheckIcon,
-  CopyIcon,
-  MessageSquareTextIcon,
-  SparklesIcon,
+  ArrowUpRightIcon,
+  BriefcaseBusinessIcon,
+  Building2Icon,
+  CalendarClockIcon,
+  ContactIcon,
+  ListTodoIcon,
+  PlusIcon,
+  ScaleIcon,
+  TargetIcon,
+  UsersIcon,
+  type LucideIcon,
 } from 'lucide-react';
-import { type ReactElement, useState } from 'react';
+import type { ReactElement } from 'react';
+import { Link } from 'react-router';
 
 import { PageContainer } from '#components/page-container';
+import { PageHeader } from '#components/page-header';
 import { Button } from '#components/ui/button';
 import {
   Card,
@@ -18,180 +27,178 @@ import {
   CardTitle,
 } from '#components/ui/card';
 
-import { CAPABILITIES, type Capability } from './capabilities.js';
-import { PromptDialog } from './prompt-dialog.js';
-import { useCopy } from './use-copy.js';
+interface HomeEntry {
+  /** Also the locale group under `home.pipeline` or `home.modules`. */
+  readonly id: string;
+  /** A route of this application, declared in `client/routes.ts`. */
+  readonly to: string;
+  readonly icon: LucideIcon;
+}
 
-const STEPS = ['describe', 'build', 'review'] as const;
+/**
+ * The sales path the CRM actually implements: a lead is converted into an opportunity, and a won opportunity opens a
+ * delivery project. Each entry links to the module that owns that step.
+ */
+const PIPELINE: readonly HomeEntry[] = [
+  { id: 'lead', to: '/crm/leads', icon: UsersIcon },
+  { id: 'opportunity', to: '/crm/opportunities', icon: TargetIcon },
+  { id: 'project', to: '/crm/projects', icon: BriefcaseBusinessIcon },
+];
 
+/** Every CRM workspace page that has its own route. */
+const MODULES: readonly HomeEntry[] = [
+  { id: 'leads', to: '/crm/leads', icon: UsersIcon },
+  { id: 'companies', to: '/crm/companies', icon: Building2Icon },
+  { id: 'contacts', to: '/crm/contacts', icon: ContactIcon },
+  { id: 'opportunities', to: '/crm/opportunities', icon: TargetIcon },
+  { id: 'projects', to: '/crm/projects', icon: BriefcaseBusinessIcon },
+  { id: 'tasks', to: '/crm/tasks', icon: ListTodoIcon },
+  { id: 'matters', to: '/crm/matters', icon: ScaleIcon },
+  { id: 'legalDeadlines', to: '/crm/legal-deadlines', icon: CalendarClockIcon },
+];
+
+/**
+ * The CRM entry screen. It shows no figures: every number on it would either be invented or need a new data read, so
+ * it presents the real modules and the sales path instead, and each action goes to an existing route.
+ */
 export default function HomePage(): ReactElement {
   const { t } = useTranslation();
-  const [selected, setSelected] = useState<Capability>();
-  const [open, setOpen] = useState(false);
-  // Changes on every opening, so the dialog remounts and drops the edits of the previous one.
-  const [openCount, setOpenCount] = useState(0);
-
-  const openCapability = (capability: Capability): void => {
-    setSelected(capability);
-    setOpenCount((count) => count + 1);
-    setOpen(true);
-  };
 
   return (
     <PageContainer>
-      <AgentIntro />
-      <section
-        aria-labelledby='home-capabilities'
-        className='flex flex-col gap-4'
-      >
-        <div className='flex flex-col gap-1'>
-          <h2 id='home-capabilities' className='text-base font-medium'>
-            {t('home.capabilitiesTitle')}
-          </h2>
-          <p className='text-sm text-muted-foreground'>
-            {t('home.capabilitiesDescription')}
-          </p>
-        </div>
-        <ul className='grid gap-4 sm:grid-cols-2 xl:grid-cols-3'>
-          {CAPABILITIES.map((capability) => (
-            <li key={capability.id} className='flex'>
-              <CapabilityCard
-                capability={capability}
-                onOpen={() => openCapability(capability)}
-              />
-            </li>
-          ))}
-        </ul>
-      </section>
-      {selected ? (
-        <PromptDialog
-          key={openCount}
-          capability={selected}
-          open={open}
-          onOpenChange={setOpen}
-        />
-      ) : null}
+      <PageHeader
+        eyebrow={t('home.eyebrow')}
+        title={t('home.title')}
+        description={t('home.description')}
+        actions={
+          <Button render={<Link to='/crm/leads/new' />} nativeButton={false}>
+            <PlusIcon data-icon='inline-start' />
+            {t('home.actions.newLead')}
+          </Button>
+        }
+      />
+      <PipelineSection />
+      <ModulesSection />
     </PageContainer>
   );
 }
 
-/** The first part of the page: development here happens by asking a coding agent, which the steps and sample show. */
-function AgentIntro(): ReactElement {
+function SectionHeading({
+  id,
+  title,
+  description,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+}): ReactElement {
+  return (
+    <div className='flex flex-col gap-1'>
+      <h2 id={id} className='font-heading text-base font-medium'>
+        {title}
+      </h2>
+      <p className='max-w-3xl text-sm text-muted-foreground'>{description}</p>
+    </div>
+  );
+}
+
+function PipelineSection(): ReactElement {
   const { t } = useTranslation();
-  const { copied, copy } = useCopy();
-  const example = t('home.example.text');
 
   return (
-    <section className='grid gap-8 rounded-2xl border border-border bg-linear-to-br from-primary/5 via-card to-card p-6 md:p-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center'>
-      <div className='flex flex-col gap-6'>
-        <div className='flex flex-col gap-4'>
-          <p className='flex items-center gap-2 text-sm font-medium text-primary'>
-            <SparklesIcon className='size-4' aria-hidden />
-            {t('home.platform')}
-          </p>
-          <h1 className='font-heading text-3xl font-semibold tracking-[-0.035em] text-balance md:text-4xl'>
-            {t('home.title')}
-          </h1>
-          <p className='text-base leading-7 text-muted-foreground'>
-            {t('home.description')}
-          </p>
-        </div>
-        <ol className='flex flex-col gap-3'>
-          {STEPS.map((step, index) => (
-            <li key={step} className='flex gap-3'>
-              <span className='flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary'>
-                {index + 1}
-              </span>
-              <div className='flex flex-col gap-0.5'>
-                <span className='text-sm font-medium'>
-                  {t(`home.steps.${step}.title`)}
-                </span>
-                <span className='text-sm text-muted-foreground'>
-                  {t(`home.steps.${step}.description`)}
-                </span>
-              </div>
+    <section aria-labelledby='home-pipeline' className='flex flex-col gap-3'>
+      <SectionHeading
+        id='home-pipeline'
+        title={t('home.pipeline.title')}
+        description={t('home.pipeline.description')}
+      />
+      <ol className='grid gap-3 md:grid-cols-3'>
+        {PIPELINE.map((step, index) => {
+          const Icon = step.icon;
+          return (
+            <li key={step.id}>
+              <Link
+                to={step.to}
+                className='group flex h-full rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+              >
+                <Card className='w-full gap-3 transition-[background-color,box-shadow] duration-200 ease-out group-hover:bg-hover group-hover:shadow-md motion-reduce:transition-none'>
+                  <CardHeader className='gap-2'>
+                    <div className='flex items-center gap-2'>
+                      <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/5 text-primary ring-1 ring-transparent transition-[background-color,box-shadow] duration-200 ease-out group-hover:bg-primary/10 group-hover:ring-border motion-reduce:transition-none'>
+                        <Icon className='size-4' aria-hidden />
+                      </span>
+                      <span className='text-xs font-medium tracking-wide text-muted-foreground uppercase'>
+                        {t('home.pipeline.step', { number: index + 1 })}
+                      </span>
+                    </div>
+                    <CardTitle>{t(`home.pipeline.${step.id}.title`)}</CardTitle>
+                    <CardDescription className='leading-6'>
+                      {t(`home.pipeline.${step.id}.description`)}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardFooter className='mt-auto justify-between text-sm text-muted-foreground transition-colors duration-200 ease-out group-hover:text-foreground motion-reduce:transition-none'>
+                    {t(`home.pipeline.${step.id}.action`)}
+                    <ArrowRightIcon
+                      className='size-4 transition-transform duration-200 ease-out group-hover:translate-x-1 motion-reduce:transition-none'
+                      aria-hidden
+                    />
+                  </CardFooter>
+                </Card>
+              </Link>
             </li>
-          ))}
-        </ol>
-      </div>
-      <figure className='flex flex-col overflow-hidden rounded-xl border border-primary/10 bg-card shadow-sm'>
-        <figcaption className='flex items-center justify-between gap-2 border-b border-primary/10 px-4 py-2.5'>
-          <span className='flex items-center gap-2 text-sm font-medium'>
-            <MessageSquareTextIcon
-              className='size-4 text-primary'
-              aria-hidden
-            />
-            {t('home.example.title')}
-          </span>
-          <Button
-            variant='ghost'
-            size='sm'
-            onClick={() => {
-              copy(example);
-            }}
-          >
-            {copied ? (
-              <CheckIcon data-icon='inline-start' />
-            ) : (
-              <CopyIcon data-icon='inline-start' />
-            )}
-            {copied ? t('home.prompt.copiedShort') : t('home.prompt.copy')}
-          </Button>
-        </figcaption>
-        <p className='bg-primary/5 px-4 py-4 text-sm leading-7 whitespace-pre-line'>
-          {example}
-        </p>
-        <p className='border-t border-primary/10 px-4 py-2.5 text-xs text-muted-foreground'>
-          {t('home.example.hint')}
-        </p>
-      </figure>
+          );
+        })}
+      </ol>
     </section>
   );
 }
 
-function CapabilityCard({
-  capability,
-  onOpen,
-}: {
-  readonly capability: Capability;
-  readonly onOpen: () => void;
-}): ReactElement {
+function ModulesSection(): ReactElement {
   const { t } = useTranslation();
-  const prefix = `home.capabilities.${capability.id}`;
-  const Icon = capability.icon;
 
   return (
-    // ui-component-exception: the whole Card is the click target; rendering Button as the Card drops its data-slot and needs the card spacing to override Button's base styles
-    <button
-      type='button'
-      onClick={onOpen}
-      className='group flex w-full cursor-pointer rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
-    >
-      <Card className='w-full transition-[translate,box-shadow,background-color] duration-200 ease-out group-hover:-translate-y-0.5 group-hover:bg-hover group-hover:shadow-md motion-reduce:transition-none motion-reduce:group-hover:translate-y-0'>
-        <CardHeader className='gap-3'>
-          {/* The chip only deepens its tint on hover rather than inverting: swapping a light background and a dark icon
-              passes both through the same color halfway, where the icon vanishes for a moment and reads as a flicker. */}
-          <span className='flex size-9 items-center justify-center rounded-lg bg-primary/5 text-primary ring-1 ring-transparent transition-[background-color,box-shadow] duration-200 ease-out group-hover:bg-primary/10 group-hover:ring-border motion-reduce:transition-none'>
-            <Icon
-              className='size-4 transition-transform duration-200 ease-out group-hover:scale-110 motion-reduce:transition-none'
-              aria-hidden
-            />
-          </span>
-          <div className='flex flex-col gap-1'>
-            <CardTitle>{t(`${prefix}.title`)}</CardTitle>
-            <CardDescription className='leading-6'>
-              {t(`${prefix}.description`)}
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardFooter className='mt-auto justify-between text-sm text-muted-foreground transition-colors duration-200 ease-out group-hover:text-foreground'>
-          {t('home.viewPrompts', { count: capability.prompts.length })}
-          <ArrowRightIcon
-            className='size-4 transition-transform duration-200 ease-out group-hover:translate-x-1 motion-reduce:transition-none'
-            aria-hidden
-          />
-        </CardFooter>
-      </Card>
-    </button>
+    <section aria-labelledby='home-modules' className='flex flex-col gap-3'>
+      <SectionHeading
+        id='home-modules'
+        title={t('home.modules.title')}
+        description={t('home.modules.description')}
+      />
+      <ul className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
+        {MODULES.map((module) => {
+          const Icon = module.icon;
+          return (
+            <li key={module.id} className='flex'>
+              <Link
+                to={module.to}
+                className='group flex w-full rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+              >
+                <Card
+                  size='sm'
+                  className='w-full gap-2 transition-[background-color,box-shadow] duration-200 ease-out group-hover:bg-hover group-hover:shadow-md motion-reduce:transition-none'
+                >
+                  <CardHeader className='gap-2'>
+                    <div className='flex items-start justify-between gap-2'>
+                      <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/5 text-primary ring-1 ring-transparent transition-[background-color,box-shadow] duration-200 ease-out group-hover:bg-primary/10 group-hover:ring-border motion-reduce:transition-none'>
+                        <Icon className='size-4' aria-hidden />
+                      </span>
+                      <ArrowUpRightIcon
+                        className='size-4 text-muted-foreground transition-[color,transform] duration-200 ease-out group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-none'
+                        aria-hidden
+                      />
+                    </div>
+                    <CardTitle>
+                      {t(`home.modules.${module.id}.title`)}
+                    </CardTitle>
+                    <CardDescription className='leading-6'>
+                      {t(`home.modules.${module.id}.description`)}
+                    </CardDescription>
+                  </CardHeader>
+                </Card>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

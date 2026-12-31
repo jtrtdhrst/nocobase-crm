@@ -94,6 +94,7 @@ export default function CrmProjectPreview(): ReactElement {
   const [savingStatus, setSavingStatus] = useState(false);
   const [taskOpen, setTaskOpen] = useState(false);
   const [taskForm, setTaskForm] = useState({ subject: '' });
+  const [savingTask, setSavingTask] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const saveStatus = async (): Promise<void> => {
@@ -119,6 +120,7 @@ export default function CrmProjectPreview(): ReactElement {
   const addTask = async (): Promise<void> => {
     if (!taskForm.subject.trim()) return;
     setActionError(null);
+    setSavingTask(true);
     try {
       await createCrmRecord(api, 'crmTasks', {
         subject: taskForm.subject.trim(),
@@ -130,6 +132,8 @@ export default function CrmProjectPreview(): ReactElement {
       toaster.show({ type: 'success', title: t('crm.projects.taskCreated') });
     } catch {
       setActionError(t('crm.projects.taskCreateFailed'));
+    } finally {
+      setSavingTask(false);
     }
   };
 
@@ -228,7 +232,10 @@ export default function CrmProjectPreview(): ReactElement {
                 <Button
                   variant='outline'
                   size='sm'
-                  onClick={() => setTaskOpen(true)}
+                  onClick={() => {
+                    setActionError(null);
+                    setTaskOpen(true);
+                  }}
                 >
                   {t('crm.projects.newTask')}
                 </Button>
@@ -274,6 +281,8 @@ export default function CrmProjectPreview(): ReactElement {
         onOpenChange={setTaskOpen}
         title={t('crm.projects.newTask')}
         onSubmit={addTask}
+        submitting={savingTask}
+        error={actionError}
       >
         <CrmTextField
           label={t('crm.tasks.subject')}

@@ -1236,12 +1236,8 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
         onOpenChange={setCaseOpen}
         title={t('crm.legalDeadlines.newCase')}
         onSubmit={submitCase}
+        error={caseError}
       >
-        {caseError ? (
-          <p role='alert' className='text-sm text-destructive'>
-            {caseError}
-          </p>
-        ) : null}
         <CrmTextField
           label={t('crm.legalDeadlines.caseNumber')}
           name='case-number'
@@ -1269,12 +1265,8 @@ export default function CrmLegalDeadlinesPage(): ReactElement {
         title={t('crm.legalDeadlines.confirmTitle')}
         submitLabel={t('crm.legalDeadlines.confirm')}
         onSubmit={submitConfirmation}
+        error={confirmationError}
       >
-        {confirmationError ? (
-          <p role='alert' className='text-sm text-destructive'>
-            {confirmationError}
-          </p>
-        ) : null}
         <p className='text-sm text-muted-foreground'>
           {t('crm.legalDeadlines.confirmDescription', {
             subject: confirming?.title ?? '',

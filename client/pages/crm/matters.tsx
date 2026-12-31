@@ -68,6 +68,7 @@ export default function CrmMattersPage(): ReactElement {
   const [editForm, setEditForm] = useState(EMPTY);
   const [viewing, setViewing] = useState<CrmMatter | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const creation = useSubmission({ scope: 'crm.matters:create' });
   const set =
     (key: keyof typeof EMPTY) =>
@@ -141,6 +142,7 @@ export default function CrmMattersPage(): ReactElement {
     return parts.join(' · ') || '—';
   };
   const startEdit = (matter: CrmMatter): void => {
+    setActionError(null);
     setEditForm({
       matterNumber: matter.matterNumber ?? '',
       title: matter.title ?? '',
@@ -253,8 +255,9 @@ export default function CrmMattersPage(): ReactElement {
   };
 
   const saveEdit = async (): Promise<void> => {
-    if (!editing) return;
+    if (!editing || savingEdit) return;
     setActionError(null);
+    setSavingEdit(true);
     try {
       await updateCrmRecord(api, 'crmMatters', editing.id, {
         matterNumber: editForm.matterNumber,
@@ -272,6 +275,8 @@ export default function CrmMattersPage(): ReactElement {
       await reload();
     } catch {
       setActionError(t('crm.matters.saveFailed'));
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -347,7 +352,12 @@ export default function CrmMattersPage(): ReactElement {
         description={t('crm.matters.pageDescription')}
         actions={
           canCreate ? (
-            <Button onClick={() => setOpen(true)}>
+            <Button
+              onClick={() => {
+                setActionError(null);
+                setOpen(true);
+              }}
+            >
               {t('crm.matters.new')}
             </Button>
           ) : null
@@ -364,6 +374,8 @@ export default function CrmMattersPage(): ReactElement {
         onOpenChange={setOpen}
         title={t('crm.matters.new')}
         onSubmit={submit}
+        submitting={creation.submitting}
+        error={actionError}
       >
         {matterForm(form, set)}
       </CrmFormDialog>
@@ -375,6 +387,8 @@ export default function CrmMattersPage(): ReactElement {
         title={t('crm.matters.editTitle')}
         submitLabel={t('crm.save')}
         onSubmit={saveEdit}
+        submitting={savingEdit}
+        error={actionError}
       >
         {matterForm(editForm, setEdit)}
       </CrmFormDialog>

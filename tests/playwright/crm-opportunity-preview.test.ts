@@ -53,8 +53,11 @@ async function signIn(
     .getByRole('textbox', { name: 'Password' })
     .fill(credentials.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  const navigation = page.getByRole('navigation', {
+    name: 'Application navigation',
+  });
   await expect(
-    page.getByRole('link', { name: 'Opportunities', exact: true }),
+    navigation.getByRole('link', { name: 'Opportunities', exact: true }),
   ).toBeVisible();
 }
 

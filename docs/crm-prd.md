@@ -93,6 +93,8 @@ client; with one, it is that organization's person. The contact owns its
 The company quick preview and Customer 360 list its people (name, title,
 email, phone) with a link to each profile, an empty state with **Add contact
 person**, and an error state when the contacts read is refused.
+Opening a contact profile from a mobile-sized flow keeps a **Back to Contacts**
+link, and returning shows the contacts page and its loaded records.
 
 ### Legacy company email migration
 
@@ -287,6 +289,11 @@ responsible person, verification status, fulfillment status and notes.
 
 ### Workspace
 
+The Home page (`/`) is the CRM entry screen: it presents the Lead → Opportunity
+→ Project path and links to every CRM workspace page and to the new-lead dialog.
+It shows no figures of its own; every number would need a live read, so the page
+offers navigation only.
+
 The sidebar groups the CRM into Leads, Clients (organizations and people),
 Legal matters, Opportunities, Projects and Tasks. Leads is one workspace with two views:
 "All leads" (the full list, the default) and "Needs decision" (only leads that
@@ -298,7 +305,9 @@ Pages share one design system and application shell: semantic theme tokens,
 the shadcn/ui primitives and NocoBase UI Library components, the standard page
 frame and header, and URL-backed list state. The Opportunities page is its
 pilot, and `docs/design-system.md` documents the conventions for the next
-pages.
+pages. Shared pending feedback has localized short- and long-wait messages;
+Polish users see the Polish copy while a supported asynchronous action is still
+in progress.
 
 The main menu also answers digits: `1`–`8` open Home, Inbox (the leads review
 view), Leads, Companies, Contacts, Legal matters, Opportunities and Tasks, and
@@ -353,6 +362,8 @@ Migrations: `202612150002_crm_person_and_organization_clients`,
   and Tasks.
 - The numbered menu opens each section by digit, `9` toggles More, and digits
   typed into a field stay in the field.
+- Shared pending feedback uses localized short- and long-wait messages,
+  including Polish text for the `pl-PL` locale.
 - A correctly signed intake creates one lead and one client relationship; a
   retry creates nothing, a changed payload under the same event id is a 409,
   and an unsigned request is a 401.

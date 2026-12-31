@@ -2,6 +2,16 @@
 
 NocoBase 3.0.0-beta.1 application source for the `NocoBase CRM` Studio project.
 
+## Documentation
+
+- [System architecture](docs/system-architecture.md) — how the client, server,
+  database, CRM modules, access control, AI boundary and CI fit together, with
+  source paths for every claim.
+- [Product requirements and CRM modules](docs/crm-prd.md) — the goal, users,
+  scope and functional requirements of the CRM.
+- [Deployment](docs/deployment.md) — the release procedure, the verified target
+  and the release gate.
+
 ## Requirements
 
 - Node.js 24+

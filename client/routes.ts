@@ -214,6 +214,7 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     // destination the company relationship action navigates to.
     auth: 'required',
     authz: 'skip',
+    breadcrumb: { title: 'crm.projects.projectTitle' },
     componentLoader: () => import('./pages/crm/project-detail.js'),
     name: 'crmProjectDetail',
     path: '/crm/projects/:projectId',
@@ -224,6 +225,7 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     // into it. The CRM endpoints behind it do their own authorization.
     auth: 'required',
     authz: 'skip',
+    breadcrumb: { title: 'crm.customers.title' },
     componentLoader: () => import('./pages/crm/customer-profile.js'),
     name: 'crmCustomers',
     path: '/crm/customers/:customerType/:customerId',
@@ -244,7 +246,6 @@ const appRoutes: AppClientRouteContribution = defineAppRoutes([
     name: 'crmTasks',
     navigation: { title: 'navigation.crmTasks', icon: ListTodo },
     path: '/crm/tasks',
-
   },
   {
     // The legal deadline register. Its endpoints enforce the deadline
