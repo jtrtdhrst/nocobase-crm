@@ -452,7 +452,7 @@ const zhCN: AppResource = {
     },
     mailIntake: {
       sectionLabel: '新进邮件线索',
-      regionLabel: '来信线索',
+      regionLabel: '新进邮件线索',
       title: '来信邮件',
       description: '通过 NocoBase Mail 同步。抓取邮件后即可筛选并转化。',
       refresh: '刷新',
