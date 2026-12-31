@@ -150,7 +150,9 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
   await expect(rowB).toContainText('Individual client');
   await expect(rowB).not.toContainText('No company (private person)');
   await page.getByRole('button', { name: 'Clear filters' }).click();
+  await search.fill(personA.email);
   await expect(rowA).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
   await capture(page, 'contacts-list-desktop-light');
 
   // Search matches a company name as well as a person's name and email.
