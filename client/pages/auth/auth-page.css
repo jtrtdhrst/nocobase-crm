@@ -7,26 +7,6 @@
   );
 }
 
-/* Authentication surfaces have their own palette; application pages keep the selected theme. */
-.dark .auth-page {
-  --background: #141923;
-  --foreground: #eef1f7;
-  --card: #1b2230;
-  --muted-foreground: #a4adbd;
-  --primary: #526bc7;
-  --primary-foreground: #ffffff;
-  --border: #30394b;
-  --input: #3b475c;
-  --ring: #8198ed;
-  --auth-brand-background: #192130;
-  --auth-brand-highlight: #a2b3ec;
-  --auth-brand-muted: #aab5c9;
-}
-
-.dark .auth-page > aside {
-  border-color: transparent;
-}
-
 .dark .auth-page [data-slot='input'],
 .dark .auth-page [data-slot='input-group'] {
   background-color: var(--card);
@@ -45,8 +25,36 @@
   gap: calc(var(--spacing) * 4);
 }
 
-.auth-login-page form [data-slot='input'],
-.auth-login-page form [data-slot='input-group'],
-.auth-login-page form button[type='submit'] {
-  height: calc(var(--spacing) * 10);
+.auth-page main {
+  min-width: 0;
+}
+
+/* A fixed 44 CSS px touch target must not shrink with Compact density or a smaller root font. */
+.auth-page main input,
+.auth-page main [data-slot='input-group'],
+.auth-page main button {
+  min-height: max(44px, calc(var(--spacing) * 11));
+}
+
+.auth-page main [data-slot='input-group'] button {
+  min-width: max(44px, calc(var(--spacing) * 11));
+}
+
+.auth-page main a {
+  display: inline-flex;
+  align-items: center;
+  min-height: max(44px, calc(var(--spacing) * 11));
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.auth-page main a:focus-visible {
+  border-radius: var(--radius);
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.auth-page main [role='alert'],
+.auth-page main [role='status'] {
+  overflow-wrap: anywhere;
 }

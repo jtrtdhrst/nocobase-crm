@@ -5,16 +5,19 @@ import {
 import { usePasswordLogin } from '@nocobase/app-plugin-authentication/client/actions';
 import { useTranslation } from '@nocobase/i18n/client';
 import type { ReactElement } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { PasswordLoginForm } from '#extensions/nocobase-auth-forms/password-login-form';
 import { AuthMethods } from '#extensions/nocobase-auth-methods/auth-methods';
 
 import { AuthPage } from './shared.js';
+import { authErrorKey } from './error-message.js';
 
 export default function LoginPage(): ReactElement {
   const { t } = useTranslation();
   const login = usePasswordLogin();
+  const [params] = useSearchParams();
+  const errorKey = authErrorKey(login.error, 'auth.loginFailed');
   // The sign-up link follows the server: it is hidden while `auth.emailAndPassword` turns sign-up off.
   const signUpAvailable = useSignUpAvailable();
   const resetCapability = usePasswordResetCapability();
@@ -22,7 +25,11 @@ export default function LoginPage(): ReactElement {
   return (
     <AuthPage
       className='auth-login-page'
-      description={t('auth.loginDescription')}
+      description={t(
+        params.has('redirect')
+          ? 'auth.resumeDescription'
+          : 'auth.loginDescription',
+      )}
       title={t('auth.welcome')}
     >
       {/* Add another sign-in method to `methods`, or SSO buttons as `providers`; the guest route redirects once
@@ -37,7 +44,7 @@ export default function LoginPage(): ReactElement {
           {
             content: (
               <PasswordLoginForm
-                error={login.error?.message}
+                error={errorKey ? t(errorKey) : undefined}
                 footer={
                   signUpAvailable ? (
                     <>

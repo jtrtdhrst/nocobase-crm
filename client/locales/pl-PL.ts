@@ -215,27 +215,27 @@ const plPL = {
     'files.status.pending': 'Oczekuje',
     'files.status.error': 'Niepowodzenie',
   },
-  'deviceApproval.enterCode': 'Wpisz kod pokazany na urządzeniu.',
+  'deviceApproval.enterCode': 'Wpisz kod widoczny na swoim urządzeniu.',
   'deviceApproval.codeLabel': 'Kod',
   'deviceApproval.continue': 'Kontynuuj',
   'deviceApproval.checking': 'Sprawdzanie kodu…',
   'deviceApproval.confirm':
-    'Sprawdź, czy ten kod zgadza się z kodem na urządzeniu.',
-  'deviceApproval.client': 'Zgłoszone przez {{client}}',
+    'Sprawdź, czy kod zgadza się z kodem na Twoim urządzeniu.',
+  'deviceApproval.client': 'Żądanie od: {{client}}',
   'deviceApproval.approve': 'Zatwierdź',
   'deviceApproval.approving': 'Zatwierdzanie…',
   'deviceApproval.deny': 'Odrzuć',
   'deviceApproval.denying': 'Odrzucanie…',
   'deviceApproval.approved':
-    'Urządzenie zatwierdzone. Wróć do terminala, aby kontynuować; możesz zamknąć tę stronę.',
+    'Urządzenie zatwierdzone. Wróć do terminala, aby kontynuować. Możesz zamknąć tę stronę.',
   'deviceApproval.denied':
-    'Żądanie odrzucone. Urządzenie nie zostało zalogowane; możesz zamknąć tę stronę.',
+    'Żądanie odrzucone. Urządzenie nie zostało zalogowane. Możesz zamknąć tę stronę.',
   'deviceApproval.expired':
-    'Ten kod wygasł. Rozpocznij logowanie na urządzeniu ponownie.',
+    'Kod wygasł. Ponownie rozpocznij logowanie na urządzeniu.',
   'deviceApproval.invalid':
-    'Ten kod jest nieprawidłowy. Sprawdź go na urządzeniu i spróbuj ponownie.',
+    'Kod jest nieprawidłowy. Porównaj go z kodem na urządzeniu i spróbuj ponownie.',
   'deviceApproval.notYours': 'Ten kod jest już zatwierdzany przez inne konto.',
-  'deviceApproval.error': 'Coś poszło nie tak. Spróbuj ponownie.',
+  'deviceApproval.error': 'Nie udało się obsłużyć żądania. Spróbuj ponownie.',
   'deviceApproval.retry': 'Spróbuj ponownie',
   'deviceApproval.otherCode': 'Wpisz inny kod',
   'routeOverlay.close': 'Zamknij',
@@ -274,8 +274,8 @@ const plPL = {
     toggle: 'Rozwiń lub zwiń nawigację',
   },
   'deviceApproval.description':
-    'Wiersz poleceń lub inne urządzenie poprosiło o zalogowanie się jako Ty. Zatwierdź tylko wtedy, gdy sam rozpocząłeś logowanie.',
-  'deviceApproval.title': 'Autoryzuj urządzenie',
+    'Wiersz poleceń lub inne urządzenie prosi o zalogowanie na Twoje konto. Zatwierdź tylko logowanie rozpoczęte przez Ciebie.',
+  'deviceApproval.title': 'Zatwierdź urządzenie',
   home: {
     ...enUS.home,
     capabilitiesDescription:
@@ -589,67 +589,67 @@ const plPL = {
   'status.routeFailedDescription':
     'Nie udało się załadować trasy {{label}} z {{packageName}}.',
   'status.saving': 'Zapisywanie…',
-  'auth.about': 'O tej aplikacji',
+  'auth.about': 'O aplikacji',
   'auth.backToSignIn': 'Wróć do logowania',
   'auth.capabilityLoadFailed':
-    'Nie udało się sprawdzić dostępności resetowania hasła.',
+    'Nie udało się sprawdzić dostępności odzyskiwania hasła.',
   'auth.confirmNewPassword': 'Potwierdź nowe hasło',
   'auth.confirmPassword': 'Potwierdź hasło',
-  'auth.connectionFailed': 'Nie można się połączyć',
+  'auth.connectionFailed': 'Nie udało się połączyć',
   'auth.connectionFailedDescription':
-    'Nie udało się przygotować połączenia w czasie rzeczywistym. Spróbuj ponownie wejść do aplikacji lub wyloguj się.',
+    'Nie udało się przygotować połączenia w czasie rzeczywistym. Spróbuj ponownie, aby wejść do aplikacji, lub się wyloguj.',
   'auth.continueWith': 'Kontynuuj przez {provider}',
   'auth.createAccount': 'Utwórz konto',
   'auth.creatingAccount': 'Tworzenie konta…',
   'auth.email': 'E-mail',
   'auth.existingAccount': 'Masz już konto?',
   'auth.forgotDescription':
-    'Podaj e-mail, a wyślemy link do resetu, jeśli konto istnieje.',
+    'Podaj adres e-mail. Jeśli konto istnieje, wyślemy link do zmiany hasła.',
   'auth.forgotLink': 'Nie pamiętasz hasła?',
-  'auth.forgotTitle': 'Nie pamiętam hasła',
+  'auth.forgotTitle': 'Nie pamiętasz hasła?',
   'auth.foundation': 'Fundament NocoBase',
-  'auth.foundationDescription': 'Niezawodne dane, kontrola dostępu i ład.',
-  'auth.frontend': 'Frontend natywny dla AI',
-  'auth.frontendDescription':
-    'Swobodnie komponuj interfejsy na elastycznym frameworku.',
+  'auth.foundationDescription': 'Niezawodne dane, kontrola dostępu i nadzór.',
+  'auth.frontend': 'Interfejs wspierany przez AI',
+  'auth.frontendDescription': 'Elastyczne narzędzia do tworzenia interfejsów.',
   'auth.hidePassword': 'Ukryj hasło',
   'auth.identifier': 'Nazwa użytkownika lub e-mail',
   'auth.invalidResetLink':
-    'Ten link do resetowania hasła jest nieprawidłowy lub wygasł.',
-  'auth.loading': 'Ładowanie',
+    'Ten link do zmiany hasła jest nieprawidłowy lub wygasł.',
+  'auth.loading': 'Wczytywanie',
   'auth.loginDescription':
-    'Zaloguj się nazwą użytkownika lub e-mailem i hasłem.',
+    'Zaloguj się nazwą użytkownika lub adresem e-mail i hasłem.',
   'auth.marketingDescription':
-    'Daj AI elastyczny framework frontendowy do kształtowania każdego doświadczenia, a NocoBase zabezpieczy dane, uprawnienia i ład pod spodem.',
-  'auth.marketingFooter': 'Wolność u góry. Pewność u dołu.',
+    'AI pozwala elastycznie kształtować interfejs, a NocoBase zapewnia dane, uprawnienia i nadzór.',
+  'auth.marketingFooter': 'Swoboda tworzenia. Pewność działania.',
   'auth.marketingTitleFirst': 'AI + NocoBase',
-  'auth.marketingTitleSecond': 'Buduj niezawodne systemy biznesowe',
+  'auth.marketingTitleSecond': 'Twórz niezawodne systemy biznesowe',
   'auth.methods': 'Metody logowania',
-  'auth.name': 'Nazwa',
+  'auth.name': 'Imię i nazwisko',
   'auth.newPassword': 'Nowe hasło',
   'auth.noAccount': 'Nie masz konta?',
   'auth.or': 'Lub kontynuuj przez',
   'auth.password': 'Hasło',
-  'auth.passwordMismatch': 'Hasła nie są zgodne.',
+  'auth.passwordMismatch': 'Hasła nie są jednakowe.',
   'auth.passwordResetSuccess':
-    'Hasło zostało zresetowane. Zaloguj się nowym hasłem.',
+    'Hasło zostało zmienione. Zaloguj się nowym hasłem.',
   'auth.passwordResetUnavailable':
-    'Samodzielny reset hasła jest wyłączony. Skontaktuj się z administratorem, aby zresetował hasło.',
-  'auth.platform': 'Platforma aplikacji natywna dla AI',
+    'Samodzielne odzyskiwanie hasła jest wyłączone. Poproś administratora o zmianę hasła.',
+  'auth.platform': 'Platforma aplikacji wspierana przez AI',
   'auth.preparingSession': 'Przygotowywanie sesji…',
-  'auth.registerTitle': 'Załóż konto',
-  'auth.registerDescription': 'Utwórz konto, aby zacząć.',
-  'auth.registrationAccepted': 'Wniosek o rejestrację został wysłany',
+  'auth.registerTitle': 'Utwórz konto',
+  'auth.registerDescription': 'Utwórz konto, aby rozpocząć pracę.',
+  'auth.registrationAccepted': 'Zgłoszenie rejestracji wysłane',
   'auth.registrationGuidance':
-    'Spróbuj zalogować się podaną nazwą użytkownika i hasłem. Jeśli ten e-mail ma już konto, nowe dane nie zaczną obowiązywać. Zaloguj się dotychczasowym kontem lub odzyskaj hasło. Przed zalogowaniem wykonaj instrukcje weryfikacji podane przez aplikację.',
+    'Spróbuj zalogować się podaną nazwą użytkownika i hasłem. Jeśli ten adres e-mail ma już konto, nowe dane nie zastąpią dotychczasowych. Zaloguj się na istniejące konto lub odzyskaj hasło. Przed logowaniem wykonaj instrukcje weryfikacji, jeśli aplikacja je udostępni.',
   'auth.rememberPassword': 'Pamiętasz hasło?',
-  'auth.requestNewResetLink': 'Poproś o nowy link do resetu',
+  'auth.requestNewResetLink': 'Poproś o nowy link',
   'auth.resetDescription': 'Wybierz nowe hasło do swojego konta.',
-  'auth.resetSent': 'Jeśli konto istnieje, wysłano link do resetu.',
-  'auth.resetTitle': 'Resetuj hasło',
-  'auth.resetting': 'Resetowanie…',
+  'auth.resetSent':
+    'Jeśli konto istnieje, link do zmiany hasła został wysłany.',
+  'auth.resetTitle': 'Zmień hasło',
+  'auth.resetting': 'Zmiana hasła…',
   'auth.retry': 'Spróbuj ponownie',
-  'auth.sendResetLink': 'Wyślij link do resetu',
+  'auth.sendResetLink': 'Wyślij link do zmiany hasła',
   'auth.sending': 'Wysyłanie…',
   'auth.showPassword': 'Pokaż hasło',
   'auth.signIn': 'Zaloguj się',
@@ -657,6 +657,28 @@ const plPL = {
   'auth.signingIn': 'Logowanie…',
   'auth.username': 'Nazwa użytkownika',
   'auth.welcome': 'Witaj ponownie',
+
+  'auth.invalidCredentials':
+    'Nieprawidłowa nazwa użytkownika, e-mail lub hasło. Sprawdź dane i spróbuj ponownie.',
+  'auth.resumeDescription':
+    'Zaloguj się, aby kontynuować. Jeśli sesja wygasła, ponownie podaj dane konta.',
+  'auth.sessionExpired':
+    'Sesja wygasła. Zaloguj się ponownie, aby kontynuować.',
+  'auth.accountDisabled':
+    'To konto jest wyłączone. Skontaktuj się z administratorem.',
+  'auth.rateLimited': 'Zbyt wiele prób. Poczekaj chwilę i spróbuj ponownie.',
+  'auth.networkError':
+    'Nie udało się połączyć. Sprawdź połączenie i spróbuj ponownie.',
+  'auth.passwordRequirements':
+    'Hasło nie spełnia skonfigurowanych wymagań długości. Wybierz inne hasło.',
+  'auth.loginFailed':
+    'Nie udało się zalogować. Sprawdź dane i spróbuj ponownie lub skontaktuj się z administratorem.',
+  'auth.registrationFailed':
+    'Nie udało się zarejestrować konta. Sprawdź nazwę użytkownika, e-mail i hasło lub zaloguj się na istniejące konto.',
+  'auth.resetRequestFailed':
+    'Nie udało się zamówić linku do zmiany hasła. Spróbuj ponownie lub skontaktuj się z administratorem.',
+  'auth.resetFailed':
+    'Nie udało się zmienić hasła. Poproś o nowy link lub skontaktuj się z administratorem.',
   crm: {
     ...enUS.crm,
     actions: 'Działania',

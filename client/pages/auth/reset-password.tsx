@@ -9,10 +9,12 @@ import { Link, useSearchParams } from 'react-router';
 import { PasswordResetForm } from '#extensions/nocobase-auth-forms/password-reset-form';
 
 import { AuthPage } from './shared.js';
+import { authErrorKey } from './error-message.js';
 
 export default function ResetPasswordPage(): ReactElement {
   const { t } = useTranslation();
   const reset = usePasswordReset();
+  const errorKey = authErrorKey(reset.error, 'auth.resetFailed');
   const capability = usePasswordResetCapability();
   const [searchParams] = useSearchParams();
   // The link in the reset email carries the token; without one the form cannot do anything.
@@ -54,7 +56,13 @@ export default function ResetPasswordPage(): ReactElement {
       ) : (
         <PasswordResetForm
           disabled={!token}
-          error={token ? reset.error?.message : t('auth.invalidResetLink')}
+          error={
+            token
+              ? errorKey
+                ? t(errorKey)
+                : undefined
+              : t('auth.invalidResetLink')
+          }
           footer={
             <span className='flex flex-wrap justify-center gap-x-4 gap-y-2 [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary'>
               <Link to='/login'>{t('auth.backToSignIn')}</Link>
