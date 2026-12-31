@@ -296,7 +296,7 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
   await page.getByRole('button', { name: 'Sort' }).click();
   await expect(page.getByText('Sort by')).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Filters' }).click();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await expect(page.getByText('Company', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   expect(
