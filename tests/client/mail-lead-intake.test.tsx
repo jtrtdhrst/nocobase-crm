@@ -70,7 +70,7 @@ async function renderIntake() {
   });
 }
 
-const copy = enUS.crm.leads.mailIntake;
+const copy = enUS.crm.mailIntake;
 
 describe('MailLeadIntake', () => {
   beforeEach(() => {
