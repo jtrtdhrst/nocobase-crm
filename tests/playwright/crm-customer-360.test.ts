@@ -312,6 +312,15 @@ test('Customer 360: contact errors stay errors, and project errors stay local', 
   test.setTimeout(300_000);
   await signIn(page);
   const { companyId } = await createCompanyWithPeople(page);
+  let projectsFailed = false;
+  await page.route('**/api/crmProjects/list', async (route) => {
+    if (!projectsFailed) {
+      projectsFailed = true;
+      await route.fulfill({ status: 503, body: 'temporarily unavailable' });
+      return;
+    }
+    await route.continue();
+  });
   let profileFailed = false;
   await page.route('**/api/crmCustomers/company/*/360', async (route) => {
     if (!profileFailed) {
@@ -339,17 +348,6 @@ test('Customer 360: contact errors stay errors, and project errors stay local', 
   await expect(
     page.getByRole('link', { name: /anna\.\d+@example\.test/u }),
   ).toBeVisible();
-
-  let projectsFailed = false;
-  await page.route('**/api/crmProjects/list', async (route) => {
-    if (!projectsFailed) {
-      projectsFailed = true;
-      await route.fulfill({ status: 503, body: 'temporarily unavailable' });
-      return;
-    }
-    await route.continue();
-  });
-  await page.reload();
   const projectCard = page
     .locator('[data-slot="card"]')
     .filter({ hasText: 'Delivery projects' });
