@@ -68,3 +68,7 @@ The current Studio roles are Subq as the code implementer and Iceman as an
 independent read-only reviewer. Project-manager principles now state those
 roles and the hard stop for provider authentication failures. Existing model,
 provider, effort and agent assignments remain unchanged.
+
+- Studio status reporting is advisory. Use bounded retries for transient 502
+  responses, while keeping target identity, exact deployed SHA, runtime health,
+  and the public route as blocking gates.
