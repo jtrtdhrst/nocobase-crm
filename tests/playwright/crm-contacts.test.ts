@@ -18,6 +18,8 @@ const adminUsername = process.env.APP_USERNAME ?? 'nocobase';
 const adminPassword = process.env.APP_PASSWORD ?? 'admin123';
 const evidenceDirectory = process.env.CRM_CONTACTS_EVIDENCE;
 
+test.use({ hasTouch: true });
+
 async function capture(page: Page, name: string): Promise<void> {
   if (!evidenceDirectory) return;
   mkdirSync(evidenceDirectory, { recursive: true });
@@ -119,6 +121,11 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
   };
   await createContact(page, personA);
   await createContact(page, personB);
+  const savedIndividual = (await apiRows<ContactRow>(page, 'crmContacts')).find(
+    (contact) => contact.email === personB.email,
+  );
+  expect(savedIndividual).toBeTruthy();
+  expect(savedIndividual?.companyId).toBeFalsy();
   // Enough additional people for the list's second page.
   for (let index = 1; index <= 9; index += 1) {
     await createContact(page, {
@@ -273,7 +280,12 @@ test('contacts list, create, edit, preview and phone cards keep the person data 
     name: 'Actions for Anna Kowalska',
   });
   await expect(cardAction).toBeVisible();
-  await cardAction.click();
+  const cardActionBounds = await cardAction.boundingBox();
+  expect(cardActionBounds).not.toBeNull();
+  await page.touchscreen.tap(
+    cardActionBounds!.x + cardActionBounds!.width / 2,
+    cardActionBounds!.y + cardActionBounds!.height / 2,
+  );
   await expect(page.getByRole('menuitem', { name: 'View' })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Sort' }).click();
