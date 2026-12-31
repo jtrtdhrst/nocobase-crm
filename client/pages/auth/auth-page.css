@@ -1,10 +1,17 @@
 .auth-brand-panel {
   background: var(--auth-brand-background);
-  background-image: radial-gradient(
-    ellipse at top right,
-    color-mix(in srgb, var(--auth-brand-highlight) 8%, transparent),
-    transparent 65%
-  );
+  background-image:
+    radial-gradient(
+      ellipse at 82% 10%,
+      color-mix(in srgb, var(--auth-brand-highlight) 16%, transparent),
+      transparent 42%
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--auth-brand-background) 90%, black),
+      var(--auth-brand-background) 62%,
+      color-mix(in srgb, var(--auth-brand-background) 85%, var(--primary))
+    );
 }
 
 /* Authentication surfaces have their own palette; application pages keep the selected theme. */
@@ -13,14 +20,14 @@
   --foreground: #eef1f7;
   --card: #1b2230;
   --muted-foreground: #a4adbd;
-  --primary: #526bc7;
+  --primary: oklch(0.76 0.16 290);
   --primary-foreground: #ffffff;
   --border: #30394b;
   --input: #3b475c;
-  --ring: #8198ed;
-  --auth-brand-background: #192130;
-  --auth-brand-highlight: #a2b3ec;
-  --auth-brand-muted: #aab5c9;
+  --ring: oklch(0.76 0.16 290);
+  --auth-brand-background: oklch(0.21 0.07 287);
+  --auth-brand-highlight: oklch(0.82 0.1 290);
+  --auth-brand-muted: oklch(0.8 0.035 290);
 }
 
 .dark .auth-page > aside {

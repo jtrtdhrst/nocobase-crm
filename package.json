@@ -1,6 +1,6 @@
 {
-  "name": "nocobase-crm",
-  "displayName": "NocoBase CRM",
+  "name": "legal-ai-first-platform",
+  "displayName": "Legal AI First",
   "version": "3.0.0-beta.1",
   "type": "module",
   "prettier": "@nocobase/dev-config/prettier",
@@ -196,8 +196,7 @@
     "better-auth": "1.7.21",
     "hono": "^4.13.2",
     "zod": "^4.6.6",
-    "@nocobase/app-plugin-ai-data-privacy-guard": "workspace:*",
-    "@nocobase/app-plugin-google-calendar-sync": "workspace:*"
+    "@nocobase/app-plugin-ai-data-privacy-guard": "workspace:*"
   },
   "imports": {
     "#components/*": "./client/components/*.js",
@@ -223,8 +222,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test --pass-with-no-tests",
-    "check:packages": "node scripts/check-packages.mjs",
-    "test:e2e:app": "node scripts/e2e.mjs"
+    "check:packages": "node scripts/check-packages.mjs"
   },
   "packageManager": "pnpm@11.28.5"
 }

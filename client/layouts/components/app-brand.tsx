@@ -1,48 +1,36 @@
 import { useTranslation } from '@nocobase/i18n/client';
-import { resolveAssetUrl } from '@nocobase/app-client';
 import type { ReactElement } from 'react';
 import { Link } from 'react-router';
 
+import { LegalAiFirstLogo } from '#components/brand-logo';
+
 export interface AppBrandProps {
   readonly compact?: boolean;
+  readonly small?: boolean;
 }
 
 export function AppBrand(inputProps: AppBrandProps): ReactElement {
   const { t } = useTranslation();
-  const { compact = false } = inputProps;
+  const { compact = false, small = false } = inputProps;
 
   return (
     <Link
-      aria-label={t('navigation.brandHome', { defaultValue: 'NocoBase home' })}
+      aria-label={t('navigation.brandHome', { defaultValue: 'Legal AI First home' })}
       className='flex min-w-0 items-center text-foreground'
       to='/'
     >
       {compact ? (
-        <span className='size-9 shrink-0 overflow-hidden'>
-          <img
-            src={resolveAssetUrl('/assets/logo-mark.png')}
-            alt=''
-            className='size-full object-contain dark:hidden'
-          />
-          <img
-            src={resolveAssetUrl('/assets/logo-mark-dark.png')}
-            alt=''
-            className='hidden size-full object-contain dark:block'
-          />
+        <span
+          aria-hidden='true'
+          className='grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-[10px] font-bold tracking-tight text-primary-foreground'
+        >
+          LA
         </span>
       ) : (
-        <span className='h-8 min-w-0 overflow-hidden'>
-          <img
-            src={resolveAssetUrl('/assets/logo.png')}
-            alt='NocoBase'
-            className='h-full w-auto object-contain dark:hidden'
-          />
-          <img
-            src={resolveAssetUrl('/assets/logo-dark.png')}
-            alt='NocoBase'
-            className='hidden h-full w-auto object-contain dark:block'
-          />
-        </span>
+        <LegalAiFirstLogo
+          aria-hidden='true'
+          className={`${small ? 'text-sm sm:text-base' : 'text-base'} max-w-full min-w-0`}
+        />
       )}
     </Link>
   );
