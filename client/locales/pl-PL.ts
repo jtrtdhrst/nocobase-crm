@@ -281,6 +281,7 @@ const plPL = {
   'deviceApproval.title': 'Autoryzuj urządzenie',
   home: {
     ...enUS.home,
+    eyebrow: 'NocoBase · CRM',
     title: 'Przestrzeń CRM',
     description:
       'Leady, klienci, szanse, projekty i sprawy prawne w jednym miejscu.',
@@ -294,7 +295,7 @@ const plPL = {
         'Każdy klient zaczyna się jako lead. Kwalifikowany lead staje się szansą, a wygrana szansa otwiera projekt realizacji.',
       step: 'Krok {{number}}',
       lead: {
-        title: 'Lead',
+        title: 'Potencjalny klient',
         description:
           'Zgłoszenie przychodzi e-mailem, telefonem lub formularzem i trafia do rejestru ze źródłem oraz oczekiwanym przez klienta rezultatem.',
         action: 'Otwórz leady',
@@ -523,6 +524,7 @@ const plPL = {
   'auth.welcome': 'Witaj ponownie',
   crm: {
     ...enUS.crm,
+    actionFailedTitle: 'Nie udało się wykonać operacji',
     actions: 'Działania',
     actionsFor: 'Działania dla {{subject}}',
     required: 'To pole jest wymagane.',
@@ -1077,7 +1079,7 @@ const plPL = {
     },
     customers: {
       ...enUS.crm.customers,
-      title: 'Klient 360',
+      title: 'Customer 360',
       open: 'Otwórz Customer 360',
       loading: 'Ładowanie klienta…',
       notFound: 'Nie znaleziono tego klienta.',
