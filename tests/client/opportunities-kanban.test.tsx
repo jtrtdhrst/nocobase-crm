@@ -210,7 +210,7 @@ describe('opportunities kanban board', () => {
     expect(screen.getByRole('region', { name: 'Nowa' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Negocjacje' })).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Przejdź do: Zakwalifikowana' }),
+      screen.getByRole('button', { name: 'Przejdź do Zakwalifikowana' }),
     ).toBeTruthy();
     expect(screen.getAllByText('Brak szans na tym etapie').length).toBe(3);
   });
