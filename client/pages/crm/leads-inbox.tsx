@@ -14,6 +14,7 @@ import {
 } from 'react';
 import {
   Outlet,
+  Link,
   useLocation,
   useNavigate,
   useSearchParams,
@@ -27,6 +28,7 @@ import {
 import { PageContainer } from '#components/page-container';
 import { PageHeader } from '#components/page-header';
 import { RecordLink } from '#components/record-link';
+import { RowActions } from '#components/row-actions';
 import { StatusBadge } from '#components/status-badge';
 import { Button } from '#components/ui/button';
 import {
@@ -57,10 +59,26 @@ export default function CrmLeadsInboxPage(): ReactElement {
   const { t } = useTranslation();
   const { session } = useAuthentication();
   const navigate = useNavigate();
-  const { api, rows, loading, error, errorStatus, reload } = useLeads();
+  const { api, rows, loading, errorCause, errorStatus, reload } = useLeads();
   const { can: canCreateLead } = useCan({
     resource: { type: 'composite', id: 'crm.leads' },
     action: 'create',
+  });
+  const { can: canEditLead } = useCan({
+    resource: { type: 'composite', id: 'crm.leads' },
+    action: 'edit',
+  });
+  const { can: canLinkTask } = useCan({
+    resource: { type: 'composite', id: 'crm.leads' },
+    action: 'linkTask',
+  });
+  const { can: canCreateTask } = useCan({
+    resource: { type: 'composite', id: 'crm.tasks' },
+    action: 'create',
+  });
+  const { can: canEditTask } = useCan({
+    resource: { type: 'composite', id: 'crm.tasks' },
+    action: 'edit',
   });
   const viewRelatedPermission = useCan({
     resource: { type: 'composite', id: 'crm.leads' },
@@ -192,7 +210,13 @@ export default function CrmLeadsInboxPage(): ReactElement {
     rowCount: filteredRows.length,
   });
   const listState = resolveListState(
-    { data: rows, isPending: loading },
+    {
+      // A failed first load reads as an error, never as an empty list; a
+      // failed refresh keeps the rows already loaded and shows the warning.
+      data: errorCause && rows.length === 0 ? undefined : rows,
+      error: errorCause,
+      isPending: loading && rows.length === 0,
+    },
     filteredRows.length,
     activeFilters,
   );
@@ -297,8 +321,79 @@ export default function CrmLeadsInboxPage(): ReactElement {
         enableSorting: false,
         cell: ({ row }) => <LabelList labels={leadLabels(row.original)} />,
       },
+      {
+        id: 'actions',
+        header: () => <span className='sr-only'>{t('crm.actions')}</span>,
+        enableSorting: false,
+        enableHiding: false,
+        cell: ({ row }) => {
+          const lead = row.original;
+          const base = `/crm/leads/${encodeURIComponent(lead.id)}`;
+          return (
+            <RowActions
+              label={t('crm.actionsFor', { subject: lead.title })}
+              actions={[
+                {
+                  key: 'view',
+                  label: t('crm.view'),
+                  render: (
+                    <Link to={{ pathname: base, search: location.search }} />
+                  ),
+                },
+                canEditLead && {
+                  key: 'edit',
+                  label: t('crm.edit'),
+                  render: (
+                    <Link
+                      to={{
+                        pathname: `${base}/edit-labels`,
+                        search: location.search,
+                      }}
+                    />
+                  ),
+                },
+                canCreateTask && {
+                  key: 'createTask',
+                  label: t('crm.leads.createTask'),
+                  render: (
+                    <Link
+                      to={{
+                        pathname: `${base}/create-task`,
+                        search: location.search,
+                      }}
+                    />
+                  ),
+                },
+                canLinkTask &&
+                  canEditTask && {
+                    key: 'linkTask',
+                    label: t('crm.leads.linkTask'),
+                    render: (
+                      <Link
+                        to={{
+                          pathname: `${base}/link-task`,
+                          search: location.search,
+                        }}
+                      />
+                    ),
+                  },
+              ]}
+            />
+          );
+        },
+      },
     ],
-    [companyNames, contactNames, location.search, ownerName, t],
+    [
+      canCreateTask,
+      canEditLead,
+      canEditTask,
+      canLinkTask,
+      companyNames,
+      contactNames,
+      location.search,
+      ownerName,
+      t,
+    ],
   );
 
   return (
@@ -329,172 +424,160 @@ export default function CrmLeadsInboxPage(): ReactElement {
           <TabsTrigger value='inbox'>{t('crm.leads.queueInbox')}</TabsTrigger>
         </TabsList>
       </Tabs>
-      {error ? (
-        <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3'>
-          <p className='text-sm text-destructive' role='alert'>
-            {errorStatus === 403
-              ? t('crm.leads.forbidden')
-              : t('crm.leads.failed')}
-          </p>
-          <Button type='button' variant='outline' onClick={() => void reload()}>
-            {t('crm.leads.retry')}
-          </Button>
-        </div>
-      ) : (
-        <DataTable
-          {...tableState}
-          columns={columns}
-          data={visibleRows}
-          getRowId={(lead) => lead.id}
-          loading={loading}
-          listState={listState}
-          onRetry={() => void reload()}
-          search={
-            <DataTableSearch
-              value={search}
-              onSearch={(value) => changeParam('q', value, '')}
-              label={t('crm.leads.search')}
-            />
-          }
-          filters={
-            <>
-              <DataTableFilter label={t('crm.leads.labels')}>
-                <Select
-                  value={selectedLabel || ALL_LABELS}
-                  onValueChange={(value) =>
-                    changeParam('label', String(value), ALL_LABELS)
-                  }
+      <DataTable
+        {...tableState}
+        columns={columns}
+        data={visibleRows}
+        getRowId={(lead) => lead.id}
+        loading={loading}
+        listState={listState}
+        onRetry={() => void reload()}
+        search={
+          <DataTableSearch
+            value={search}
+            onSearch={(value) => changeParam('q', value, '')}
+            label={t('crm.leads.search')}
+          />
+        }
+        filters={
+          <>
+            <DataTableFilter label={t('crm.leads.labels')}>
+              <Select
+                value={selectedLabel || ALL_LABELS}
+                onValueChange={(value) =>
+                  changeParam('label', String(value), ALL_LABELS)
+                }
+              >
+                <SelectTrigger
+                  id='crm-leads-label-filter'
+                  aria-label={t('crm.leads.labelPlaceholder')}
                 >
-                  <SelectTrigger
-                    id='crm-leads-label-filter'
-                    aria-label={t('crm.leads.labelPlaceholder')}
-                  >
-                    <SelectValue>
-                      {(value: unknown) =>
-                        value === ALL_LABELS
-                          ? t('crm.leads.allLabels')
-                          : typeof value === 'string'
-                            ? value
-                            : ''
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL_LABELS}>
-                      {t('crm.leads.allLabels')}
+                  <SelectValue>
+                    {(value: unknown) =>
+                      value === ALL_LABELS
+                        ? t('crm.leads.allLabels')
+                        : typeof value === 'string'
+                          ? value
+                          : ''
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_LABELS}>
+                    {t('crm.leads.allLabels')}
+                  </SelectItem>
+                  {labelOptions.map((label) => (
+                    <SelectItem key={label} value={label}>
+                      {label}
                     </SelectItem>
-                    {labelOptions.map((label) => (
-                      <SelectItem key={label} value={label}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </DataTableFilter>
-              <DataTableFilter label={t('crm.leads.owner')}>
-                <Select
-                  value={ownerFilter}
-                  onValueChange={(value) =>
-                    changeParam('owner', String(value), 'everyone')
-                  }
+                  ))}
+                </SelectContent>
+              </Select>
+            </DataTableFilter>
+            <DataTableFilter label={t('crm.leads.owner')}>
+              <Select
+                value={ownerFilter}
+                onValueChange={(value) =>
+                  changeParam('owner', String(value), 'everyone')
+                }
+              >
+                <SelectTrigger
+                  id='crm-leads-owner-filter'
+                  aria-label={t('crm.leads.owner')}
                 >
-                  <SelectTrigger
-                    id='crm-leads-owner-filter'
-                    aria-label={t('crm.leads.owner')}
-                  >
-                    <SelectValue>
-                      {(value: unknown) =>
-                        value === 'mine'
-                          ? t('crm.leads.myLeads')
-                          : t('crm.leads.everyone')
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value='everyone'>
-                      {t('crm.leads.everyone')}
-                    </SelectItem>
-                    <SelectItem value='mine'>
-                      {t('crm.leads.myLeads')}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </DataTableFilter>
-            </>
-          }
-          filterCount={
-            Number(Boolean(selectedLabel)) + Number(ownerFilter === 'mine')
-          }
-          filtered={activeFilters}
-          onClearFilters={clearFilters}
-          emptyMessage={
-            activeFilters
-              ? t('crm.leads.noResults')
-              : queueFilter === 'inbox'
-                ? t('crm.leads.inboxEmpty')
-                : t('crm.leads.empty')
-          }
-          getColumnLabel={(column) =>
-            column.id === 'title'
-              ? t('crm.leads.name')
-              : column.id === 'companyId'
-                ? t('crm.leads.company')
-                : column.id === 'ownerId'
-                  ? t('crm.leads.owner')
+                  <SelectValue>
+                    {(value: unknown) =>
+                      value === 'mine'
+                        ? t('crm.leads.myLeads')
+                        : t('crm.leads.everyone')
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='everyone'>
+                    {t('crm.leads.everyone')}
+                  </SelectItem>
+                  <SelectItem value='mine'>{t('crm.leads.myLeads')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </DataTableFilter>
+          </>
+        }
+        filterCount={
+          Number(Boolean(selectedLabel)) + Number(ownerFilter === 'mine')
+        }
+        filtered={activeFilters}
+        onClearFilters={clearFilters}
+        emptyMessage={
+          activeFilters
+            ? t('crm.leads.noResults')
+            : queueFilter === 'inbox'
+              ? t('crm.leads.inboxEmpty')
+              : t('crm.leads.empty')
+        }
+        getColumnLabel={(column) =>
+          column.id === 'title'
+            ? t('crm.leads.name')
+            : column.id === 'companyId'
+              ? t('crm.leads.company')
+              : column.id === 'ownerId'
+                ? t('crm.leads.owner')
+                : column.id === 'actions'
+                  ? t('crm.actions')
                   : column.id
-          }
-          renderCard={(row) => (
-            <div className='grid gap-3 rounded-lg border bg-card p-4'>
-              <div className='flex min-w-0 items-start justify-between gap-3'>
-                <div className='min-w-0'>
-                  <RecordLink
-                    to={{ pathname: row.original.id, search: location.search }}
-                    className='block max-w-full truncate'
-                    title={row.original.title}
-                  >
-                    {row.original.title}
-                  </RecordLink>
-                  {row.original.convertedOpportunityId ? (
-                    <StatusBadge tone='success' className='mt-1'>
-                      {t('crm.leads.converted')}
-                    </StatusBadge>
-                  ) : null}
-                </div>
+        }
+        renderCard={(row, card) => (
+          <div className='grid gap-3 rounded-lg border bg-card p-4'>
+            <div className='flex min-w-0 items-start justify-between gap-3'>
+              <div className='min-w-0'>
+                <RecordLink
+                  to={{ pathname: row.original.id, search: location.search }}
+                  className='block max-w-full truncate'
+                  title={row.original.title}
+                >
+                  {row.original.title}
+                </RecordLink>
+                {row.original.convertedOpportunityId ? (
+                  <StatusBadge tone='success' className='mt-1'>
+                    {t('crm.leads.converted')}
+                  </StatusBadge>
+                ) : null}
               </div>
-              <dl className='grid min-w-0 gap-2 text-sm'>
-                <CardValue
-                  label={t('crm.leads.contact')}
-                  value={
-                    row.original.contactId
-                      ? (contactNames.get(row.original.contactId) ?? '')
-                      : ''
-                  }
-                />
-                <CardValue
-                  label={t('crm.leads.company')}
-                  value={
-                    row.original.companyId
-                      ? (companyNames.get(row.original.companyId) ?? '')
-                      : ''
-                  }
-                />
-                <CardValue
-                  label={t('crm.leads.owner')}
-                  value={ownerName(row.original)}
-                />
-                <div className='grid min-w-0 grid-cols-[7rem_minmax(0,1fr)] items-start gap-2'>
-                  <dt className='text-muted-foreground'>
-                    {t('crm.leads.labels')}
-                  </dt>
-                  <dd className='min-w-0'>
-                    <LabelList labels={leadLabels(row.original)} />
-                  </dd>
-                </div>
-              </dl>
+              {card.actions}
             </div>
-          )}
-        />
-      )}
+            <dl className='grid min-w-0 gap-2 text-sm'>
+              <CardValue
+                label={t('crm.leads.contact')}
+                value={
+                  row.original.contactId
+                    ? (contactNames.get(row.original.contactId) ?? '')
+                    : ''
+                }
+              />
+              <CardValue
+                label={t('crm.leads.company')}
+                value={
+                  row.original.companyId
+                    ? (companyNames.get(row.original.companyId) ?? '')
+                    : ''
+                }
+              />
+              <CardValue
+                label={t('crm.leads.owner')}
+                value={ownerName(row.original)}
+              />
+              <div className='grid min-w-0 grid-cols-[7rem_minmax(0,1fr)] items-start gap-2'>
+                <dt className='text-muted-foreground'>
+                  {t('crm.leads.labels')}
+                </dt>
+                <dd className='min-w-0'>
+                  <LabelList labels={leadLabels(row.original)} />
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
+      />
       {relatedOptionsError ? (
         <p className='text-sm text-muted-foreground' role='status'>
           {t('crm.leads.relatedLoadFailed')}

@@ -260,7 +260,16 @@ function LeadTaskLinkForm({
                     aria-required='true'
                     aria-invalid={Boolean(taskError)}
                   >
-                    <SelectValue />
+                    <SelectValue>
+                      {(value: unknown) => {
+                        if (value === NONE) return t('crm.leads.selectTask');
+                        if (typeof value !== 'string') return '';
+                        return (
+                          compatibleTasks.find((task) => task.id === value)
+                            ?.subject ?? ''
+                        );
+                      }}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>
